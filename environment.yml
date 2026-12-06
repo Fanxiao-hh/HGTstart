@@ -1,0 +1,32 @@
+name: hgtstart
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.11
+  - numpy>=1.26
+  - scipy>=1.11
+  - pandas>=2.0
+  - matplotlib>=3.7
+  - biopython>=1.81
+  - ete3>=3.1.3
+  - pytables>=3.8
+  - iqtree>=2.2
+  - fasttree>=2.1
+  - diamond>=2.1
+  - mmseqs2>=15
+  - blast>=2.14
+  - hmmer>=3.3
+  - mafft>=7.5
+  - muscle>=3.8
+  - famsa>=2.2
+  - trimal>=1.4
+  - treepl>=1.0
+  - omamer>=2.0
+  - busco>=5.5
+  - revolutionhtl>=2.0
+  - codonw
+  - kaks_calculator2
+  - make
+  - c-compiler

@@ -1,0 +1,1379 @@
+#!/usr/bin/env python3
+"""
+intron_compare.py — Intron extraction and HGT-vs-CORE comparison block.
+
+Self-contained pipeline:
+  1. Parse GFF3 → build gene models, compute intron coordinates
+  2. Extract intron / exon / intergenic sequences from genome
+  3. BLAST introns against other genomic features (exon + intergenic)
+  4. Classify introns as HGT (prohgt/eukhgt) or CORE
+  5. Compute per-intron features and grouped summary statistics
+
+Usage:
+    python intron_compare.py \\
+        --gff3     annotation.gff3 \\
+        --genome   genome.fna \\
+        --hgt-ids  HGTids.txt \\
+        --core-ids COREids.txt \\
+        --hgt-info HGT_final_info.txt   # optional: split prohgt vs eukhgt \\
+        --outdir   output/ \\
+        --threads  16
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import re
+import subprocess
+import tempfile
+import shutil
+from collections import defaultdict
+from pathlib import Path
+from typing import Dict, List, Set, Tuple, Optional
+
+
+VERSION = "intron_compare v1.3"
+
+# ──────────────────────────────────────────────────────────────────────
+# GFF normalization — replicate ChangeFormatOfGFF.pl logic
+# ──────────────────────────────────────────────────────────────────────
+
+def _load_protein_ids(fasta_path: str) -> Set[str]:
+    """Load protein IDs from a FASTA file."""
+    ids: Set[str] = set()
+    with open(fasta_path, "r") as f:
+        for line in f:
+            if line.startswith(">"):
+                pid = line[1:].split()[0]
+                ids.add(pid)
+    return ids
+
+
+def _match_protein_id(mrna_id: str, prot_ids: Set[str],
+                      hashprotid: Dict[str, str]) -> Optional[str]:
+    """Match an mRNA to a protein ID using the same strategy as ChangeFormatOfGFF.pl.
+
+    Priority:
+      1. Direct protein_id from CDS tag
+      2. mRNA ID matches a protein header exactly
+      3. Short-name match (strip prefixes + trailing .\\d+)
+      4. Substring match
+    """
+    # 1. From CDS protein_id tag
+    if mrna_id in hashprotid:
+        return hashprotid[mrna_id]
+
+    # 2. Direct match
+    if mrna_id in prot_ids:
+        return mrna_id
+
+    # Strip common prefixes for matching (transcript:, rna-, gene-, cds-)
+    clean_mrna = mrna_id
+    for prefix in ["transcript:", "rna-", "gene-", "cds-"]:
+        if clean_mrna.startswith(prefix):
+            clean_mrna = clean_mrna[len(prefix):]
+            break
+    short_mrna = re.sub(r'\.[^.]+$', '', clean_mrna)
+
+    # 3-4. Fuzzy match against protein IDs
+    for pid in prot_ids:
+        clean_pid = pid
+        for prefix in ["transcript:", "rna-", "gene-", "cds-"]:
+            if clean_pid.startswith(prefix):
+                clean_pid = clean_pid[len(prefix):]
+                break
+        short_pid = re.sub(r'\.[^.]+$', '', clean_pid)
+
+        if short_mrna == short_pid:
+            return pid
+        if short_mrna in short_pid or short_pid in short_mrna:
+            return pid
+
+    return None
+
+
+def _normalize_gff(gff_path: str, protein_fa: str,
+                   output_path: Optional[str] = None) -> str:
+    """Normalize a GFF file to have consistent gene→mRNA→CDS hierarchy with protein_id.
+
+    Replicates the logic of ChangeFormatOfGFF.pl:
+      - Builds gene/mRNA/CDS/exon hierarchy from any GFF structure
+      - Matches protein IDs from a protein FASTA file
+      - Outputs standardized GFF3
+
+    Returns path to the normalized GFF file.
+    """
+    if output_path is None:
+        output_path = gff_path + ".normalized.gff3"
+
+    print(f"[normalize] Loading protein IDs from {protein_fa}...")
+    prot_ids = _load_protein_ids(protein_fa)
+    print(f"[normalize]   Loaded {len(prot_ids)} protein IDs")
+
+    # Parse GFF hierarchy (mirrors ChangeFormatOfGFF.pl data structures)
+    hashgene: Dict[str, str] = {}           # gene_id → original line content
+    hashIPmrna: Dict[str, Dict[str, str]] = defaultdict(dict)  # gene → {mrna → content}
+    hashImrna: Dict[str, str] = {}           # mrna_id → content (no gene parent)
+    hashPmrna: Dict[str, str] = {}           # gene → content (mrna without ID)
+    hashIPcds: Dict[str, Dict[str, Dict[int, str]]] = defaultdict(
+        lambda: defaultdict(dict))           # mrna → {cds → {num → content}}
+    hashPcds: Dict[str, Dict[int, str]] = defaultdict(dict)  # mrna → {num → content}
+    hashIPexon: Dict[str, Dict[str, Dict[int, str]]] = defaultdict(
+        lambda: defaultdict(dict))           # mrna → {exon → {num → content}}
+    hashPexon: Dict[str, Dict[int, str]] = defaultdict(dict)  # mrna → {num → content}
+    hashprotid: Dict[str, str] = {}          # mrna → protein_id (from CDS tags)
+
+    # Track order for CDS/exon numbering
+    cds_counter: Dict[str, int] = defaultdict(int)
+    exon_counter: Dict[str, int] = defaultdict(int)
+
+    with open(gff_path, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 9:
+                continue
+
+            seqid, source, feat_type, start_str, end_str, score, strand, phase, attr_str = parts
+            if feat_type not in ("gene", "mRNA", "transcript", "CDS", "exon"):
+                continue
+
+            attrs = _parse_attributes(attr_str)
+            # Build content line (columns 1-8, tab-separated)
+            content = "\t".join(parts[:8])
+
+            if feat_type == "gene":
+                gid = attrs.get("ID", "")
+                if gid:
+                    hashgene[gid] = content
+
+            elif feat_type in ("mRNA", "transcript"):
+                mrna_id = attrs.get("ID", "")
+                parent = attrs.get("Parent", "")
+                if mrna_id and parent:
+                    hashIPmrna[parent][mrna_id] = content
+                elif mrna_id:
+                    hashImrna[mrna_id] = content
+                elif parent:
+                    hashPmrna[parent] = content
+
+            elif feat_type == "CDS":
+                parent = attrs.get("Parent", "")
+                cds_id = attrs.get("ID", "")
+                # Strip cds- prefix for ID-based CDS
+                if cds_id.startswith("cds-"):
+                    cds_id = cds_id[4:]
+
+                if parent:
+                    cds_counter[parent] += 1
+                    num = cds_counter[parent]
+                    if cds_id:
+                        hashIPcds[parent][cds_id][num] = content
+                    else:
+                        hashPcds[parent][num] = content
+
+                # Record protein_id (RefSeq GFF3 uses Name=/Dbxref=GenBank:, others use protein_id=)
+                pid = attrs.get("protein_id", "") or attrs.get("Name", "")
+                if not pid:
+                    dx = attrs.get("Dbxref", "")
+                    if dx.startswith("GenBank:"):
+                        pid = dx[len("GenBank:"):].split(",")[0]
+                if pid and parent:
+                    hashprotid[parent] = pid
+
+            elif feat_type == "exon":
+                parent = attrs.get("Parent", "")
+                exon_id = attrs.get("ID", "")
+                if parent:
+                    exon_counter[parent] += 1
+                    num = exon_counter[parent]
+                    if exon_id:
+                        hashIPexon[parent][exon_id][num] = content
+                    else:
+                        hashPexon[parent][num] = content
+
+    # Write normalized GFF
+    print(f"[normalize]   Parsed: {len(hashgene)} genes, {sum(len(v) for v in hashIPmrna.values()) + len(hashImrna)} mRNAs")
+    print(f"[normalize]   Writing normalized GFF → {output_path}")
+
+    written = 0
+    with open(output_path, "w") as out:
+        out.write("##gff-version 3\n")
+
+        # Case 1: gene → mRNA → CDS hierarchy (most common)
+        if hashIPmrna:
+            for gene_id, mrnas in hashIPmrna.items():
+                if gene_id not in hashgene:
+                    continue
+                for mrna_id, mrna_content in mrnas.items():
+                    protid = _match_protein_id(mrna_id, prot_ids, hashprotid)
+                    if not protid:
+                        continue
+
+                    # Write gene line
+                    out.write(f"{hashgene[gene_id]}\tID=gene-{gene_id}\n")
+                    # Write mRNA line
+                    out.write(f"{mrna_content}\tID=rna-{mrna_id};Parent=gene-{gene_id}\n")
+
+                    if mrna_id in hashIPcds:
+                        for cds_id in sorted(hashIPcds[mrna_id].keys()):
+                            for num in sorted(hashIPcds[mrna_id][cds_id].keys()):
+                                cds_content = hashIPcds[mrna_id][cds_id][num]
+                                out.write(f"{cds_content}\tID=cds-{mrna_id};Parent=rna-{mrna_id};protein_id={protid}\n")
+                                # Derive exon from CDS
+                                exon_content = cds_content.replace("\tCDS\t", "\texon\t")
+                                exon_num = num - 2 if num > 2 else num
+                                if exon_num < 1:
+                                    exon_num = num
+                                out.write(f"{exon_content}\tID=exon-{mrna_id}-{exon_num};Parent=rna-{mrna_id}\n")
+                                written += 1
+
+                    elif mrna_id in hashPcds:
+                        for num in sorted(hashPcds[mrna_id].keys()):
+                            cds_content = hashPcds[mrna_id][num]
+                            out.write(f"{cds_content}\tID=cds-{mrna_id};Parent=rna-{mrna_id};protein_id={protid}\n")
+                            exon_content = cds_content.replace("\tCDS\t", "\texon\t")
+                            exon_num = num - 2 if num > 2 else num
+                            if exon_num < 1:
+                                exon_num = num
+                            out.write(f"{exon_content}\tID=exon-{mrna_id}-{exon_num};Parent=rna-{mrna_id}\n")
+                            written += 1
+
+                    elif mrna_id in hashIPexon:
+                        for exon_id in sorted(hashIPexon[mrna_id].keys()):
+                            for num in sorted(hashIPexon[mrna_id][exon_id].keys()):
+                                exon_content = hashIPexon[mrna_id][exon_id][num]
+                                cds_content = exon_content.replace("\texon\t", "\tCDS\t")
+                                out.write(f"{cds_content}\tID=cds-{mrna_id};Parent=rna-{mrna_id};protein_id={protid}\n")
+                                out.write(f"{exon_content}\tID=exon-{exon_id};Parent=rna-{mrna_id}\n")
+                                written += 1
+
+                    elif mrna_id in hashPexon:
+                        for num in sorted(hashPexon[mrna_id].keys()):
+                            exon_content = hashPexon[mrna_id][num]
+                            cds_content = exon_content.replace("\texon\t", "\tCDS\t")
+                            out.write(f"{cds_content}\tID=cds-{mrna_id};Parent=rna-{mrna_id};protein_id={protid}\n")
+                            exon_num = num - 2 if num > 2 else num
+                            if exon_num < 1:
+                                exon_num = num
+                            out.write(f"{exon_content}\tID=exon-{mrna_id}-{exon_num};Parent=rna-{mrna_id}\n")
+                            written += 1
+
+        # Case 2: direct gene → CDS (no mRNA intermediate)
+        elif hashIPcds:
+            for gene_id in hashIPcds:
+                if gene_id not in hashgene:
+                    continue
+                protid = _match_protein_id(gene_id, prot_ids, hashprotid)
+                if not protid:
+                    # Try to match by gene_id
+                    protid = _match_protein_id(gene_id, prot_ids, {})
+                if not protid:
+                    continue
+
+                out.write(f"{hashgene[gene_id]}\tID=gene-{gene_id}\n")
+                # Create mRNA from gene coordinates
+                mrna_content = hashgene[gene_id].replace("\tgene\t", "\tmRNA\t")
+                out.write(f"{mrna_content}\tID=rna-{gene_id};Parent=gene-{gene_id}\n")
+
+                for cds_id in sorted(hashIPcds[gene_id].keys()):
+                    for num in sorted(hashIPcds[gene_id][cds_id].keys()):
+                        cds_content = hashIPcds[gene_id][cds_id][num]
+                        out.write(f"{cds_content}\tID=cds-{cds_id};Parent=rna-{gene_id};protein_id={protid}\n")
+                        exon_content = cds_content.replace("\tCDS\t", "\texon\t")
+                        exon_num = num - 2 if num > 2 else num
+                        if exon_num < 1:
+                            exon_num = num
+                        out.write(f"{exon_content}\tID=exon-{gene_id}-{exon_num};Parent=rna-{gene_id}\n")
+                        written += 1
+
+        # Case 3: mRNA without gene parent
+        elif hashImrna:
+            for mrna_id, mrna_content in hashImrna.items():
+                protid = _match_protein_id(mrna_id, prot_ids, hashprotid)
+                if not protid:
+                    continue
+                out.write(f"{mrna_content}\tID=rna-{mrna_id};\n")
+                if mrna_id in hashIPcds:
+                    for cds_id in sorted(hashIPcds[mrna_id].keys()):
+                        for num in sorted(hashIPcds[mrna_id][cds_id].keys()):
+                            cds_content = hashIPcds[mrna_id][cds_id][num]
+                            out.write(f"{cds_content}\tID=cds-{mrna_id};Parent=rna-{mrna_id};protein_id={protid}\n")
+                            written += 1
+                elif mrna_id in hashPcds:
+                    for num in sorted(hashPcds[mrna_id].keys()):
+                        cds_content = hashPcds[mrna_id][num]
+                        out.write(f"{cds_content}\tID=cds-{mrna_id};Parent=rna-{mrna_id};protein_id={protid}\n")
+                        exon_content = cds_content.replace("\tCDS\t", "\texon\t")
+                        exon_num = num - 2 if num > 2 else num
+                        if exon_num < 1:
+                            exon_num = num
+                        out.write(f"{exon_content}\tID=exon-{mrna_id}-{exon_num};Parent=rna-{mrna_id}\n")
+                        written += 1
+
+    print(f"[normalize]   Wrote {written} CDS/exon pairs for {len(prot_ids)} matched proteins")
+    return output_path
+
+# ──────────────────────────────────────────────────────────────────────
+# GFF3 parsing — build gene → mRNA → CDS hierarchy
+# ──────────────────────────────────────────────────────────────────────
+
+def _parse_attributes(attr_str: str) -> Dict[str, str]:
+    """Parse GFF3 column-9 attributes into a dict."""
+    result = {}
+    if not attr_str:
+        return result
+    for part in attr_str.split(";"):
+        part = part.strip()
+        if "=" in part:
+            k, v = part.split("=", 1)
+            result[k.strip()] = v.strip()
+    return result
+
+
+def _parse_gff3(gff_path: str) -> Dict[str, List[Dict]]:
+    """
+    Parse GFF3 and return gene models.
+
+    Returns: dict keyed by transcript/mRNA ID, each value is a list of dicts:
+        {gene_id, protein_id, seqid, strand, cdss: [(start, end, phase), ...]}
+    """
+    genes: Dict[str, dict] = {}          # gene_id → {seqid, strand}
+    transcripts: Dict[str, dict] = {}    # transcript_id → {gene_id, seqid, strand}
+    transcript_cdss: Dict[str, list] = defaultdict(list)  # transcript_id → [(start,end,phase)]
+
+    with open(gff_path, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 9:
+                continue
+
+            seqid, source, feat_type, start_str, end_str, score, strand, phase, attr_str = parts
+            if feat_type not in ("gene", "mRNA", "transcript", "CDS"):
+                continue
+
+            try:
+                start = int(start_str)
+                end = int(end_str)
+            except ValueError:
+                continue
+
+            attrs = _parse_attributes(attr_str)
+
+            if feat_type == "gene":
+                gene_id = attrs.get("ID", "")
+                if gene_id:
+                    genes[gene_id] = {"seqid": seqid, "strand": strand}
+
+            elif feat_type in ("mRNA", "transcript"):
+                tx_id = attrs.get("ID", "")
+                parent = attrs.get("Parent", "")
+                if tx_id:
+                    transcripts[tx_id] = {
+                        "gene_id": parent,
+                        "seqid": seqid,
+                        "strand": strand,
+                    }
+
+            elif feat_type == "CDS":
+                parent = attrs.get("Parent", "")
+                # protein_id: RefSeq GFF3 uses Name=/Dbxref=GenBank:, mRNA-level GFF3 uses protein_id=
+                protein_id = attrs.get("protein_id", "") or attrs.get("Name", "")
+                if not protein_id:
+                    dx = attrs.get("Dbxref", "")
+                    if dx.startswith("GenBank:"):
+                        protein_id = dx[len("GenBank:"):].split(",")[0]
+                phase_val = 0
+                try:
+                    phase_val = int(phase)
+                except ValueError:
+                    pass
+                if parent:
+                    transcript_cdss[parent].append({
+                        "start": start,
+                        "end": end,
+                        "phase": phase_val,
+                        "protein_id": protein_id,
+                    })
+
+    # Build final gene models: transcript → {gene_id, protein_id, seqid, strand, cdss}
+    models: Dict[str, dict] = {}
+    for tx_id, tx_info in transcripts.items():
+        cdss = sorted(transcript_cdss.get(tx_id, []), key=lambda x: x["start"])
+        if not cdss:
+            continue
+
+        # Determine protein_id from the first CDS that has one
+        protein_id = ""
+        for c in cdss:
+            if c["protein_id"]:
+                protein_id = c["protein_id"]
+                break
+        if not protein_id:
+            # Fallback: use transcript ID with .p1 suffix stripped
+            protein_id = tx_id
+
+        # If CDS has no Parent (direct gene→CDS), find gene from transcript parent
+        gene_id = tx_info.get("gene_id", "")
+
+        models[tx_id] = {
+            "gene_id": gene_id,
+            "protein_id": protein_id,
+            "seqid": tx_info["seqid"],
+            "strand": tx_info["strand"],
+            "cdss": cdss,
+        }
+
+    # Handle direct gene→CDS (no mRNA intermediate)
+    # Group by gene_id
+    gene_to_cdss: Dict[str, list] = defaultdict(list)
+    for tx_id, cdss in transcript_cdss.items():
+        if tx_id not in transcripts:
+            # Direct gene→CDS: tx_id is actually a gene_id
+            gene_to_cdss[tx_id].extend(cdss)
+
+    for gene_id, cdss in gene_to_cdss.items():
+        if gene_id not in genes:
+            continue
+        cdss_sorted = sorted(cdss, key=lambda x: x["start"])
+        protein_id = ""
+        for c in cdss_sorted:
+            if c["protein_id"]:
+                protein_id = c["protein_id"]
+                break
+        if not protein_id:
+            protein_id = gene_id
+
+        models[gene_id] = {
+            "gene_id": gene_id,
+            "protein_id": protein_id,
+            "seqid": genes[gene_id]["seqid"],
+            "strand": genes[gene_id]["strand"],
+            "cdss": cdss_sorted,
+        }
+
+    return models
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Intron coordinate computation
+# ──────────────────────────────────────────────────────────────────────
+
+def _compute_introns(models: Dict[str, dict]) -> Tuple[Dict[str, List[dict]], Dict[str, Tuple[int, int]]]:
+    """
+    Compute intron coordinates from CDS gaps.
+
+    Returns:
+        introns: dict[seqid] = list of intron dicts
+        gene_spans: dict[protein_id] = (cds_start, cds_end) for relative position
+    """
+    introns: Dict[str, list] = defaultdict(list)
+    gene_spans: Dict[str, Tuple[int, int]] = {}
+
+    for tx_id, model in models.items():
+        cdss = model["cdss"]
+        if len(cdss) < 2:
+            continue
+
+        protein_id = model["protein_id"]
+        seqid = model["seqid"]
+        strand = model["strand"]
+
+        cdss_sorted = sorted(cdss, key=lambda x: x["start"])
+        g_start = cdss_sorted[0]["start"]
+        g_end = cdss_sorted[-1]["end"]
+        gene_spans[protein_id] = (g_start, g_end)
+
+        intron_num = 1
+        for i in range(len(cdss_sorted) - 1):
+            intron_start = cdss_sorted[i]["end"] + 1
+            intron_end = cdss_sorted[i + 1]["start"] - 1
+            upstream_phase = cdss_sorted[i].get("phase", 0)
+
+            if intron_start > intron_end:
+                continue
+
+            intron_id = f"intron-{protein_id}-{intron_num}"
+
+            introns[seqid].append({
+                "id": intron_id,
+                "protein_id": protein_id,
+                "start": intron_start,
+                "end": intron_end,
+                "strand": strand,
+                "num": intron_num,
+                "phase": upstream_phase,
+            })
+            intron_num += 1
+
+    return introns, gene_spans
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Sequence extraction from genome
+# ──────────────────────────────────────────────────────────────────────
+
+def _load_genome(genome_path: str) -> Dict[str, str]:
+    """Load genome FASTA into a dict {seqid: sequence}."""
+    genome: Dict[str, str] = {}
+    current_id = ""
+    current_seq: List[str] = []
+
+    with open(genome_path, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                if current_id:
+                    genome[current_id] = "".join(current_seq)
+                current_id = line[1:].split()[0]
+                current_seq = []
+            else:
+                current_seq.append(line.upper())
+        if current_id:
+            genome[current_id] = "".join(current_seq)
+
+    return genome
+
+
+def _reverse_complement(seq: str) -> str:
+    """Reverse-complement a DNA sequence."""
+    comp = str.maketrans("ACGTURYKMBVDHacgturykmbvdh",
+                          "TGCAAYRMKVBHDtgcaayrmkvbhd")
+    return seq.translate(comp)[::-1]
+
+
+def _extract_sequence(genome: Dict[str, str], seqid: str,
+                      start: int, end: int, strand: str) -> str:
+    """Extract a subsequence from the genome."""
+    seq = genome.get(seqid, "")
+    if not seq or start < 1 or end > len(seq):
+        return ""
+    sub = seq[start - 1:end]
+    if strand == "-":
+        sub = _reverse_complement(sub)
+    return sub
+
+
+def _write_fasta(out_path: str, sequences: List[Tuple[str, str]]):
+    """Write sequences to FASTA file, deduplicating repeated headers safely."""
+    seen: Set[str] = set()
+    with open(out_path, "w") as f:
+        for header, seq in sequences:
+            if header in seen:
+                continue
+            seen.add(header)
+            f.write(f">{header}\n")
+            for i in range(0, len(seq), 80):
+                f.write(seq[i:i + 80] + "\n")
+
+
+# ──────────────────────────────────────────────────────────────────────
+# BLAST execution (with auto-install)
+# ──────────────────────────────────────────────────────────────────────
+
+_BLASTN_CHECKED = False
+_BLASTN_PATH: Optional[str] = None
+_MAKEDB_PATH: Optional[str] = None
+
+
+def _ensure_blastn():
+    """Require bundled BLAST tools; a missing dependency is not a zero-hit result."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib'))
+    from vendor_tools import find_tool
+    return find_tool('makeblastdb'), find_tool('blastn')
+
+
+def _run_blast(query_fa: str, db_fa: str, out_file: str,
+               threads: int = 1, evalue: float = 1e-5) -> bool:
+    """Run makeblastdb + blastn. Returns True on success, False if skipped."""
+    makeblastdb_bin, blastn_bin = _ensure_blastn()
+
+    if not makeblastdb_bin:
+        print("[blast] SKIP — makeblastdb not found")
+        return False
+    if not blastn_bin:
+        print("[blast] SKIP — blastn not available (auto-install failed)")
+        return False
+
+    from search_cases import blast_database, run as run_search_cases
+    prefix, databases = blast_database(db_fa, makeblastdb_bin, Path(out_file).parent)
+    # Mathematically lossless native pre-filter:
+    #   L991/L1029 enforce pident >= 70.0 and align_len / intron_len >= 0.70,
+    #   which strictly implies identical bases >= 0.70 * 0.70 * qlen = 0.49 * qlen
+    #   and therefore qcov_hsp >= 49.0% even on gapped alignments.
+    return run_search_cases(query_fa, out_file,
+        [blastn_bin, '-query', '{query}', '-db', str(prefix), '-outfmt', '6',
+         '-evalue', str(evalue), '-perc_identity', '70', '-qcov_hsp_perc', '49',
+         '-num_threads', str(threads), '-out', '{output}'],
+        databases, threads, 'intron_' + Path(out_file).stem)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Splice site analysis + motif
+# ──────────────────────────────────────────────────────────────────────
+
+def _classify_splice_site(first_10bp: str, last_10bp: str) -> str:
+    """Classify splice site type from first/last 10bp."""
+    donor = first_10bp[:2].upper()
+    acceptor = last_10bp[-2:].upper()
+    if donor == "GT" and acceptor == "AG":
+        return "GT-AG"
+    elif donor == "GC" and acceptor == "AG":
+        return "GC-AG"
+    elif donor == "AT" and acceptor == "AC":
+        return "AT-AC"
+    else:
+        return "non-canonical"
+
+
+def _compute_ppt_score(seq: str) -> float:
+    """Polypyrimidine tract score: (C+T)% in last 30bp."""
+    tail = seq[-30:].upper() if len(seq) >= 30 else seq.upper()
+    if not tail:
+        return 0.0
+    ct = sum(1 for c in tail if c in "CT")
+    return ct / len(tail)
+
+
+def _scan_branch_point(seq: str) -> Tuple[bool, str]:
+    """Scan for branch point motif YTRAY or YTNAY in [-40:-18] upstream of 3'SS.
+
+    Y = C/T, R = A/G, N = any.
+
+    Returns (found, best_motif).
+    """
+    if len(seq) < 40:
+        return False, ""
+    # Region: 40-18 bp upstream of 3' end (exclusive of AG)
+    region = seq[-40:-18].upper()
+    # YTRAY: [CT]T[AG]A[CT]
+    m1 = re.search(r"[CT]T[AG]A[CT]", region)
+    if m1:
+        return True, m1.group()
+    # YTNAY: [CT]T[ACGT]A[CT]
+    m2 = re.search(r"[CT]T[ACGT]A[CT]", region)
+    if m2:
+        return True, m2.group()
+    return False, ""
+
+
+def _compute_relative_position(intron_start: int, intron_end: int,
+                                gene_span: Tuple[int, int]) -> float:
+    """Intron midpoint relative position in gene CDS span (0=5', 1=3')."""
+    g_start, g_end = gene_span
+    if g_end <= g_start:
+        return 0.5
+    midpoint = (intron_start + intron_end) / 2.0
+    return (midpoint - g_start) / (g_end - g_start)
+
+
+_NT_COLORS = {"A": "#4CAF50", "C": "#2196F3", "G": "#FFC107", "T": "#F44336",
+              "N": "#9E9E9E"}
+
+
+def _compute_pwm(sequences: List[str], width: int, from_start: bool = True) -> List[Dict[str, float]]:
+    """Compute position weight matrix (frequencies) from aligned sequences."""
+    pwm: List[Dict[str, float]] = [{"A": 0, "C": 0, "G": 0, "T": 0} for _ in range(width)]
+    count = 0
+    for seq in sequences:
+        s = seq[:width] if from_start else seq[-width:]
+        if len(s) < width:
+            continue
+        count += 1
+        for i, nt in enumerate(s.upper()):
+            if nt in pwm[i]:
+                pwm[i][nt] += 1
+    # Normalize
+    if count > 0:
+        for pos in pwm:
+            for nt in pos:
+                pos[nt] = pos[nt] / count
+    return pwm
+
+
+def _generate_motif_logo(hgt_seqs: List[str], core_seqs: List[str],
+                         output_svg: str, title: str = "Splice Site Motif",
+                         extra_cohorts: Optional[List[Tuple[str, List[str]]]] = None):
+    """Generate Figure 4E-style 0-2 bits vector sequence logo for splice sites."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from lib.sequence_logo import render_splice_motif_logo
+    cohorts: List[Tuple[str, List[str]]] = []
+    if extra_cohorts:
+        cohorts.extend((lbl, seqs) for lbl, seqs in extra_cohorts if seqs)
+    else:
+        if core_seqs:
+            cohorts.append(("CORE", core_seqs))
+        if hgt_seqs:
+            cohorts.append(("HGT", hgt_seqs))
+    if not cohorts and (core_seqs or hgt_seqs):
+        cohorts = [("CORE", core_seqs), ("HGT", hgt_seqs)]
+    render_splice_motif_logo(cohorts, output_svg, title=title, width_bp=10, also_export_pdf_png=True)
+
+def _load_classification(hgt_ids_path: str, core_ids_path: str,
+                         hgt_info_path: Optional[str] = None) -> Dict[str, str]:
+    """
+    Load HGT/CORE gene classification.
+
+    Returns dict: gene_id → "prohgt" | "eukhgt" | "core"
+    """
+    classification: Dict[str, str] = {}
+
+    # Load CORE ids first
+    if os.path.exists(core_ids_path):
+        with open(core_ids_path, "r") as f:
+            for line in f:
+                gid = line.strip()
+                if gid:
+                    classification[gid] = "core"
+
+    # Load HGT ids
+    if os.path.exists(hgt_ids_path):
+        with open(hgt_ids_path, "r") as f:
+            for line in f:
+                gid = line.strip()
+                if gid:
+                    classification[gid] = "hgt"  # default, will refine
+
+    # Refine HGT subtypes from HGT_final_info.txt
+    if hgt_info_path and os.path.exists(hgt_info_path):
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from lib.reference_comparison import classifications as _ref_classifications
+        for k, v in _ref_classifications(hgt_info_path).items():
+            if k in classification:
+                classification[k] = v
+
+    return classification
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Core pipeline
+# ──────────────────────────────────────────────────────────────────────
+
+def _analyze_sequence(seq: str) -> Tuple[float, str, str]:
+    """Compute GC content, first 10 bp, last 10 bp."""
+    upper = seq.upper()
+    length = len(upper)
+    gc_count = upper.count("G") + upper.count("C")
+    gc_content = (gc_count / length * 100) if length > 0 else 0.0
+    first_ten = upper[:10]
+    last_ten = upper[-10:]
+    return gc_content, first_ten, last_ten
+
+
+def run_intron_compare(
+    gff3_path: str,
+    genome_path: str,
+    hgt_ids_path: str,
+    core_ids_path: str,
+    outdir: str,
+    hgt_info_path: Optional[str] = None,
+    protein_fa: Optional[str] = None,
+    threads: int = 1,
+    evalue: float = 1e-5,
+    keep_temp: bool = False,
+    dbpath: Optional[str] = None,
+) -> Dict[str, str]:
+    """
+    Run the complete intron comparison pipeline.
+
+    If --protein is provided, the GFF is first normalized via
+    ChangeFormatOfGFF-style logic (gene→mRNA→CDS + protein_id matching).
+
+    Returns dict of output file paths.
+    """
+    os.makedirs(outdir, exist_ok=True)
+
+    # ── Step 0: Normalize GFF if protein FASTA provided ──
+    effective_gff = gff3_path
+    if protein_fa and os.path.exists(protein_fa):
+        print("[0/6] Normalizing GFF (ChangeFormatOfGFF)...")
+        normalized = os.path.join(outdir, Path(gff3_path).stem + ".normalized.gff3")
+        effective_gff = _normalize_gff(gff3_path, protein_fa, normalized)
+        print(f"      Using normalized GFF: {effective_gff}")
+        print()
+    elif protein_fa:
+        print(f"[0/6] WARNING: --protein file not found: {protein_fa} — using original GFF")
+        print()
+
+    # Derive output prefix from GFF filename
+    prefix = Path(gff3_path).stem
+    # Remove common suffixes
+    for suf in [".changed", ".all", ".gff", ".gff3", ".normalized"]:
+        if prefix.endswith(suf):
+            prefix = prefix[:-len(suf)]
+            break
+
+    print(f"=== {VERSION} ===\n")
+    print(f"Input GFF:    {effective_gff}")
+    print(f"Genome:       {genome_path}")
+    print(f"HGT ids:      {hgt_ids_path}")
+    print(f"CORE ids:     {core_ids_path}")
+    if hgt_info_path:
+        print(f"HGT info:     {hgt_info_path}")
+    print(f"Output dir:   {outdir}")
+    print(f"Threads:      {threads}")
+    print()
+
+    # ── Step 1: Parse GFF3 and compute intron coordinates ──
+    print("[1/6] Parsing GFF3 and computing intron coordinates...")
+    models = _parse_gff3(effective_gff)
+    print(f"      Parsed {len(models)} gene models")
+    introns_by_seqid, gene_spans = _compute_introns(models)
+    total_introns = sum(len(v) for v in introns_by_seqid.values())
+    genes_with_introns = sum(1 for m in models.values() if len(m["cdss"]) >= 2)
+    print(f"      Computed {total_introns} introns across {genes_with_introns} genes")
+
+    if total_introns == 0:
+        print("[WARN] No introns found — check GFF format (expecting gene→mRNA→CDS)")
+        return {}
+
+    # ── Step 2: Extract sequences from genome ──
+    print("[2/6] Loading genome and extracting sequences...")
+    genome = _load_genome(genome_path)
+    print(f"      Loaded {len(genome)} sequences from genome")
+
+    # Build intron FASTA
+    intron_entries: List[Tuple[str, str]] = []
+    # Build "others" FASTA (exon + intergenic sequences)
+    others_entries: List[Tuple[str, str]] = []
+
+    # Extract exon sequences
+    for tx_id, model in models.items():
+        protein_id = model["protein_id"]
+        strand = model["strand"]
+        seqid = model["seqid"]
+        for i, cds in enumerate(model["cdss"], start=1):
+            seq = _extract_sequence(genome, seqid, cds["start"], cds["end"], strand)
+            if seq:
+                exon_id = f"exon-{protein_id}-{i}"
+                others_entries.append((exon_id, seq))
+
+    # Extract intron sequences
+    intron_seq_data: Dict[str, dict] = {}  # intron_id → {seq, protein_id, ...}
+    for seqid, introns in introns_by_seqid.items():
+        for intron_info in introns:
+            seq = _extract_sequence(genome, seqid,
+                                    intron_info["start"], intron_info["end"],
+                                    intron_info["strand"])
+            if seq:
+                intron_id = intron_info["id"]
+                intron_entries.append((intron_id, seq))
+                intron_seq_data[intron_id] = {
+                    "seq": seq,
+                    "protein_id": intron_info["protein_id"],
+                    "strand": intron_info["strand"],
+                    "num": intron_info["num"],
+                    "phase": intron_info.get("phase", 0),
+                    "start": intron_info["start"],
+                    "end": intron_info["end"],
+                }
+
+    # Extract intergenic regions (gaps between genes on same seqid)
+    # Group genes by seqid
+    gene_locs: Dict[str, List[Tuple[int, int, str]]] = defaultdict(list)
+    for tx_id, model in models.items():
+        seqid = model["seqid"]
+        cdss = model["cdss"]
+        if cdss:
+            g_start = min(c["start"] for c in cdss)
+            g_end = max(c["end"] for c in cdss)
+            gene_locs[seqid].append((g_start, g_end, model["gene_id"]))
+
+    intergenic_count = 0
+    for seqid, locs in gene_locs.items():
+        locs_sorted = sorted(locs, key=lambda x: x[0])
+        for i in range(len(locs_sorted) - 1):
+            gap_start = locs_sorted[i][1] + 1
+            gap_end = locs_sorted[i + 1][0] - 1
+            if gap_start <= gap_end:
+                seq = _extract_sequence(genome, seqid, gap_start, gap_end, "+")
+                if seq:
+                    intergenic_count += 1
+                    ig_id = f"intergenic-{seqid}-{intergenic_count}"
+                    others_entries.append((ig_id, seq))
+
+    intron_fa = os.path.join(outdir, f"{prefix}.intron.fas")
+    others_fa = os.path.join(outdir, f"{prefix}.others.fas")
+    _write_fasta(intron_fa, intron_entries)
+    _write_fasta(others_fa, others_entries)
+    print(f"      Wrote {len(intron_entries)} intron sequences → {intron_fa}")
+    print(f"      Wrote {len(others_entries)} other sequences → {others_fa}")
+
+    # ── Step 3: Load HGT/CORE gene classification before BLAST so only classified
+    #            (HGT + CORE) introns are queried against the 100% full target DBs ──
+    print("[3/7] Loading HGT/CORE classification...")
+    classification = _load_classification(hgt_ids_path, core_ids_path, hgt_info_path)
+    n_hgt = sum(1 for v in classification.values() if v in ("hgt", "prohgt", "eukhgt"))
+    n_pro = sum(1 for v in classification.values() if v == "prohgt")
+    n_euk = sum(1 for v in classification.values() if v == "eukhgt")
+    n_core = sum(1 for v in classification.values() if v == "core")
+    print(f"      HGT total: {n_hgt}  (prokaryotic: {n_pro}, eukaryotic: {n_euk})")
+    print(f"      CORE:      {n_core}")
+
+    blast_classified_only = bool(classification)
+    query_intron_fa = intron_fa
+    classified_intron_entries: List[Tuple[str, str]] = []
+    if blast_classified_only:
+        classified_intron_entries = [
+            (iid, seq)
+            for iid, seq in intron_entries
+            if classification.get(intron_seq_data[iid]["protein_id"], "NA") != "NA"
+        ]
+        query_intron_fa = os.path.join(outdir, f"{prefix}.classified_intron.fas")
+        _write_fasta(query_intron_fa, classified_intron_entries)
+        print(f"      Scoped BLAST queries to {len(classified_intron_entries)} / {len(intron_entries)} classified (HGT+CORE) introns → {query_intron_fa}")
+
+    # ── Step 4: BLAST classified introns against full others DB & full intron DB ──
+    blast_out = os.path.join(outdir, f"{prefix}.intron.blast")
+    self_blast_out = os.path.join(outdir, f"{prefix}.intron.self.blast")
+    if blast_classified_only and not classified_intron_entries:
+        open(blast_out, "w").close()
+        open(self_blast_out, "w").close()
+        blast_ok = True
+        self_blast_ok = True
+        print("[4/7] No introns in classified HGT/CORE genes — wrote empty BLAST outputs")
+    else:
+        print("[4/7] Running BLAST (classified introns vs full others & full intron DBs)...")
+        blast_ok = _run_blast(query_intron_fa, others_fa, blast_out, threads=threads, evalue=evalue)
+        if blast_ok:
+            print(f"      BLAST results → {blast_out}")
+        else:
+            print(f"      BLAST skipped — feature table will not include hit counts")
+        self_blast_ok = _run_blast(query_intron_fa, intron_fa, self_blast_out, threads=threads, evalue=evalue)
+        if self_blast_ok:
+            print(f"      Self-BLAST results → {self_blast_out}")
+        else:
+            print(f"      Self-BLAST skipped")
+
+    # ── Step 5: Parse BLAST results, compute features, classify splice sites ──
+    print("[5/7] Parsing BLAST results, computing features, classifying splice sites...")
+
+    # Per-intron features
+    intron_length: Dict[str, int] = {}
+    intron_gc: Dict[str, float] = {}
+    intron_ft: Dict[str, str] = {}
+    intron_lt: Dict[str, str] = {}
+    intron_protein: Dict[str, str] = {}
+    intron_type: Dict[str, str] = {}
+    intron_splice: Dict[str, str] = {}
+    intron_seq: Dict[str, str] = {}
+    intron_phase: Dict[str, int] = {}
+    intron_ppt: Dict[str, float] = {}
+    intron_branch: Dict[str, str] = {}  # branch point motif or ""
+    intron_relpos: Dict[str, float] = {}
+
+    for intron_id, data in intron_seq_data.items():
+        seq = data["seq"]
+        protein_id = data["protein_id"]
+        intron_length[intron_id] = len(seq)
+        gc, ft, lt = _analyze_sequence(seq)
+        intron_gc[intron_id] = gc
+        intron_ft[intron_id] = ft
+        intron_lt[intron_id] = lt
+        intron_protein[intron_id] = protein_id
+        intron_splice[intron_id] = _classify_splice_site(ft, lt)
+        intron_seq[intron_id] = seq
+        intron_phase[intron_id] = data.get("phase", 0)
+        intron_ppt[intron_id] = _compute_ppt_score(seq)
+        found_bp, bp_motif = _scan_branch_point(seq)
+        intron_branch[intron_id] = bp_motif if found_bp else ""
+        span = gene_spans.get(protein_id, (data.get("start", 0), data.get("end", 0)))
+        intron_relpos[intron_id] = _compute_relative_position(
+            data.get("start", 0), data.get("end", 0), span)
+
+        gene_type = classification.get(protein_id, "NA")
+        intron_type[intron_id] = gene_type
+
+    # Parse BLAST vs others
+    blast_hits: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    seen_pairs: Set[Tuple[str, str]] = set()
+
+    if os.path.exists(blast_out) and os.path.getsize(blast_out) > 0:
+        with open(blast_out, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                cols = line.split("\t")
+                if len(cols) < 12:
+                    continue
+                qseqid, sseqid = cols[0], cols[1]
+                try:
+                    pident = float(cols[2])
+                    align_len = int(cols[3])
+                except (ValueError, IndexError):
+                    continue
+                if pident < 70.0:
+                    continue
+                intron_len = intron_length.get(qseqid, 0)
+                if intron_len > 0:
+                    global_ratio = (align_len / intron_len) * 100
+                    if global_ratio < 70.0:
+                        continue
+                pair = (qseqid, sseqid)
+                if pair in seen_pairs:
+                    continue
+                seen_pairs.add(pair)
+                target_type = "other"
+                if sseqid.startswith("exon-"):
+                    target_type = "exon"
+                elif sseqid.startswith("intergenic-"):
+                    target_type = "intergenic"
+                blast_hits[qseqid][target_type] += 1
+
+    # Parse self-BLAST (intron replication)
+    self_hits: Dict[str, int] = defaultdict(int)
+    self_seen: Set[Tuple[str, str]] = set()
+    if os.path.exists(self_blast_out) and os.path.getsize(self_blast_out) > 0:
+        with open(self_blast_out, "r") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                cols = line.split("\t")
+                if len(cols) < 12:
+                    continue
+                qseqid, sseqid = cols[0], cols[1]
+                if qseqid == sseqid:
+                    continue  # skip self-hit
+                try:
+                    pident = float(cols[2])
+                    align_len = int(cols[3])
+                except (ValueError, IndexError):
+                    continue
+                if pident < 70.0:
+                    continue
+                intron_len = intron_length.get(qseqid, 0)
+                if intron_len > 0:
+                    global_ratio = (align_len / intron_len) * 100
+                    if global_ratio < 70.0:
+                        continue
+                pair = (qseqid, sseqid)
+                if pair in self_seen:
+                    continue
+                self_seen.add(pair)
+                self_hits[qseqid] += 1
+
+    # ── Step 5b: Load eukaryotic MSMH_OUT donor introns from database (strictly MSMH_OUT of Euk-HGT!) ──
+    msmh_out_intron_records: List[dict] = []
+    if dbpath and hgt_info_path and os.path.exists(hgt_info_path):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from lib.reference_comparison import eukaryotic_representatives as _euk_reps
+            from lib.intron_sequences import lookup as _intron_lookup
+            euk_mmsh_names = sorted(set(_euk_reps(hgt_info_path).values()))
+            if euk_mmsh_names:
+                looked_up = _intron_lookup(dbpath, euk_mmsh_names)
+                for m_name, seq_list in sorted(looked_up.items()):
+                    for idx_m, m_seq in enumerate(seq_list, 1):
+                        if not m_seq:
+                            continue
+                        m_gc, m_ft, m_lt = _analyze_sequence(m_seq)
+                        m_bp_found, m_bp_motif = _scan_branch_point(m_seq)
+                        msmh_out_intron_records.append({
+                            "id": f"intron-MSMH_OUT-{idx_m}-{m_name.split('@@')[0].split('.')[-1]}",
+                            "protein_id": m_name,
+                            "type": "MSMH_OUT",
+                            "splice_type": _classify_splice_site(m_ft, m_lt),
+                            "gc_content": m_gc,
+                            "length": len(m_seq),
+                            "first_10bp": m_ft,
+                            "last_10bp": m_lt,
+                            "phase": "NA",
+                            "ppt_score": _compute_ppt_score(m_seq),
+                            "branch_point": m_bp_motif if m_bp_found else "",
+                            "rel_position": "NA",
+                            "seq": m_seq,
+                        })
+        except Exception as exc:
+            print(f"      [WARN] MSMH_OUT intron lookup skipped: {exc}")
+
+    # ── Step 6: Write output tables ──
+    print("[6/7] Writing output tables...")
+
+    # 6a. Per-intron feature table
+    feature_file = os.path.join(outdir, f"{prefix}.intron_feature.tsv")
+    target_types = ["exon", "intergenic"]
+    with open(feature_file, "w") as out:
+        header_cols = ["intron_id", "protein_id", "type", "splice_type",
+                       "gc_content", "length", "first_10bp", "last_10bp",
+                       "phase", "ppt_score", "branch_point", "rel_position",
+                       "self_hits"] + target_types
+        out.write("\t".join(header_cols) + "\n")
+        for intron_id in sorted(intron_seq_data.keys()):
+            protein_id = intron_protein.get(intron_id, "")
+            itype = intron_type.get(intron_id, "NA")
+            splice = intron_splice.get(intron_id, "NA")
+            gc_val = intron_gc.get(intron_id, 0.0)
+            length_val = intron_length.get(intron_id, 0)
+            ft_val = intron_ft.get(intron_id, "")
+            lt_val = intron_lt.get(intron_id, "")
+            phase_val = intron_phase.get(intron_id, 0)
+            ppt_val = intron_ppt.get(intron_id, 0.0)
+            bp_val = intron_branch.get(intron_id, "")
+            rp_val = intron_relpos.get(intron_id, 0.0)
+            if blast_classified_only and itype == "NA":
+                sh_str = "NA"
+                target_counts = ["NA" for _ in target_types]
+            else:
+                sh_str = str(self_hits.get(intron_id, 0))
+                target_counts = [str(blast_hits[intron_id].get(t, 0)) for t in target_types]
+            row = [intron_id, protein_id, itype, splice,
+                   f"{gc_val:.2f}", str(length_val), ft_val, lt_val,
+                   str(phase_val), f"{ppt_val:.3f}", bp_val, f"{rp_val:.4f}",
+                   sh_str] + target_counts
+            out.write("\t".join(row) + "\n")
+        for rec in msmh_out_intron_records:
+            row = [rec["id"], rec["protein_id"], rec["type"], rec["splice_type"],
+                   f"{rec['gc_content']:.2f}", str(rec["length"]), rec["first_10bp"], rec["last_10bp"],
+                   "NA", f"{rec['ppt_score']:.3f}", rec["branch_point"], "NA",
+                   "0"] + ["0" for _ in target_types]
+            out.write("\t".join(row) + "\n")
+    print(f"      Per-intron features → {feature_file}")
+
+    # 6b. Grouped summary statistics (explicitly includes MSMH_OUT for Euk-HGT donor comparison)
+    summary_file = os.path.join(outdir, f"{prefix}.intron_summary.tsv")
+    type_gene_introns: Dict[str, Dict[str, list]] = defaultdict(lambda: defaultdict(list))
+    type_gene_genes: Dict[str, Set[str]] = defaultdict(set)
+
+    for intron_id, itype in intron_type.items():
+        protein_id = intron_protein.get(intron_id, "")
+        type_gene_introns[itype][protein_id].append(intron_id)
+        type_gene_genes[itype].add(protein_id)
+
+    for rec in msmh_out_intron_records:
+        iid = rec["id"]
+        pid = rec["protein_id"]
+        intron_gc[iid] = rec["gc_content"]
+        intron_length[iid] = rec["length"]
+        intron_ppt[iid] = rec["ppt_score"]
+        intron_branch[iid] = rec["branch_point"]
+        intron_splice[iid] = rec["splice_type"]
+        type_gene_introns["MSMH_OUT"][pid].append(iid)
+        type_gene_genes["MSMH_OUT"].add(pid)
+
+    total_classified: Dict[str, int] = defaultdict(int)
+    for protein_id, gtype in classification.items():
+        total_classified[gtype] += 1
+    if msmh_out_intron_records:
+        total_classified["MSMH_OUT"] = len(type_gene_genes["MSMH_OUT"])
+
+    # Splice type columns for summary
+    splice_types = ["GT-AG", "GC-AG", "AT-AC", "non-canonical"]
+
+    with open(summary_file, "w") as out:
+        out.write("\t".join([
+            "type", "total_genes", "genes_with_introns", "intron_gene_ratio_pct",
+            "total_introns", "avg_introns_per_gene",
+            "introns_with_hits", "introns_with_hits_ratio_pct",
+            "self_hit_introns", "self_hit_ratio_pct",
+            "avg_gc_content", "avg_length",
+            "avg_ppt_score", "branch_point_ratio",
+            "phase_0_pct", "phase_1_pct", "phase_2_pct",
+            "avg_rel_position",
+        ] + [f"splice_{s}" for s in splice_types]
+          + [f"{t}_hits" for t in target_types]) + "\n")
+
+        for itype in ["eukhgt", "core", "MSMH_OUT", "prohgt", "hgt", "NA"]:
+            if itype == "MSMH_OUT" and not msmh_out_intron_records:
+                continue
+            total_genes = total_classified.get(itype, 0)
+            if itype == "NA":
+                genes_w_intron = type_gene_genes.get(itype, set())
+                total_genes = len(genes_w_intron) if not total_genes else total_genes
+
+            genes_w_intron = type_gene_genes.get(itype, set())
+            n_genes_w_intron = len(genes_w_intron)
+            gene_ratio = (n_genes_w_intron / total_genes * 100) if total_genes > 0 else 0.0
+
+            all_introns: List[str] = []
+            for intron_list in type_gene_introns.get(itype, {}).values():
+                all_introns.extend(intron_list)
+            total_introns_n = len(all_introns)
+
+            avg_introns = (total_introns_n / n_genes_w_intron) if n_genes_w_intron > 0 else 0.0
+
+            introns_with_hits = sum(1 for iid in all_introns if iid in blast_hits and blast_hits[iid])
+            hit_ratio = (introns_with_hits / total_introns_n * 100) if total_introns_n > 0 else 0.0
+
+            self_hit_count = sum(1 for iid in all_introns if self_hits.get(iid, 0) > 0)
+            self_ratio = (self_hit_count / total_introns_n * 100) if total_introns_n > 0 else 0.0
+
+            gc_values = [intron_gc.get(iid, 0) for iid in all_introns]
+            length_values = [intron_length.get(iid, 0) for iid in all_introns]
+            avg_gc = sum(gc_values) / len(gc_values) if gc_values else 0.0
+            avg_len = sum(length_values) / len(length_values) if length_values else 0.0
+
+            ppt_values = [intron_ppt.get(iid, 0) for iid in all_introns]
+            avg_ppt = sum(ppt_values) / len(ppt_values) if ppt_values else 0.0
+            bp_count = sum(1 for iid in all_introns if intron_branch.get(iid, ""))
+            bp_ratio = bp_count / total_introns_n if total_introns_n > 0 else 0.0
+            if itype == "MSMH_OUT":
+                phase0_str = phase1_str = phase2_str = rp_str = "NA"
+            else:
+                phase_counts = {0: 0, 1: 0, 2: 0}
+                for iid in all_introns:
+                    p = intron_phase.get(iid, 0)
+                    if p in phase_counts:
+                        phase_counts[p] += 1
+                phase0_str = f"{(phase_counts[0] / total_introns_n * 100 if total_introns_n > 0 else 0):.1f}"
+                phase1_str = f"{(phase_counts[1] / total_introns_n * 100 if total_introns_n > 0 else 0):.1f}"
+                phase2_str = f"{(phase_counts[2] / total_introns_n * 100 if total_introns_n > 0 else 0):.1f}"
+                rp_values = [intron_relpos.get(iid, 0.5) for iid in all_introns]
+                rp_str = f"{(sum(rp_values) / len(rp_values) if rp_values else 0.5):.4f}"
+
+            splice_counts = {s: 0 for s in splice_types}
+            for iid in all_introns:
+                st = intron_splice.get(iid, "non-canonical")
+                if st in splice_counts:
+                    splice_counts[st] += 1
+
+            hit_counts = {t: 0 for t in target_types}
+            for iid in all_introns:
+                for t in target_types:
+                    hit_counts[t] += blast_hits[iid].get(t, 0)
+
+            if blast_classified_only and itype == "NA":
+                hit_summary_cols = ["NA", "NA", "NA", "NA"]
+                target_summary_cols = ["NA" for _ in target_types]
+            else:
+                hit_summary_cols = [
+                    str(introns_with_hits), f"{hit_ratio:.2f}",
+                    str(self_hit_count), f"{self_ratio:.2f}",
+                ]
+                target_summary_cols = [str(hit_counts[t]) for t in target_types]
+
+            row = [
+                itype, str(total_genes), str(n_genes_w_intron), f"{gene_ratio:.2f}",
+                str(total_introns_n), f"{avg_introns:.2f}",
+            ] + hit_summary_cols + [
+                f"{avg_gc:.2f}", f"{avg_len:.1f}",
+                f"{avg_ppt:.3f}", f"{bp_ratio:.3f}",
+                phase0_str, phase1_str, phase2_str,
+                rp_str,
+            ] + [str(splice_counts[s]) for s in splice_types] \
+              + target_summary_cols
+            out.write("\t".join(row) + "\n")
+
+    print(f"      Summary statistics → {summary_file}")
+
+    # ── Step 7: Generate splice site motif logo (Euk-HGT vs CORE vs MSMH_OUT) ──
+    print("[7/7] Generating splice site motif logo...")
+    motif_svg = os.path.join(outdir, f"{prefix}.splice_motif.svg")
+    hgt_intron_seqs = [intron_seq[iid] for iid in intron_seq
+                       if intron_type.get(iid, "") in ("hgt", "prohgt", "eukhgt", "virhgt")]
+    euk_intron_seqs = [intron_seq[iid] for iid in intron_seq if intron_type.get(iid, "") == "eukhgt"]
+    core_intron_seqs = [intron_seq[iid] for iid in intron_seq
+                        if intron_type.get(iid, "") == "core"]
+    mmsh_intron_seqs: List[str] = [rec["seq"] for rec in msmh_out_intron_records if rec.get("seq")]
+
+    # Standard intron comparison cohorts: Euk-HGT, CORE, MSMH_OUT
+    logo_cohorts: List[Tuple[str, List[str]]] = []
+    if euk_intron_seqs:
+        logo_cohorts.append(("Euk-HGT", euk_intron_seqs))
+    elif hgt_intron_seqs:
+        logo_cohorts.append(("HGT", hgt_intron_seqs))
+    if core_intron_seqs:
+        logo_cohorts.append(("CORE", core_intron_seqs))
+    if mmsh_intron_seqs:
+        logo_cohorts.append(("MSMH_OUT", mmsh_intron_seqs))
+    _generate_motif_logo(euk_intron_seqs or hgt_intron_seqs, core_intron_seqs, motif_svg,
+                         title="Intron splice-site sequence conservation: Euk-HGT vs CORE vs MSMH_OUT",
+                         extra_cohorts=logo_cohorts)
+    print(f"      Motif logo → {motif_svg}")
+    if hgt_intron_seqs:
+        print(f"      HGT introns: {len(hgt_intron_seqs)}")
+    else:
+        print(f"      HGT introns: 0 (no multi-exon HGT genes in this dataset)")
+    print(f"      CORE introns: {len(core_intron_seqs)}")
+
+    # Cleanup temp BLAST DB & .search_cases shard intermediates immediately
+    if not keep_temp:
+        import shutil as _shutil
+        _shutil.rmtree(os.path.join(outdir, ".search_cases"), ignore_errors=True)
+        if query_intron_fa != intron_fa and os.path.exists(query_intron_fa):
+            try:
+                os.remove(query_intron_fa)
+            except OSError:
+                pass
+        for base_fa in (others_fa, intron_fa):
+            for ext in [".nhr", ".nin", ".nsq", ".njs", ".not", ".ntf", ".nto"]:
+                tmp = base_fa + ext
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+
+    print(f"\n=== Done ===")
+    return {
+        "intron_fa": intron_fa,
+        "others_fa": others_fa,
+        "blast_out": blast_out,
+        "self_blast_out": self_blast_out,
+        "feature_file": feature_file,
+        "summary_file": summary_file,
+        "motif_svg": motif_svg,
+    }
+
+
+# ──────────────────────────────────────────────────────────────────────
+# CLI
+# ──────────────────────────────────────────────────────────────────────
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="intron_compare — Intron extraction and HGT-vs-CORE comparison",
+    )
+    parser.add_argument("--gff3", required=True, help="GFF3 annotation file")
+    parser.add_argument("--genome", required=True, help="Genome FASTA file")
+    parser.add_argument("--protein", default=None,
+                        help="Protein FASTA file (triggers GFF normalization via ChangeFormatOfGFF logic)")
+    parser.add_argument("--hgt-ids", required=True, help="HGTids.txt from inferHGT")
+    parser.add_argument("--core-ids", required=True, help="COREids.txt from inferHGT")
+    parser.add_argument("--hgt-info", default=None,
+                        help="HGT_final_info.txt (optional, for prohgt/eukhgt split)")
+    parser.add_argument("--outdir", required=True, help="Output directory")
+    parser.add_argument("--threads", type=int, default=1, help="BLAST threads (default: 1)")
+    parser.add_argument("--evalue", type=float, default=1e-5, help="BLAST e-value (default: 1e-5)")
+    parser.add_argument("--keep-temp", action="store_true", help="Keep BLAST DB files")
+    parser.add_argument("--dbpath", default=None, help="Database path for optional MSMH_OUT intron motif comparison")
+
+    args = parser.parse_args()
+
+    for fpath, name in [
+        (args.gff3, "GFF3"),
+        (args.genome, "genome"),
+        (args.hgt_ids, "HGT ids"),
+        (args.core_ids, "CORE ids"),
+    ]:
+        if not os.path.exists(fpath):
+            print(f"Error: {name} file not found: {fpath}", file=sys.stderr)
+            sys.exit(1)
+
+    if args.hgt_info and not os.path.exists(args.hgt_info):
+        print(f"Warning: HGT info file not found: {args.hgt_info} — skipping prohgt/eukhgt split")
+
+    run_intron_compare(
+        gff3_path=args.gff3,
+        genome_path=args.genome,
+        hgt_ids_path=args.hgt_ids,
+        core_ids_path=args.core_ids,
+        outdir=args.outdir,
+        hgt_info_path=args.hgt_info,
+        protein_fa=args.protein,
+        threads=args.threads,
+        evalue=args.evalue,
+        keep_temp=args.keep_temp,
+        dbpath=args.dbpath,
+    )
+
+
+if __name__ == "__main__":
+    main()

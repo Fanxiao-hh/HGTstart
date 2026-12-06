@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+prefilter_merge — 把 prefilter 的 hU/AI/CHS 标注合并进 HGTstart 最终结果
+HGT_final_info.txt (Python 版)。
+
+在结果表尾追加列: Pre_hU, Pre_AI, Pre_CHS, Pre_BBSUMCAT, Pre_donor
+(匹配不上的行留空)。支持 nid ↔ 原始基因名双向映射 (Query_sequences_id.txt)。
+"""
+import argparse
+import csv
+import os
+import sys
+
+VERSION = "2.0"
+
+
+def log(msg, quiet=False):
+    if not quiet:
+        print(msg, file=sys.stderr)
+
+
+def die(msg):
+    print(f"[prefilter_merge] ERROR: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def find_finals(wd):
+    finals = []
+    direct = os.path.join(wd, "HGT_final_info.txt")
+    if os.path.isfile(direct):
+        finals.append(direct)
+    for root, _dirs, files in os.walk(wd):
+        for f in files:
+            if f == "HGT_final_info.txt":
+                p = os.path.join(root, f)
+                if p != direct:
+                    finals.append(p)
+    return finals
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="prefilter_merge",
+        description="合并 prefilter 的 hU/AI/CHS 标注到 HGT_final_info.txt")
+    ap.add_argument("-w", "--workdir", required=True, help="HGTstart 工作目录")
+    ap.add_argument("-prefix", default="", help="标注表前缀 (默认自动取第一个 annot tsv)")
+    ap.add_argument("-qid", default="", help="Query_sequences_id.txt (nid↔原始名映射)")
+    ap.add_argument("-final", default="", help="指定结果文件 (默认自动查找)")
+    ap.add_argument("-out", default="", help="输出路径 (默认 <final>.prefilter.txt)")
+    ap.add_argument("-force", action="store_true", help="覆盖已存在输出")
+    ap.add_argument("-quiet", action="store_true", help="静默")
+    args = ap.parse_args(argv)
+
+    wd = args.workdir
+    if not os.path.isdir(wd):
+        die(f"workdir not found: {wd}")
+
+    # ---- 1. 标注表 ----
+    annot_f = ""
+    if args.prefix:
+        cand = os.path.join(wd, "prefilter", f"{args.prefix}.HGT_prefilter_annot.tsv")
+        if os.path.isfile(cand):
+            annot_f = cand
+    else:
+        pdir = os.path.join(wd, "prefilter")
+        if os.path.isdir(pdir):
+            for f in sorted(os.listdir(pdir)):
+                if f.endswith(".HGT_prefilter_annot.tsv"):
+                    annot_f = os.path.join(pdir, f)
+                    break
+    if not annot_f:
+        die(f"prefilter annot file not found under {os.path.join(wd, 'prefilter')} "
+            "(run 'prefilter' first, or check -prefix)")
+
+    annot = {}
+    with open(annot_f, encoding="utf-8", errors="replace") as fh:
+        table = csv.DictReader(fh, delimiter="\t")
+        header = table.fieldnames or []
+        fields = ["hU","AI","CHS","CHS_w","ACC","AIS","BBSUMCAT","DONOR_TAXONOMY"]
+        fields.extend(k for k in header if k in ("IN_SPECIES","OUT_SPECIES","UNMAPPED_TAXIDS","SPECIES_EVIDENCE")
+                      or k.startswith(("M_", "DELTA_")))
+        for row in table:
+            query = row.get("#QUERY") or row.get("QUERY")
+            if query:
+                annot[query] = [row.get(k, "") or "" for k in fields]
+    log(f"[prefilter_merge] annot loaded: {len(annot)} genes from {annot_f}", args.quiet)
+
+    # ---- 2. nid ↔ 原始基因名 ----
+    nid2orig, orig2nid = {}, {}
+    if args.qid and os.path.isfile(args.qid):
+        with open(args.qid, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not line or line.startswith("#"):
+                    continue
+                f = line.split("\t")
+                if len(f) >= 3 and f[0] and f[2]:
+                    nid2orig[f[0]] = f[2]
+                    orig2nid[f[2]] = f[0]
+        log(f"[prefilter_merge] qid mapping: {len(nid2orig)} ids from {args.qid}", args.quiet)
+
+    def lookup(gene):
+        if gene in annot:
+            return annot[gene]
+        bare = gene.split("@@")[0]
+        if bare in annot:
+            return annot[bare]
+        if gene in nid2orig and nid2orig[gene] in annot:
+            return annot[nid2orig[gene]]
+        if gene in orig2nid and orig2nid[gene] in annot:
+            return annot[orig2nid[gene]]
+        if bare in nid2orig and nid2orig[bare] in annot:
+            return annot[nid2orig[bare]]
+        return None
+
+    # ---- 3. 目标结果文件 ----
+    if args.final:
+        finals = [args.final] if os.path.isfile(args.final) else []
+    else:
+        finals = find_finals(wd)
+    if not finals:
+        die(f"HGT_final_info.txt not found under {wd}")
+
+    # ---- 4. 合并 ----
+    for fin in finals:
+        outf = args.out or fin + ".prefilter.txt"
+        if os.path.isfile(outf) and not args.force:
+            log(f"[prefilter_merge] skip (exists, use -force to overwrite): {outf}", args.quiet)
+            continue
+        matched = total = 0
+        done_header = False
+        MERGE_COLS = ["Pre_donor" if k == "DONOR_TAXONOMY" else "Pre_" + k for k in fields]
+        with open(fin, encoding="utf-8", errors="replace") as fh, \
+             open(outf, "w", encoding="utf-8") as out_fh:
+            for line in fh:
+                line = line.rstrip("\n")
+                if not done_header:
+                    if line.startswith("#GeneName") or line.startswith("GeneName\t") \
+                            or line.startswith("#") or ("Role\t" in line):
+                        out_fh.write(line + "\t" + "\t".join(MERGE_COLS) + "\n")
+                    else:
+                        # 无表头: 首行当作表头处理
+                        out_fh.write(line + "\t" + "\t".join(MERGE_COLS) + "\n")
+                    done_header = True
+                    continue
+                if not line:
+                    continue
+                f = line.split("\t")
+                gene = f[0] if f else ""
+                total += 1
+                hit = lookup(gene) if gene else None
+                extra = hit if hit else [""] * len(fields)
+                if hit:
+                    matched += 1
+                out_fh.write("\t".join(f + extra) + "\n")
+        log(f"[prefilter_merge] {os.path.basename(fin)}: {matched}/{total} genes matched → {outf}",
+            args.quiet)
+
+    log("[prefilter_merge] DONE", args.quiet)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

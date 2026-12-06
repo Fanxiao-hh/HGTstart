@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+vendor="$(cd "$(/usr/bin/dirname "$0")" && pwd)"
+unset PYTHONHOME PYTHONPATH LD_PRELOAD LD_LIBRARY_PATH DYLD_LIBRARY_PATH
+if [[ "$(/usr/bin/uname -s)" == Darwin ]]; then
+    platform=mac
+    version=3.12
+else
+    platform=linux
+    version=3.10
+fi
+if [[ -x "$vendor/$platform/omamer" ]]; then
+    exec "$vendor/$platform/omamer" "$@"
+fi
+python="$vendor/$platform/omamer_env/bin/python$version"
+packages="$vendor/$platform/omamer_env/lib/python$version/site-packages"
+if [[ ! -x "$python" || ! -d "$packages/omamer" ]]; then
+    echo "Missing bundled OMAmer runtime for $platform; host fallback disabled" >&2
+    exit 1
+fi
+export PATH="${python%/*}:$vendor/$platform:$vendor:/usr/bin:/bin"
+export PYTHONNOUSERSITE=1
+exec "$python" -I -m omamer "$@"

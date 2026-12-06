@@ -1,0 +1,14 @@
+##gff-version 3
+Chr1	HGTstart_demo	region	1	12000	.	+	.	ID=Chr1
+Chr1	HGTstart_demo	gene	500	1162	.	+	.	ID=gene_1;Name=Ath_flank_up1
+Chr1	HGTstart_demo	mRNA	500	1162	.	+	.	ID=mrna_1;Parent=gene_1
+Chr1	HGTstart_demo	CDS	500	1162	.	+	0	ID=cds_1;Parent=mrna_1;protein_id=Ath_flank_up1
+Chr1	HGTstart_demo	gene	2500	3222	.	+	.	ID=gene_2;Name=Ath_HGT_01
+Chr1	HGTstart_demo	mRNA	2500	3222	.	+	.	ID=mrna_2;Parent=gene_2
+Chr1	HGTstart_demo	CDS	2500	3222	.	+	0	ID=cds_2;Parent=mrna_2;protein_id=Ath_HGT_01
+Chr1	HGTstart_demo	gene	4500	5162	.	+	.	ID=gene_3;Name=Ath_flank_dn1
+Chr1	HGTstart_demo	mRNA	4500	5162	.	+	.	ID=mrna_3;Parent=gene_3
+Chr1	HGTstart_demo	CDS	4500	5162	.	+	0	ID=cds_3;Parent=mrna_3;protein_id=Ath_flank_dn1
+Chr1	HGTstart_demo	gene	7000	7662	.	+	.	ID=gene_4;Name=Ath_CORE_01
+Chr1	HGTstart_demo	mRNA	7000	7662	.	+	.	ID=mrna_4;Parent=gene_4
+Chr1	HGTstart_demo	CDS	7000	7662	.	+	0	ID=cds_4;Parent=mrna_4;protein_id=Ath_CORE_01

@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""annotate - OMAmer batch HOG annotation (load the db once).
+
+Block contract (atomic, stateless, single-input single-output, mode-agnostic):
+  input:  one multi-sequence FASTA (a batch of query sequences)
+  output: one TSV, one HOG annotation line per sequence (qseqid, hogid, hoglevel, ...)
+
+Core value: one `omamer search` processes the whole batch, so omamerdb.h5
+  (~9GB) is loaded only once. This is the antidote to the hgtstart2 OOM root
+  cause (32-way parallel, each process loading 9GB -> 300GB overflow). The
+  caller merges a batch of sequences into one fasta and annotate runs once.
+
+Usage:
+  annotate -i <input.faa> -d <omamerdb.h5> -o <output.tsv> [-t <threads>]
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def find_omamer():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool("omamer", root=BASE_DIR)
+
+
+def count_seqs(fasta):
+    n = 0
+    with open(fasta) as f:
+        for line in f:
+            if line.startswith('>'):
+                n += 1
+    return n
+
+
+def _omamer_max_t(omamer_bin):
+    """Detect omamer's -t upper bound from `search --help`.
+
+    The bound is version-dependent and NOT the same across platforms: Mac's
+    vendor/omamer is 2.1.0 (max 32), the HPC's is 2.0.3 (max 24). Passing a value
+    above the bound makes omamer argparse exit with 'invalid choice', so clamp here.
+    Falls back to 24 (the HPC bound, safe on both) if detection fails.
+    """
+    r = subprocess.run([omamer_bin, 'search', '--help'],
+                       capture_output=True, text=True)
+    txt = (r.stdout or '') + (r.stderr or '')
+    m = re.search(r'-t \{([^}]*)\}', txt)
+    if m:
+        nums = [int(x) for x in re.findall(r'\d+', m.group(1))]
+        if nums:
+            return max(nums)
+    return 24
+
+
+def run_omamer(fasta, db, out, threads):
+    omamer = find_omamer()
+    threads = max(1, min(int(threads), _omamer_max_t(omamer)))
+    cmd = [omamer, 'search', '-d', db, '-q', fasta, '-o', out, '-t', str(threads)]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    log = out + '.log'
+    with open(log, 'w') as stream:
+        stream.write('COMMAND: ' + repr(cmd) + '\n' + (r.stdout or '') + '\n' + (r.stderr or ''))
+    if r.returncode != 0:
+        raise RuntimeError('omamer search failed (exit %d), command=%r, log=%s:\n%s'
+                           % (r.returncode, cmd, log, r.stderr.strip()))
+
+
+def parse_omamer_out(path):
+    """Skip '!' comment lines, return (header, rows)."""
+    header = None
+    rows = []
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if not line:
+                continue
+            if line.startswith('!'):
+                continue
+            fields = line.split('\t')
+            if header is None:
+                header = fields
+            else:
+                rows.append(fields)
+    return header, rows
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description='OMAmer batch HOG annotation (load db once)')
+    ap.add_argument('-i', '--input', required=True, help='multi-sequence FASTA')
+    ap.add_argument('-d', '--db', required=True, help='omamerdb.h5 path')
+    ap.add_argument('-o', '--output', required=True, help='output TSV')
+    ap.add_argument('-t', '--threads', type=int, default=1,
+                    help='omamer threads (0 = all cores; default 1)')
+    args = ap.parse_args()
+
+    if not os.path.isfile(args.input):
+        print('[ERR] input FASTA not found: %s' % args.input, file=sys.stderr)
+        return 2
+    if not os.path.isfile(args.db):
+        print('[ERR] omamerdb.h5 not found: %s' % args.db, file=sys.stderr)
+        return 2
+    nseq = count_seqs(args.input)
+    if nseq == 0:
+        print('[ERR] input FASTA has no sequences: %s' % args.input,
+              file=sys.stderr)
+        return 2
+
+    raw = args.output + '.omamer.out.%d' % os.getpid()
+    run_omamer(args.input, args.db, raw, args.threads)
+    header, rows = parse_omamer_out(raw)
+    from collections import Counter
+    with open(args.input) as queries:
+        expected = [line[1:].split()[0] for line in queries if line.startswith('>')]
+    actual = [row[0] for row in rows]
+    if len(set(expected)) != len(expected) or Counter(actual) != Counter(expected):
+        missing = sorted(set(expected) - set(actual))
+        raise RuntimeError('Incomplete/duplicate OMAmer output: %d/%d rows; missing=%s; raw output preserved at %s'
+                           % (len(actual), len(expected), ','.join(missing[:20]), raw))
+
+    # Atomic write via a PID-unique temp + os.replace: --case runs annotate once
+    # per node, and parallel cases must not clobber each other's output file.
+    tmp = args.output + '.tmp.%d' % os.getpid()
+    with open(tmp, 'w') as out:
+        if header:
+            out.write('\t'.join(header) + '\n')
+        for r in rows:
+            out.write('\t'.join(r) + '\n')
+    os.replace(tmp, args.output)
+    os.unlink(raw)
+
+    print('[annotate] %d/%d sequences annotated -> %s'
+          % (len(rows), nseq, args.output))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

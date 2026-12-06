@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+prefilter_bucket_sizes — 统计每个搜索桶的残基总数 (P11: E/m 归一化用)
+
+HGTstart 的 exclude 库按 taxon 分桶, diamond 逐桶搜索 → 各桶 evalue 标尺
+与桶大小 m 成正比 (E = K·m·n·e^(-λS))。prefilter 用 E/m 修正跨桶比较,
+需要每个桶的 m = 桶 fasta 的残基总数。
+
+用法:
+  prefilter_bucket_sizes -d <dir> [-pat "*.faa"] [-o sizes.tsv]
+
+  <dir> 下每个匹配 *.faa / *.faa.gz 的文件算一个桶:
+    桶名 = 文件名去掉 .faa/.gz 后缀
+    残基数 = 去掉 > 头行后的字母总数
+  输出 TSV: <bucket_name>\t<residues>
+  (prefilter 的 -msize 按"m8 文件名包含桶名"匹配, 因此桶名取
+   分桶 m8 命名中出现的部分即可, 如 n__0@@881290_2refseq_ex.Pseudomonadota.m8
+   对应桶名 Pseudomonadota)
+"""
+import argparse
+import glob
+import gzip
+import os
+import sys
+
+VERSION = "1.0"
+
+
+def count_residues(path):
+    opener = gzip.open if path.endswith(".gz") else open
+    n = 0
+    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if line.startswith(">"):
+                continue
+            n += len(line.strip())
+    return n
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="prefilter_bucket_sizes",
+        description="统计各搜索桶残基总数 (E/m 归一化用)")
+    ap.add_argument("-d", "--dir", required=True, help="桶 fasta 目录")
+    ap.add_argument("-pat", default="*.faa*", help="匹配模式 (默认 *.faa*)")
+    ap.add_argument("--strip-prefix", default="sub_",
+                    help="桶名去掉的前缀 (hgtstart5 桶文件为 sub_<safe>.faa, "
+                         "而分桶 m8 名为 <base>.ex.search.<safe>.tsv, 需去前缀匹配; "
+                         "默认 sub_; 传空字符串则不去)")
+    ap.add_argument("-o", "--out", default="", help="输出 TSV (默认打印到 stdout)")
+    args = ap.parse_args(argv)
+
+    files = sorted(f for f in glob.glob(os.path.join(args.dir, args.pat))
+                   if os.path.isfile(f))
+    if not files:
+        print(f"[prefilter_bucket_sizes] ERROR: no '{args.pat}' in {args.dir}",
+              file=sys.stderr)
+        return 1
+
+    lines = ["#bucket\tresidues"]
+    for f in files:
+        base = os.path.basename(f)
+        for suf in (".faa.gz", ".fa.gz", ".faa", ".fa"):
+            if base.endswith(suf):
+                base = base[: -len(suf)]
+                break
+        if args.strip_prefix and base.startswith(args.strip_prefix):
+            base = base[len(args.strip_prefix):]
+        lines.append(f"{base}\t{count_residues(f)}")
+
+    out = "\n".join(lines) + "\n"
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(out)
+        print(f"[prefilter_bucket_sizes] wrote {len(lines) - 1} buckets → {args.out}",
+              file=sys.stderr)
+    else:
+        sys.stdout.write(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

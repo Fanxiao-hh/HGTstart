@@ -1,0 +1,200 @@
+# HGTstart
+
+**Phylogeny-Coupled, Contamination-Aware Horizontal Gene Transfer Detection Across the Tree of Life**
+
+[![Version](https://img.shields.io/badge/version-v1.0.0-blue.svg)](#)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Code DOI](https://img.shields.io/badge/Code%20DOI-10.5281%2Fzenodo.XXXXXXX-orange.svg)](#citation--data-availability)
+[![Data DOI](https://img.shields.io/badge/Data%20DOI-10.5281%2Fzenodo.YYYYYYY-orange.svg)](#citation--data-availability)
+[![Web Portal](https://img.shields.io/badge/Web%20%26%20Reviewer%20Sandbox-hgtstart.cn-teal.svg)](https://hgtstart.cn)
+
+HGTstart is an end-to-end, reproducible command-line pipeline and web resource for genome-scale horizontal gene transfer (HGT) detection, direction inference, evolutionary dating, and multi-omics characterization. HGTstart integrates hierarchical orthologous group (HOG) and gene-family clustering, two-round taxonomy-balanced homology sampling, maximum-likelihood gene-tree reconstruction, phylogeny-coupled directional metrics (`AI`, `hU`, `hBL`, `CHE`, `CHS`, `CHBL`), native MAD/outgroup-rooted direction inference, physical flanking-locus decontamination, post-hoc AU topology testing, and `treePL` molecular-clock dating in a single unified interface.
+
+> **Reviewer Sandbox (No Registration Required):** Test HGTstart interactively in your browser at **[https://hgtstart.cn](https://hgtstart.cn)** using the **Reviewer Sandbox** tab (pre-loaded demo datasets + live parameter inspection).
+
+---
+
+## Architecture & Four Execution Modes
+
+HGTstart operates as a unified 3-stage pipeline (`-step 0` → `-step 1` → `-step 2`, or `-step all`) behind one entry point (`hgtstart -mode <mode>`):
+
+```text
+  Input Proteomes (-fl), Taxids (-id), Genomes (-gnm), GFF/GTF (-gff3/-gtf/-gff)
+                                      │
+          ┌───────────────────────────┴───────────────────────────┐
+          ▼                                                       ▼
+  [-step 0: Prepare & Annotate]                          [-step 1: Family Pools & Trees]
+  • Input normalization & >=40 aa QC                      • Representative selection (HOG + BMG/MMseqs2)
+  • OMAmer HOG assignment + BUSCO CORE                    • Pfam/vOG domain scan & shared pool (scandb)
+  • Cross-species family grouping (-clust)                • Taxonomy-balanced homolog picking (-tt/-py/-cs/-sf)
+  • Optional Swiss-Prot/contig flank screen               • Alignment (FAMSA/MAFFT/MUSCLE) & ML tree (FastTree/IQ-TREE)
+                                      │                           │
+                                      └─────────────┬─────────────┘
+                                                    ▼
+                                      [-step 2: Infer, Filter, Date & Report]
+                                      • Native C inference (nestedin13c): MAD/outgroup rooting,
+                                        3-set (skip/outgroup/ingroup) AI/hU/hBL/CHE/CHS/CHBL, direction
+                                      • Multi-layer flanking & scaffold decontamination (-flank-n, -txr)
+                                      • WGD/paralog event deduplication (taxid + donor + HOG)
+                                      • Optional --au-test (IQ-TREE AU) & -timeHGT (treePL dating)
+                                      • Downstream codonUsage, compare, intron & HGT_report.html
+```
+
+### Choosing the Right Execution Mode
+
+| Mode | Scope | `-target` | Cross-Species Clustering | Primary Use Case |
+|---|---|---|---|---|
+| `singleseq` | 1 protein (`-fl` + optional `-target`) | Single ID (default: 1st record) | `none` | Rapid single-gene validation, candidate tree inspection, or targeted follow-up |
+| `multiseqs` | Selected gene list across 1 or $N$ species | Comma-separated IDs or ID file | `hog+revolutionhtl` (default) | Focused gene-family or pathway screens (e.g., 10–1,000 target loci across species) |
+| `singlegenome` | Complete proteome of 1 species | Not allowed (tests all genes) | `hog+revolutionhtl` (default) | Whole-genome HGT cataloguing and HGT-vs-CORE structural comparison for one organism |
+| `multigenomes` | Complete proteomes of $N$ species | Not allowed (tests all genes) | `hog+revolutionhtl` (default) | Clade-wide or Tree-of-Life comparative genomics (shared cross-species HOGs, per-species `<stem>_dir` deliverables) |
+
+---
+
+## System Requirements & Dependencies
+
+- **Operating Systems:** Linux (`x86_64`) and macOS (`arm64` / `x86_64`).
+- **Hardware:**
+  - *Reviewer Demo / `singleseq` / `multiseqs`:* Standard 2–8 core desktop or laptop, 8–16 GB RAM.
+  - *Whole-genome (`singlegenome`) / Multi-genome (`multigenomes`):* Multi-core workstation or HPC cluster (SLURM/LSF sharding supported via `--case N`, `--step0-part`, and `--step2-part`); 16–64 GB RAM depending on database tier.
+- **Core Stack (`environment.yml`):**
+  - Python (`>=3.10`, tested `3.10–3.12`) with `numpy`, `scipy`, `pandas`, `matplotlib`, `biopython`, `ete3`, `pytables`
+  - Native C direction/nesting engine: `nestedin13c` (`blocks/nestedin13c_src/`, compiled automatically by `scripts/install_deps.sh`)
+  - Bioinformatics tools: `mmseqs2`, `diamond`, `blast+`, `hmmer`, `mafft`, `muscle`, `famsa`, `trimal`, `FastTree`, `iqtree`, `omamer`, `busco`, `revolutionhtl`, `treePL`, `codonw`, `KaKs_Calculator`
+
+---
+
+## Installation (Git Clone + Conda / Mamba)
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/Fanxiao-hh/HGTstart.git
+cd HGTstart
+
+# 2. Create and activate the Conda/Mamba environment
+mamba env create -f environment.yml   # or: conda env create -f environment.yml
+conda activate hgtstart
+
+# 3. Compile native nestedin13c and register environment tools
+bash scripts/install_deps.sh
+
+# 4. Verify runtime readiness
+./hgtstart --version
+./hgtstart --check-runtime
+```
+
+Expected output reports `HGTstart v1.0.0` and `"status": "ready"` in `--check-runtime`.
+
+> **Typical installation time:** ~5–10 minutes for Conda/Mamba environment creation from `environment.yml`, and `< 5 seconds` for `scripts/install_deps.sh`. Precompiled standalone release tarballs (with bundled `vendor/`) can also be verified directly via `./hgtstart --check-runtime`.
+
+---
+
+## Quick Reproducible Reviewer Demo (< 1 minute, Self-Contained)
+
+The repository ships a complete, structurally authentic miniature database (`demo/mini_thin_db/`, `< 2 MB`) and a canonical *Arabidopsis thaliana* (`taxid: 3702`) genome demo dataset (`demo/data/Ath_demo.faa`, `Ath_demo.fna`, `Ath_demo.gff3`) containing:
+- **`Ath_HGT_01`**: A high-confidence bacterial-to-Viridiplantae horizontal transfer locus possessing **both** a finite vertical Viridiplantae ingroup (`Physcomitrium`, `Marchantia`, `Chlamydomonas`) and a strongly nested `Bacteria.Bacillota` donor clade, flanked by native host genes on both sides;
+- **`Ath_flank_up1`, `Ath_flank_dn1`, `Ath_CORE_01`**: Native vertical plant flanking and conserved eukaryotic control genes (expected `0` false positives).
+
+Run the complete end-to-end pipeline (`Step 0` → `Step 1` → `Step 2`) and automated assertions in one command:
+
+```bash
+bash demo/run_demo.sh
+```
+
+Expected verified output (in ~30–60 seconds on 2 cores):
+```text
+[PASS] Verified HGT call: Ath_HGT_01 | Role=asReceptor | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | hBL(CHBL)=73.2(100.0) | Negative controls FP=0
+```
+
+Inspect all generated deliverables in `demo/demo_out/results/`:
+- `HGT_final_info.txt` — Master TSV table of verified HGT calls and directional metrics
+- `HGTids.txt` — Retained HGT protein IDs (`Ath_HGT_01`)
+- `HGT_report.html` — Self-contained interactive HTML visualization report
+- `reportdir/` — Vector `.svg`/`.pdf` plots, `.points.tsv` source tables, and `direction_evidence/*.json`
+- `alignmentdir.tar.gz`, `blastdir.tar.gz`, `treedir.tar.gz` — Retained sequence evidence and ML gene trees
+
+---
+
+## Reference Database Setup (`thin` / `middle` / `fat`)
+
+For full genome-scale analyses, HGTstart decouples the software from the reference database (`-db /path/to/db`). Pre-built databases integrate curated NCBI RefSeq and GTDB R232 taxonomy/clusters in three redundancy-reduced tiers:
+
+| Tier | Clustering Level & Identity | Recommended Use Case |
+|---|---|---|
+| **`thin`** | Phylum-level bucketed, `70%` identity (`mmseqs linclust`) | Fast screening, CI/Reviewer Demo, resource-limited workstations |
+| **`middle`** | Class-level grouping, `80%` identity | Balanced sensitivity & runtime for clade-level genome scans |
+| **`fat`** | Genus-level grouping, `90%` identity | Maximum taxonomic resolution for fine-grained donor assignment & confirmation |
+
+Download and verify any tier with SHA-256 checking using `scripts/download_db.sh`:
+
+```bash
+bash scripts/download_db.sh --tier thin --dest /path/to/databases/
+```
+
+Supported mirrors (`--mirror auto|hgtstart|zenodo|sciencedb`):
+- HGTstart Portal: `https://hgtstart.cn/databases/`
+- Zenodo Archive: `https://zenodo.org/records/YYYYYYY` *(DOI placeholder — update upon release)*
+- ScienceDB: `https://www.scidb.cn/` *(DOI placeholder — update upon release)*
+
+Every valid `-db` directory contains:
+```text
+<db>/
+├── subdb/            # Taxon-bucketed protein archives (sub_*.pep / .offset or dual layout)
+├── exclude/subdb/    # Phylum-bucketed excluded sequence reservoirs (subdb_list.txt)
+├── idx/              # Global Pfam/HOG indexes (pfidx.gz, hogidx.gz, pfam_ga.tsv)
+└── routinedatabase/  # NCBI taxdump (auto-patched), oma/omamerdb.h5, pfam/Pfam.hmm,
+                      # uniprot/ (Swiss-Prot), TimeLine.txt, gtdb_phylum_map.tsv
+```
+
+---
+
+## Full Usage Examples (All 4 Execution Modes)
+
+```bash
+# 1. Single-protein rapid screening
+./hgtstart -mode singleseq -db /path/to/hgtstart_db_thin \
+  -fl proteome.faa -id 3702 -target MY_GENE_01 \
+  -gnm genome.fna -gff3 genes.gff3 -cut 70 -flank-n 1 -th 4 -workdir out_singleseq
+
+# 2. Targeted multi-gene / multi-species screen
+./hgtstart -mode multiseqs -db /path/to/hgtstart_db_thin \
+  -fl spA.faa,spB.faa -id 3702,3055 -target targets.txt \
+  -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 -cut 70 -flank-n 1 -th 4 -workdir out_multiseqs
+
+# 3. Complete single-genome HGT scan with AU test and dating
+./hgtstart -mode singlegenome -db /path/to/hgtstart_db_thin \
+  -fl proteome.faa -id 3702 -gnm genome.fna -gff3 genes.gff3 \
+  -cut 70 -flank-n 1 -minHBL 1 -timeHGT -au-test -th 8 -workdir out_singlegenome
+
+# 4. Multi-genome comparative scan
+./hgtstart -mode multigenomes -db /path/to/hgtstart_db_thin \
+  -fl spA.faa,spB.faa -id 3702,3055 -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 \
+  -cut 70 -flank-n 1 -minHBL 1 -th 8 -workdir out_multigenomes
+```
+
+### Running the Test Suite
+
+```bash
+python3 -m unittest discover -s tests -p "test_*.py"
+```
+
+---
+
+## Documentation & Quick Reference
+
+- Full parameter syntax: `./hgtstart --help`
+- Detailed algorithmic & operational documentation: see **[User Manual](docs/USER_MANUAL.md)** (covers `thin/middle/fat` decontamination, 3-set `skip/outgroup/ingroup` metrics, `M1–M4` presets, HOG/BMG ortholog-paralog resolution & WGD deduplication, `HGTdirection` + outgroup rooting, `timeHGT` dating, `-txr` flanking context, and full column dictionaries).
+
+---
+
+## Citation & Data Availability
+
+- **Manuscript:** *HGTstart: phylogeny-coupled, contamination-aware detection of horizontal gene transfer across the tree of life* (submitted to *Nature Methods*, 2026).
+- **Source Code Repository:** `https://github.com/Fanxiao-hh/HGTstart`
+- **Source Code Archive (Zenodo / Code Ocean):** `https://doi.org/10.5281/zenodo.XXXXXXX` *(placeholder — mint upon release tag v1.0.0)*
+- **Reference Databases & Benchmark Datasets (Zenodo):** `https://doi.org/10.5281/zenodo.YYYYYYY` *(placeholder — mint upon submission)*
+- **Web Portal & Reviewer Sandbox:** [https://hgtstart.cn](https://hgtstart.cn)
+
+## License
+
+HGTstart is released under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) in the repository root. Third-party tools installed via `environment.yml` retain their respective upstream open-source licenses.

@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""
+coregene — BUSCO-based core gene finder (protein mode).
+
+Usage:
+  python3 coregene -prot proteins.faa -lineage stramenopiles_odb10 \
+      -dbpath /path/to/database -outdir .
+
+Output: core_ids.txt — protein IDs of single-copy complete BUSCO orthologs.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import shutil
+import sys
+from pathlib import Path
+
+# Shared taxdump / lineage resolution lives in lib/taxonomy.py so the batch
+# caller (step0_coregene) can parse the ~3GB taxdump once and resolve every
+# species, instead of every standalone coregene process re-reading it.
+sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib')))
+from taxonomy import resolve_lineage  # noqa: E402
+
+BUSCO_BIN = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "busco.sh"))
+# BUSCO resolves hmmsearch etc. via PATH. hmmsearch ships per-platform in
+# vendor/mac/ and vendor/linux/, so put the platform dir (not vendor/ top level)
+# on PATH. vendor->PATH hard rule (subprocess inherits).
+_PLAT = 'mac' if sys.platform == 'darwin' else 'linux'
+VENDOR_DIR = os.path.normpath(os.path.join(os.path.dirname(BUSCO_BIN), "..", "vendor", _PLAT))
+os.environ["PATH"] = VENDOR_DIR + os.pathsep + os.environ.get("PATH", "")
+
+
+def _rdbase(dbpath):
+    """routinedatabase/ layout: dependencies under db/routinedatabase/ (new layout); fall back to db top level for legacy databases."""
+    rd = os.path.join(dbpath, 'routinedatabase')
+    return rd if os.path.isdir(rd) else dbpath
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _protein_sequences(path):
+    """Read IDs exactly as BUSCO protein mode does; reject ambiguous inputs."""
+    sequences = {}
+    name = None
+    with open(path) as handle:
+        for line in handle:
+            if line.startswith('>'):
+                name = line[1:].split()[0]
+                if name in sequences:
+                    raise ValueError('duplicate protein ID: %s' % name)
+                sequences[name] = ''
+            elif line.strip():
+                if name is None:
+                    raise ValueError('sequence before FASTA header')
+                sequences[name] += ''.join(line.split()).upper()
+    return sequences
+
+
+def validate_completed_busco(fasta, lineage_path, busco_out):
+    """Validate a completed protein run before adopting its table.
+
+    Legacy BUSCO summaries lack an input checksum. Require the same input path,
+    an input older than the table, and exact saved hit sequences; record that
+    evidence boundary rather than claiming a historical whole-input SHA.
+    Subsequent reuse is additionally bound to the SHA captured on adoption.
+    """
+    fasta = Path(fasta).resolve()
+    lineage_path = Path(lineage_path).resolve()
+    busco_out = Path(busco_out)
+    run = busco_out / ('run_' + lineage_path.name)
+    table = run / 'full_table.tsv'
+    summary_path = run / 'short_summary.json'
+    summary = json.loads(summary_path.read_text())
+    params = summary['parameters']
+    if params.get('mode') != 'proteins' or Path(params['in']).resolve() != fasta:
+        raise ValueError('saved BUSCO input path or mode differs')
+    if Path(params['lineage_dataset']).resolve() != lineage_path:
+        raise ValueError('saved BUSCO lineage path differs')
+    config_path = lineage_path / 'dataset.cfg'
+    config = dict(line.strip().split('=', 1) for line in config_path.read_text().splitlines()
+                  if '=' in line and not line.lstrip().startswith('#'))
+    dataset = summary['lineage_dataset']
+    if (dataset['name'] != lineage_path.name or
+            dataset['creation_date'] != config['creation_date'] or
+            int(dataset['number_of_buscos']) != int(config['number_of_BUSCOs'])):
+        raise ValueError('saved lineage metadata differs from local dataset')
+    if fasta.stat().st_mtime_ns > table.stat().st_mtime_ns:
+        raise ValueError('input FASTA is newer than saved BUSCO results')
+    version_run = subprocess.run([BUSCO_BIN, '--version'], check=True,
+                                 capture_output=True, text=True, timeout=30)
+    versions = re.findall(r'\b\d+\.\d+(?:\.\d+)?\b',
+                          version_run.stdout + version_run.stderr)
+    if str(summary['versions']['busco']) not in versions:
+        raise ValueError('BUSCO version differs from saved results')
+    proteins = _protein_sequences(fasta)
+    marker_rows = {}
+    saved_sequences = {}
+    for line in table.read_text().splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        fields = line.split('\t')
+        if len(fields) < 2 or fields[1] not in ('Complete', 'Duplicated', 'Fragmented', 'Missing'):
+            raise ValueError('invalid or truncated BUSCO table row')
+        marker, status = fields[:2]
+        if marker in marker_rows and (status != 'Duplicated' or marker_rows[marker] != status):
+            raise ValueError('inconsistent duplicate BUSCO marker')
+        marker_rows[marker] = status
+        if status == 'Missing':
+            continue
+        if len(fields) < 5 or fields[2] not in proteins:
+            raise ValueError('BUSCO protein missing from current input')
+        # The table's Length describes the BUSCO match, not the complete input
+        # protein. The saved FASTA below supplies the full-sequence comparison.
+        if int(fields[4]) <= 0:
+            raise ValueError('invalid BUSCO match length')
+        folder = {'Complete': 'single_copy_busco_sequences',
+                  'Duplicated': 'multi_copy_busco_sequences',
+                  'Fragmented': 'fragmented_busco_sequences'}[status]
+        saved = run / 'busco_sequences' / folder / (marker + '.faa')
+        if str(saved) not in saved_sequences:
+            saved_sequences[str(saved)] = _protein_sequences(saved)
+        if saved_sequences[str(saved)].get(fields[2]) != proteins[fields[2]]:
+            raise ValueError('saved BUSCO protein sequence differs from current input')
+    expected_markers = {p.stem for p in (lineage_path / 'hmms').glob('*.hmm')}
+    if (len(expected_markers) != int(config['number_of_BUSCOs']) or
+            set(marker_rows) != expected_markers):
+        raise ValueError('BUSCO table does not cover the complete lineage marker set')
+    results = summary['results']
+    for status, key in [('Complete', 'Single copy BUSCOs'), ('Duplicated', 'Multi copy BUSCOs'),
+                        ('Fragmented', 'Fragmented BUSCOs'), ('Missing', 'Missing BUSCOs')]:
+        if sum(s == status for s in marker_rows.values()) != int(results[key]):
+            raise ValueError('BUSCO table counts disagree with completion summary')
+    if (int(results['n_markers']) != len(marker_rows) or
+            int(results['Complete BUSCOs']) != sum(s in ('Complete', 'Duplicated')
+                                                 for s in marker_rows.values())):
+        raise ValueError('BUSCO completion totals disagree')
+    receipt = {'schema': 1, 'input': str(fasta), 'input_sha256': _sha256(fasta),
+               'lineage': str(lineage_path), 'dataset_config_sha256': _sha256(config_path),
+               'table': str(table.resolve()), 'table_sha256': _sha256(table),
+               'summary_sha256': _sha256(summary_path), 'busco_version': str(summary['versions']['busco']),
+               'markers': len(marker_rows), 'saved_sequence_files_checked': len(saved_sequences),
+               'legacy_identity_basis': 'same input path; input mtime predates results; all reported hit sequences match; no historical whole-input SHA available'}
+    receipt_path = busco_out / 'hgtstart.reuse_verified.json'
+    if receipt_path.exists():
+        previous = json.loads(receipt_path.read_text())
+        for key in ('input_sha256', 'dataset_config_sha256', 'table_sha256', 'summary_sha256'):
+            if previous.get(key) != receipt[key]:
+                raise ValueError('previously adopted BUSCO identity changed: %s' % key)
+    return str(table), receipt
+
+
+def run_busco_proteins(fasta, lineage, dbpath, outdir, threads=4, auto_lineage=False):
+    """Run BUSCO in protein mode, return path to full_table.tsv or None.
+
+    If auto_lineage=True, use BUSCO's --auto-lineage-euk which auto-selects
+    and downloads the most specific lineage. Falls back to offline mode with
+    local lineage if network is unavailable.
+    """
+    lineage_dir = os.path.join(_rdbase(dbpath), 'lineages')
+    busco_out = os.path.join(outdir, f'busco_{lineage}' if lineage else 'busco_auto')
+    
+    if auto_lineage:
+        # Try online: --auto-lineage-euk lets BUSCO pick + download best lineage
+        cmd = [
+            BUSCO_BIN,
+            '-i', fasta,
+            '-m', 'proteins',
+            '-o', 'busco_auto',
+            '--out_path', outdir,
+            '-c', str(threads),
+            '--auto-lineage-euk',
+            '--download_path', lineage_dir,
+        ]
+        print(f"[coregene] BUSCO auto-lineage: {' '.join(cmd)}", file=sys.stderr)
+        try:
+            subprocess.run(cmd, check=True, timeout=7200)
+        except subprocess.CalledProcessError as e:
+            print(f"[coregene] BUSCO auto-lineage failed (offline?): {e}", file=sys.stderr)
+            print(f"[coregene] Download lineage manually:", file=sys.stderr)
+            print(f"  busco --download <lineage> --download_path {lineage_dir}", file=sys.stderr)
+            print(f"  Or download from: https://busco-data.ezlab.org/v5/data/lineages/", file=sys.stderr)
+            print(f"  Place in: {lineage_dir}/", file=sys.stderr)
+            
+            # Fallback: try local resolve
+            if lineage:
+                print(f"[coregene] Falling back to offline lineage: {lineage}", file=sys.stderr)
+                return run_busco_offline(fasta, lineage, lineage_dir, outdir, threads)
+            return None
+        
+        # Find full_table.tsv from auto run
+        for root, dirs, files in os.walk(busco_out):
+            for f in files:
+                if f == 'full_table.tsv':
+                    return os.path.join(root, f)
+        
+        # If auto produced no results but lineage directories exist, try matching
+        if lineage:
+            print(f"[coregene] Auto-lineage produced no results, trying offline: {lineage}", file=sys.stderr)
+            return run_busco_offline(fasta, lineage, lineage_dir, outdir, threads)
+        return None
+    else:
+        return run_busco_offline(fasta, lineage, lineage_dir, outdir, threads)
+
+
+def run_busco_offline(fasta, lineage, lineage_dir, outdir, threads=4):
+    """Run BUSCO in offline mode with a specific local lineage."""
+    lineage_path = os.path.join(lineage_dir, lineage)
+    if not os.path.isdir(lineage_path):
+        print(f"[coregene] BUSCO lineage not found: {lineage_path}", file=sys.stderr)
+        print(f"[coregene] Download: busco --download {lineage} --download_path {lineage_dir}", file=sys.stderr)
+        print(f"[coregene] URL: https://busco-data.ezlab.org/v5/data/lineages/", file=sys.stderr)
+        return None
+    
+    busco_out = os.path.join(outdir, f'busco_{lineage}')
+    if os.path.exists(busco_out):
+        try:
+            table, receipt = validate_completed_busco(fasta, lineage_path, busco_out)
+        except FileNotFoundError as exc:
+            # 中断/取消残留: 输出不完整 -> 清理后重跑 (大规模批量下的自动恢复)
+            print('[coregene] incomplete BUSCO output (%s) - cleaning and rerunning %s'
+                  % (exc, busco_out), file=sys.stderr)
+            shutil.rmtree(busco_out, ignore_errors=True)
+            return None
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            raise RuntimeError('existing BUSCO output cannot be safely reused: %s. '
+                               'Preserved %s; use a separate output directory for a new run.'
+                               % (exc, busco_out)) from exc
+        receipt_path = Path(busco_out) / 'hgtstart.reuse_verified.json'
+        if not receipt_path.exists():
+            # Exclusive create: never replace a previous identity receipt.
+            with receipt_path.open('x') as handle:
+                json.dump(receipt, handle, indent=2)
+                handle.write('\n')
+        print('[coregene] verified completed BUSCO table; reuse without rerunning: %s'
+              % table, file=sys.stderr)
+        return table
+    cmd = [
+        BUSCO_BIN,
+        '-i', fasta,
+        '-l', lineage_path,
+        '-m', 'proteins',
+        '-o', f'busco_{lineage}',
+        '--out_path', outdir,
+        '-c', str(threads),
+        '--offline',
+        # BUSCO's DownloadManager unconditionally makedirs download_path (default
+        # cwd/busco_downloads) even in --offline. Point it at the existing lineage
+        # dir so it never litters the cwd with an empty busco_downloads/ folder.
+        '--download_path', lineage_dir,
+    ]
+    print(f"[coregene] BUSCO cmd: {' '.join(cmd)}", file=sys.stderr)
+    try:
+        subprocess.run(cmd, check=True, timeout=7200)
+    except subprocess.CalledProcessError as e:
+        print(f"[coregene] BUSCO exited with error: {e}", file=sys.stderr)
+        return None
+    
+    for root, dirs, files in os.walk(busco_out):
+        for f in files:
+            if f == 'full_table.tsv':
+                return os.path.join(root, f)
+    return None
+
+
+def parse_busco_table(tsv_path, gff3_path=None):
+    """Parse BUSCO full_table.tsv, return core protein IDs.
+
+    BUSCO columns: Busco_id, Status, Sequence, Gene_Start, ..., Score, Length
+    The 'Sequence' column contains the protein/transcript ID as in the input FASTA.
+    """
+    core_ids = []
+    with open(tsv_path) as f:
+        for line in f:
+            if line.startswith('#'):
+                continue
+            parts = line.strip().split('\t')
+            if len(parts) < 3:
+                continue
+            status = parts[1].strip()
+            # 'Complete' or 'Single' = core single-copy ortholog
+            if status not in ('Complete', 'Duplicated'):
+                continue
+            seq_id = parts[2].strip()
+            if seq_id:
+                core_ids.append(seq_id)
+
+    return core_ids
+
+
+def _suggest_lineage_download(taxid, dbpath):
+    """Print download instructions for the BUSCO lineage matching the given taxid."""
+    lineage_dir = os.path.join(_rdbase(dbpath), 'lineages')
+    
+    # Load taxonomy to walk up from taxid
+    nodes_file = os.path.join(_rdbase(dbpath), 'taxdump', 'nodes.dmp')
+    names_file = os.path.join(_rdbase(dbpath), 'taxdump', 'names.dmp')
+    if not os.path.exists(nodes_file):
+        print(f"  busco --download eukaryota_odb10 --download_path {lineage_dir}", file=sys.stderr)
+        print(f"  URL: https://busco-data.ezlab.org/v5/data/lineages/", file=sys.stderr)
+        return
+    
+    parent, rank, name = {}, {}, {}
+    with open(nodes_file) as f:
+        for line in f:
+            parts = line.strip().split('\t|\t')
+            if len(parts) >= 3:
+                parent[parts[0].strip()] = parts[1].strip()
+                rank[parts[0].strip()] = parts[2].strip()
+    if os.path.exists(names_file):
+        with open(names_file) as f:
+            for line in f:
+                if 'scientific name' in line:
+                    parts = line.strip().split('\t|\t')
+                    if len(parts) >= 2:
+                        name[parts[0].strip()] = parts[1].strip()
+    
+    # Walk up and collect lineage names at key ranks
+    tid = str(taxid)
+    candidates = []
+    for _ in range(30):
+        r = rank.get(tid, '')
+        n = name.get(tid, tid)
+        # BUSCO lineages are named after phylum/class/order scientific names
+        lineage_name = n.lower().replace(' ', '_')
+        candidates.append(f"{lineage_name}_odb10")
+        candidates.append(f"{lineage_name}_odb12")
+        tid = parent.get(tid, '1')
+        if tid in ('1', '131567'):
+            break
+    
+    print(f"  # Best lineage for taxid {taxid} ({name.get(str(taxid), '?')}):", file=sys.stderr)
+    # Show first 3 suggestions (most specific first)
+    for c in candidates[:3]:
+        print(f"  busco --download {c} --download_path {lineage_dir}", file=sys.stderr)
+    print(f"  # Or bulk-download all eukaryote lineages:", file=sys.stderr)
+    print(f"  busco --download eukaryota --download_path {lineage_dir}", file=sys.stderr)
+    print(f"  # URL: https://busco-data.ezlab.org/v5/data/lineages/", file=sys.stderr)
+    print(f"  # BUSCO docs: https://busco.ezlab.org/busco_userguide.html", file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='coregene — BUSCO core gene finder')
+    parser.add_argument('-prot', '--proteins', required=True, help='Protein FASTA file')
+    parser.add_argument('-lineage', default='', help='BUSCO lineage (auto if -id given)')
+    parser.add_argument('-id', '--taxid', type=int, default=0, help='NCBI taxid for auto-lineage')
+    parser.add_argument('-dbpath', required=True, help='Database directory (contains lineages/)')
+    parser.add_argument('-outdir', default='.', help='Output directory')
+    parser.add_argument('--threads', type=int, default=4)
+    args = parser.parse_args()
+
+    os.makedirs(args.outdir, exist_ok=True)
+
+    # Idempotent: reuse core_ids.txt if present (cacheable; skip re-running BUSCO)
+    _core_file = os.path.join(args.outdir, 'core_ids.txt')
+    if os.path.isfile(_core_file) and os.path.getsize(_core_file) > 0:
+        _n = sum(1 for _ in open(_core_file))
+        print(f"[coregene] cache hit: {_n} core genes -> {_core_file} (skip BUSCO)", file=sys.stderr)
+        return
+
+    # Auto-detect lineage from taxid if not specified
+    lineage = args.lineage
+    if not lineage and args.taxid:
+        lineage = resolve_lineage(args.taxid, args.dbpath)
+        if lineage:
+            print(f"[coregene] auto lineage: {lineage} (from taxid {args.taxid})", file=sys.stderr)
+        else:
+            print("[coregene] cannot auto-detect lineage, use -lineage", file=sys.stderr)
+            sys.exit(1)
+    if not lineage:
+        print("[coregene] no lineage specified (-lineage or -id required)", file=sys.stderr)
+        sys.exit(1)
+
+    # Run BUSCO
+    # Strategy: use the locally-resolved lineage offline (resolve_lineage already
+    # walks the taxonomy to the most specific available local lineage). Do NOT use
+    # --auto-lineage-euk (it is eukaryote-only, wrong for Bacteria/Archaea, and
+    # triggers a network download with long retry loops that hang offline).
+    use_auto = False
+    try:
+        tsv = run_busco_proteins(args.proteins, lineage, args.dbpath, args.outdir,
+                               args.threads, auto_lineage=use_auto)
+    except RuntimeError as exc:
+        print('[coregene] %s' % exc, file=sys.stderr)
+        sys.exit(1)
+    
+    if not tsv or not os.path.exists(tsv):
+        # Auto-lineage failed, try offline with resolved lineage
+        if use_auto:
+            print("[coregene] Auto-lineage failed, trying offline mode...", file=sys.stderr)
+            tsv = run_busco_proteins(args.proteins, lineage, args.dbpath, args.outdir,
+                                     args.threads, auto_lineage=False)
+    
+    if not tsv or not os.path.exists(tsv):
+        print("[coregene] BUSCO did not produce a usable full_table.tsv; see the error above. "
+              "Existing output is preserved.", file=sys.stderr)
+        sys.exit(1)
+
+    # Parse results
+    core_ids = parse_busco_table(tsv)
+    print(f"[coregene] BUSCO: {len(core_ids)} Complete core genes", file=sys.stderr)
+
+    # Write output
+    out_file = os.path.join(args.outdir, 'core_ids.txt')
+    temporary = out_file + '.tmp.%s' % os.getpid()
+    with open(temporary, 'x') as f:
+        for g in core_ids:
+            f.write(g + '\n')
+    os.replace(temporary, out_file)
+
+    print(f"[coregene] {len(core_ids)} core genes → {out_file}", file=sys.stderr)
+    
+    # Post-run hint
+    print(f"[coregene] ✓ Complete. Lineage used: {lineage}", file=sys.stderr)
+    if not use_auto:
+        print(f"[coregene] 💡 Tip: run with network to use --auto-lineage for most specific BUSCO DB", file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()

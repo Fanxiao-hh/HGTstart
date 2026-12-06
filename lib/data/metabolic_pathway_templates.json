@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "description": "Curated offline KEGG metabolic reaction scaffolds for HGTstart Step 2 visualization (dev19.11).",
+  "pathways": [
+    {
+      "id": "map00500",
+      "name": "Starch, sucrose & nucleotide-sugar metabolism",
+      "category": "Carbohydrate metabolism",
+      "go_terms": ["GO:0019252", "GO:0005982", "GO:0005985", "GO:0047912", "GO:0009501"],
+      "metabolites": ["UDP-Glucose", "Sucrose", "D-Glucose-1P", "ADP-Glucose", "Amylose / Starch"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "SUS", "full_name": "Sucrose synthase", "ec": "2.4.1.13",
+          "kos": ["K00695"], "pfams": ["PF00862"], "panthers": ["PTHR45839"]
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "UGP / GalK", "full_name": "Hexose-1P / Galacturonate kinase", "ec": "2.7.1.44",
+          "kos": ["K18106", "K00963", "K12447"], "pfams": ["PF08544", "PF00288"], "panthers": ["PTHR10457"]
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "glgC / AGPase", "full_name": "Glucose-1-phosphate adenylyltransferase", "ec": "2.7.7.27",
+          "kos": ["K00975"], "pfams": ["PF00483"], "panthers": []
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "SS4 / glgA", "full_name": "Starch / glycogen synthase", "ec": "2.4.1.21",
+          "kos": ["K00703", "K13679"], "pfams": ["PF08323", "PF13692"], "panthers": ["PTHR46083"]
+        }
+      ]
+    },
+    {
+      "id": "map00010",
+      "name": "Glycolysis / Gluconeogenesis",
+      "category": "Central carbon metabolism",
+      "go_terms": ["GO:0006096", "GO:0006094", "GO:0004365", "GO:0004743"],
+      "metabolites": ["G3P", "1,3-BPG", "3-PG", "PEP", "Pyruvate"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "GAPDH", "full_name": "Glyceraldehyde-3-P dehydrogenase", "ec": "1.2.1.12",
+          "kos": ["K00134", "K00150", "K05298"], "pfams": ["PF00044", "PF02800"], "panthers": ["PTHR43148", "PTHR10836"]
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "PGK", "full_name": "Phosphoglycerate kinase", "ec": "2.7.2.3",
+          "kos": ["K00927"], "pfams": ["PF00162"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "PGAM / ENO", "full_name": "Phosphoglycerate mutase / Enolase", "ec": "5.4.2.11",
+          "kos": ["K01834", "K15633", "K01689"], "pfams": ["PF00300", "PF00113"], "panthers": ["PTHR48100"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "PK", "full_name": "Pyruvate kinase", "ec": "2.7.1.40",
+          "kos": ["K00873", "K12406"], "pfams": ["PF00224", "PF02887"], "panthers": ["PTHR11817"]
+        }
+      ]
+    },
+    {
+      "id": "map00030",
+      "name": "Pentose phosphate pathway",
+      "category": "Central carbon metabolism",
+      "go_terms": ["GO:0006098", "GO:0009052", "GO:0004801"],
+      "metabolites": ["D-Glucose-6P", "D-Ribulose-5P", "Sedoheptulose-7P", "D-Erythrose-4P", "D-Fructose-6P"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "G6PD / PGD", "full_name": "Oxidative pentose-P dehydrogenases", "ec": "1.1.1.49",
+          "kos": ["K00036", "K00033"], "pfams": ["PF00479"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "TKT", "full_name": "Transketolase", "ec": "2.2.1.1",
+          "kos": ["K00615"], "pfams": ["PF00456"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "TAL", "full_name": "Transaldolase", "ec": "2.2.1.2",
+          "kos": ["K00616"], "pfams": ["PF00923"], "panthers": ["PTHR10683"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "TKT / GPI", "full_name": "Erythrose-4P ketolase", "ec": "2.2.1.1",
+          "kos": ["K00615", "K01810"], "pfams": ["PF00342"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00860",
+      "name": "Porphyrin, heme & chlorophyll metabolism",
+      "category": "Cofactor & tetrapyrrole metabolism",
+      "go_terms": ["GO:0006779", "GO:0015995", "GO:0006783", "GO:0017004"],
+      "metabolites": ["5-Aminolevulinate", "Uroporphyrinogen III", "Protoporphyrinogen IX", "Protoporphyrin IX", "Heme / Cytochrome c"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "ALAD / HMBS", "full_name": "Porphobilinogen synthase", "ec": "4.2.1.24",
+          "kos": ["K01698", "K01749"], "pfams": ["PF00490"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "UROD / CPOX", "full_name": "Coproporphyrinogen oxidase", "ec": "1.3.3.3",
+          "kos": ["K01599", "K00228"], "pfams": ["PF01218"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "PPOX / hemY", "full_name": "Protoporphyrinogen IX oxidase", "ec": "1.3.3.4",
+          "kos": ["K00231"], "pfams": ["PF01593"], "panthers": ["PTHR42923"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "FECH / ccmF", "full_name": "Ferrochelatase & Cytochrome c assembly", "ec": "4.99.1.1",
+          "kos": ["K01772", "K02198"], "pfams": ["PF00762", "PF01578"], "panthers": ["PTHR43653"]
+        }
+      ]
+    },
+    {
+      "id": "map00290",
+      "name": "Valine, leucine & isoleucine biosynthesis",
+      "category": "Amino acid biosynthesis",
+      "go_terms": ["GO:0009098", "GO:0009097", "GO:0004459"],
+      "metabolites": ["2-Oxoisovalerate", "2-Isopropylmalate", "3-Isopropylmalate", "4-Methyl-2-oxopentanoate", "L-Leucine"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "leuA / IPMS", "full_name": "2-Isopropylmalate synthase", "ec": "2.3.3.13",
+          "kos": ["K01649"], "pfams": ["PF00682"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "leuC/D", "full_name": "3-Isopropylmalate dehydratase", "ec": "4.2.1.33",
+          "kos": ["K01703", "K01704"], "pfams": ["PF00330"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "leuB / IMD", "full_name": "3-Isopropylmalate dehydrogenase", "ec": "1.1.1.85",
+          "kos": ["K00052"], "pfams": ["PF00180"], "panthers": ["PTHR42979"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "BCAT / ilvE", "full_name": "Branched-chain amino acid aminotransferase", "ec": "2.6.1.42",
+          "kos": ["K00826"], "pfams": ["PF01063"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00340",
+      "name": "Histidine biosynthesis",
+      "category": "Amino acid biosynthesis",
+      "go_terms": ["GO:0000105", "GO:0004635", "GO:0004636"],
+      "metabolites": ["PRPP + ATP", "PR-ATP", "PR-AMP", "AICAR + ImGP", "L-Histidine"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "hisG / ATP-PRT", "full_name": "ATP phosphoribosyltransferase", "ec": "2.4.2.17",
+          "kos": ["K00765"], "pfams": ["PF01634"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "hisE / HISN2", "full_name": "Phosphoribosyl-ATP pyrophosphatase", "ec": "3.6.1.31",
+          "kos": ["K01523", "K11755"], "pfams": ["PF01503"], "panthers": ["PTHR42945"]
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "hisI / HISN2", "full_name": "Phosphoribosyl-AMP cyclohydrolase", "ec": "3.5.4.19",
+          "kos": ["K01496", "K11755"], "pfams": ["PF01502"], "panthers": ["PTHR42945"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "hisB / hisD", "full_name": "Histidinol dehydrogenase", "ec": "1.1.1.23",
+          "kos": ["K00013", "K01693"], "pfams": ["PF00815"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00760",
+      "name": "Nicotinate, nicotinamide & NAD+ salvage",
+      "category": "Cofactor & vitamin metabolism",
+      "go_terms": ["GO:0019363", "GO:0009435", "GO:0008936"],
+      "metabolites": ["Nicotinamide", "Nicotinate", "NaMN", "NaAD", "NAD+ / NADP+"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "NIC1 / pncA", "full_name": "Nicotinamidase / Isochorismatase", "ec": "3.5.1.19",
+          "kos": ["K08281", "K01251"], "pfams": ["PF00857"], "panthers": ["PTHR47297"]
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "pncB / NAPRT", "full_name": "Nicotinate phosphoribosyltransferase", "ec": "6.3.4.21",
+          "kos": ["K00763"], "pfams": ["PF04095"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "NMNAT", "full_name": "Nicotinate-nucleotide adenylyltransferase", "ec": "2.7.7.18",
+          "kos": ["K00969"], "pfams": ["PF01467"], "panthers": []
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "NADS / NADK", "full_name": "NAD+ synthase & kinase", "ec": "6.3.5.1",
+          "kos": ["K01916", "K00858"], "pfams": ["PF02540"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00230",
+      "name": "Purine nucleotide salvage & phosphorylation",
+      "category": "Nucleotide metabolism",
+      "go_terms": ["GO:0006164", "GO:0004385", "GO:0009145"],
+      "metabolites": ["IMP", "XMP", "GMP", "GDP", "GTP / dGTP"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "IMPDH", "full_name": "IMP dehydrogenase", "ec": "1.1.1.205",
+          "kos": ["K00088"], "pfams": ["PF00478"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "GMPS / guaA", "full_name": "GMP synthase", "ec": "6.3.5.2",
+          "kos": ["K01951"], "pfams": ["PF00958"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "GK / gmk", "full_name": "Guanylate kinase", "ec": "2.7.4.8",
+          "kos": ["K00942"], "pfams": ["PF00625"], "panthers": ["PTHR23117"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "NDK", "full_name": "Nucleoside-diphosphate kinase", "ec": "2.7.4.6",
+          "kos": ["K00940"], "pfams": ["PF00334"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00100",
+      "name": "Sterol & cuticular very-long-chain lipid biosynthesis",
+      "category": "Lipid metabolism",
+      "go_terms": ["GO:0016126", "GO:0010025", "GO:0006633"],
+      "metabolites": ["Acyl-CoA / Squalene", "Episterol / VLC-Acyl", "5-Dehydroepisterol / Aldehyde", "24-Methylenecholesterol", "Phytosterol / Cuticular Wax"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "SQE / KCS", "full_name": "Squalene epoxidase / Ketoacyl-CoA synthase", "ec": "1.14.14.17",
+          "kos": ["K00511", "K15397"], "pfams": ["PF08491"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "ERG3 / CER1", "full_name": "Sterol desaturase / Fatty-acyl hydroxylase", "ec": "1.14.19.20",
+          "kos": ["K00227", "K15404"], "pfams": ["PF04116", "PF12076"], "panthers": ["PTHR11863"]
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "DWF5 / 7-DR", "full_name": "7-Dehydrocholesterol reductase", "ec": "1.3.1.21",
+          "kos": ["K00213"], "pfams": ["PF01222"], "panthers": []
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "DWF1 / SSR", "full_name": "Delta24-sterol reductase", "ec": "1.3.1.72",
+          "kos": ["K09828"], "pfams": ["PF01565"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00970",
+      "name": "Sulfur assimilation & cysteinyl-tRNA charging",
+      "category": "Translation & sulfur metabolism",
+      "go_terms": ["GO:0006423", "GO:0004817", "GO:0000103"],
+      "metabolites": ["Sulfate / Sulfide", "O-Acetyl-L-serine", "L-Cysteine", "L-Cysteinyl-AMP", "L-Cysteinyl-tRNA(Cys)"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "SAT / cysE", "full_name": "Serine O-acetyltransferase", "ec": "2.3.1.30",
+          "kos": ["K00640"], "pfams": ["PF06426"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "OASTL / cysK", "full_name": "Cysteine synthase", "ec": "2.5.1.47",
+          "kos": ["K01738"], "pfams": ["PF00291"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "CysRS / cysS", "full_name": "Cysteine--tRNA ligase (adenylation)", "ec": "6.1.1.16",
+          "kos": ["K01883"], "pfams": ["PF01406"], "panthers": ["PTHR10890"]
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "CysRS", "full_name": "Cysteinyl-tRNA aminoacylation", "ec": "6.1.1.16",
+          "kos": ["K01883"], "pfams": ["PF01406"], "panthers": ["PTHR10890"]
+        }
+      ]
+    },
+    {
+      "id": "map00480",
+      "name": "Glyoxal, peroxide & glutathione redox homeostasis",
+      "category": "Redox & stress metabolism",
+      "go_terms": ["GO:0006749", "GO:0046185", "GO:0042744"],
+      "metabolites": ["Methylglyoxal / Glyoxal", "Glyoxylate + H2O2", "Oxalate / Glycolate", "GSH", "GSSG + H2O"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "GLOX1", "full_name": "Glyoxal / galactose oxidase", "ec": "1.2.3.15",
+          "kos": ["K19893"], "pfams": ["PF07250", "PF09118"], "panthers": ["PTHR32208"]
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "GOX / HAO", "full_name": "Glycolate oxidase", "ec": "1.1.3.15",
+          "kos": ["K11517"], "pfams": ["PF01070"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "GSS / GCLC", "full_name": "Glutathione synthetase", "ec": "6.3.2.3",
+          "kos": ["K01920"], "pfams": ["PF03199"], "panthers": []
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "GPX / PRX", "full_name": "Glutathione peroxidase", "ec": "1.11.1.9",
+          "kos": ["K00432"], "pfams": ["PF00255"], "panthers": []
+        }
+      ]
+    },
+    {
+      "id": "map00051",
+      "name": "Mannitol, fructose & alginate carbohydrate pathway",
+      "category": "Algal & carbohydrate metabolism",
+      "go_terms": ["GO:0019594", "GO:0006000", "GO:0042121"],
+      "metabolites": ["D-Fructose-6P", "D-Mannitol-1P", "D-Mannitol", "GDP-D-Mannose", "Alginate"],
+      "steps": [
+        {
+          "from": 0, "to": 1, "enzyme": "M1PDH / mtlD", "full_name": "Mannitol-1-phosphate 5-dehydrogenase", "ec": "1.1.1.17",
+          "kos": ["K00009"], "pfams": ["PF01232", "PF08125"], "panthers": []
+        },
+        {
+          "from": 1, "to": 2, "enzyme": "M1Pase", "full_name": "Mannitol-1-phosphatase", "ec": "3.1.3.22",
+          "kos": ["K01087"], "pfams": ["PF00702"], "panthers": []
+        },
+        {
+          "from": 2, "to": 3, "enzyme": "GMPP / PMM", "full_name": "Mannose-1P guanylyltransferase", "ec": "2.7.7.13",
+          "kos": ["K00966"], "pfams": ["PF00483"], "panthers": []
+        },
+        {
+          "from": 3, "to": 4, "enzyme": "GMD / AlgE", "full_name": "GDP-mannose 6-dehydrogenase & epimerase", "ec": "1.1.1.132",
+          "kos": ["K00066", "K19294"], "pfams": ["PF03721"], "panthers": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,889 @@
+#!/usr/bin/env python3
+"""
+compare — HGT vs CORE multi-dimensional gene feature comparison block (v1.0)
+
+Compute multi-dimensional features for each gene, and compare them grouped by HGT / CORE.
+Trace the "host adaptation / amelioration" trajectory of HGT genes in the host:
+Foreign genes retain donor features right after arrival, and converge toward host native genes after naturalization.
+
+Dimensions:
+  sequence composition: GC skew, dinucleotide frequency (CpG/TpA), RSCU consistency with host, protein length
+  gene structure: 5'UTR/3'UTR length, exon count, splice site strength (consensus score)
+  functional complexity: Pfam domain count, domain density (domain count / protein length)
+  evolutionary signal: dN/dS (HGT gene vs its MMSH_OUT donor representative, KaKs_Calculator)
+
+Usage:
+  compare -gnm genome.fna -gff3 anno.gff3 -prot proteins.faa \
+          -hgt-ids HGTids.txt -core-ids COREids.txt \
+          [-hgt-info HGT_final_info.txt] [-pfam Pfam.hmm] \
+          -outdir out/ [-threads 8]
+
+Output:
+  <outdir>/gene_features.tsv        one row per gene, features across dimensions
+  <outdir>/comparison_summary.tsv   HGT vs CORE summary across dimensions
+"""
+
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lib.reference_comparison import (
+    classifications,
+    eukaryotic_representatives,
+    representatives,
+    registered_sequences,
+)
+
+import argparse
+from pathlib import Path
+import math
+import re
+import subprocess
+from collections import defaultdict, Counter
+
+# ---------------------------------------------------------------------------
+# standard genetic codon table (DNA codon -> amino acid, for RSCU / protein translation)
+# ---------------------------------------------------------------------------
+CODON_TABLE = {
+    'TTT': 'F', 'TTC': 'F', 'TTA': 'L', 'TTG': 'L',
+    'TCT': 'S', 'TCC': 'S', 'TCA': 'S', 'TCG': 'S',
+    'TAT': 'Y', 'TAC': 'Y', 'TAA': '*', 'TAG': '*',
+    'TGT': 'C', 'TGC': 'C', 'TGA': '*', 'TGG': 'W',
+    'CTT': 'L', 'CTC': 'L', 'CTA': 'L', 'CTG': 'L',
+    'CCT': 'P', 'CCC': 'P', 'CCA': 'P', 'CCG': 'P',
+    'CAT': 'H', 'CAC': 'H', 'CAA': 'Q', 'CAG': 'Q',
+    'CGT': 'R', 'CGC': 'R', 'CGA': 'R', 'CGG': 'R',
+    'ATT': 'I', 'ATC': 'I', 'ATA': 'I', 'ATG': 'M',
+    'ACT': 'T', 'ACC': 'T', 'ACA': 'T', 'ACG': 'T',
+    'AAT': 'N', 'AAC': 'N', 'AAA': 'K', 'AAG': 'K',
+    'AGT': 'S', 'AGC': 'S', 'AGA': 'R', 'AGG': 'R',
+    'GTT': 'V', 'GTC': 'V', 'GTA': 'V', 'GTG': 'V',
+    'GCT': 'A', 'GCC': 'A', 'GCA': 'A', 'GCG': 'A',
+    'GAT': 'D', 'GAC': 'D', 'GAA': 'E', 'GAG': 'E',
+    'GGT': 'G', 'GGC': 'G', 'GGA': 'G', 'GGG': 'G',
+}
+# amino acid -> synonymous codon list
+AA_TO_CODONS = defaultdict(list)
+for _c, _a in CODON_TABLE.items():
+    if _a != '*':
+        AA_TO_CODONS[_a].append(_c)
+
+
+def read_fasta(path):
+    """Read FASTA -> {header: seq}; header is the first token before whitespace."""
+    seqs = {}
+    if not path or not os.path.isfile(path):
+        return seqs
+    cur_id, cur = None, []
+    with open(path) as f:
+        for line in f:
+            if line.startswith('>'):
+                if cur_id is not None:
+                    seqs[cur_id] = ''.join(cur)
+                cur_id = line[1:].split()[0]
+                cur = []
+            else:
+                cur.append(line.strip().upper())
+    if cur_id is not None:
+        seqs[cur_id] = ''.join(cur)
+    return seqs
+
+
+# ---------------------------------------------------------------------------
+# GFF parsing: build the gene -> mRNA -> CDS/exon structure
+# ---------------------------------------------------------------------------
+def parse_gff(gff_path):
+    """Parse GFF3, returning (gene_struct, protein_to_gene).
+
+    Hierarchy (Ensembl style):
+      gene(ID=gene-XXX, gene_id=XXX)
+        -> mRNA(ID=rna-XXX.t1, Parent=gene-XXX)
+           -> CDS(protein_id=XXX.p1, Parent=rna-XXX.t1)
+           -> exon / five_prime_UTR / three_prime_UTR(Parent=rna-XXX.t1)
+
+    gene_struct: {gene_id: {chrom, strand, mrna, cds, exon, utr5, utr3}}
+    protein_to_gene: {protein_id: gene_id}  (HGTids/COREids are protein IDs, used to look up the gene)
+    """
+    gene_struct = {}
+    mrna_to_gene = {}
+    protein_to_gene = {}
+
+    def _attr(attrs, key):
+        m = re.search(rf'{key}=([^;]+)', attrs)
+        return m.group(1).strip() if m else None
+
+    def _ensure(gid, chrom, strand):
+        if gid not in gene_struct:
+            gene_struct[gid] = {'chrom': chrom, 'strand': strand,
+                                'mrna': [], 'cds': [], 'exon': [],
+                                'utr5': [], 'utr3': []}
+
+    with open(gff_path) as f:
+        for line in f:
+            if line.startswith('#') or not line.strip():
+                continue
+            parts = line.rstrip('\n').split('\t')
+            if len(parts) < 8:
+                continue
+            chrom, src, feat, start, end, score, strand = parts[:7]
+            attrs = parts[8] if len(parts) > 8 else ''
+            start, end = int(start), int(end)
+
+            if feat == 'gene':
+                gid = _attr(attrs, 'gene_id') or _attr(attrs, 'ID')
+                if not gid:
+                    continue
+                gid = re.sub(r'^gene-', '', gid)
+                _ensure(gid, chrom, strand)
+            elif feat == 'mRNA' or feat == 'transcript':
+                mid = _attr(attrs, 'ID') or _attr(attrs, 'transcript_id')
+                parent = _attr(attrs, 'Parent')
+                if mid and parent:
+                    gid = re.sub(r'^gene-', '', parent)
+                    mrna_to_gene[mid] = gid
+                    _ensure(gid, chrom, strand)
+                    gene_struct[gid]['mrna'].append((start, end))
+            elif feat == 'CDS':
+                pid = _attr(attrs, 'protein_id')
+                parent = _attr(attrs, 'Parent')
+                gid = mrna_to_gene.get(parent) if parent else None
+                if pid:
+                    if not gid:
+                        # fallback: strip the .N suffix from protein_id to get gene_id
+                        gid = re.sub(r'\.\d+$', '', pid)
+                    protein_to_gene[pid] = gid
+                    _ensure(gid, chrom, strand)
+                    gene_struct[gid]['cds'].append((start, end))
+                    # CDS phase (GFF col8, 0/1/2) keyed by start, for downstream intron phase
+                    try:
+                        ph = int(parts[7]) if parts[7] not in ('.', '') else 0
+                    except (ValueError, IndexError):
+                        ph = 0
+                    gene_struct[gid].setdefault('cds_phase', {})[start] = ph
+            elif feat == 'exon':
+                parent = _attr(attrs, 'Parent')
+                gid = mrna_to_gene.get(parent) if parent else None
+                if gid:
+                    _ensure(gid, chrom, strand)
+                    gene_struct[gid]['exon'].append((start, end))
+            elif feat == 'five_prime_UTR':
+                parent = _attr(attrs, 'Parent')
+                gid = mrna_to_gene.get(parent) if parent else None
+                if gid:
+                    _ensure(gid, chrom, strand)
+                    gene_struct[gid]['utr5'].append((start, end))
+            elif feat == 'three_prime_UTR':
+                parent = _attr(attrs, 'Parent')
+                gid = mrna_to_gene.get(parent) if parent else None
+                if gid:
+                    _ensure(gid, chrom, strand)
+                    gene_struct[gid]['utr3'].append((start, end))
+
+    for g in gene_struct:
+        for key in ('mrna', 'cds', 'exon', 'utr5', 'utr3'):
+            gene_struct[g][key] = sorted(set(gene_struct[g][key]))
+    return gene_struct, protein_to_gene
+
+
+def get_gene_seq(gene, genome, key='cds'):
+    """Extract the spliced sequence of a gene feature from the genome (in transcriptional direction)."""
+    chrom = gene['chrom']
+    if chrom not in genome:
+        return ''
+    chromseq = genome[chrom]
+    feats = gene[key]
+    if not feats:
+        return ''
+    seq = ''.join(chromseq[s - 1:e] for s, e in feats)
+    if gene['strand'] == '-':
+        seq = reverse_complement(seq)
+    return seq
+
+
+def reverse_complement(seq):
+    comp = str.maketrans('ACGTNacgtn', 'TGCANtgcan')
+    return seq.translate(comp)[::-1]
+
+
+# ---------------------------------------------------------------------------
+# sequence composition features
+# ---------------------------------------------------------------------------
+def gc_skew(seq):
+    """GC skew = (G-C)/(G+C), range [-1,1]; returns NA for empty/no-GC."""
+    g, c = seq.count('G'), seq.count('C')
+    if g + c == 0:
+        return 'NA'
+    return round((g - c) / (g + c), 4)
+
+
+def gc_content(seq):
+    if not seq:
+        return 'NA'
+    gc = seq.count('G') + seq.count('C')
+    return round(gc / len(seq), 4)
+
+
+def dinucleotide_freq(seq):
+    """16 dinucleotide frequencies (order AA AC AG AT CA ... TT)."""
+    freqs = {a + b: 0 for a in 'ACGT' for b in 'ACGT'}
+    total = 0
+    for i in range(len(seq) - 1):
+        di = seq[i:i + 2]
+        if di in freqs:
+            freqs[di] += 1
+            total += 1
+    if total == 0:
+        return {k: 'NA' for k in freqs}, 'NA', 'NA'
+    freqs = {k: round(v / total, 6) for k, v in freqs.items()}
+    return freqs, freqs['CG'], freqs['TA']
+
+
+def rscu(cds_seqs):
+    """Compute global RSCU (relative synonymous codon usage) from a set of CDS sequences.
+
+    Returns {codon: RSCU}. RSCU = observed count / (mean observed count over synonymous codons of that AA).
+    """
+    counts = Counter()
+    for seq in cds_seqs:
+        for i in range(0, len(seq) - 2, 3):
+            codon = seq[i:i + 3]
+            if codon in CODON_TABLE and CODON_TABLE[codon] != '*':
+                counts[codon] += 1
+    rscu = {}
+    for aa, codons in AA_TO_CODONS.items():
+        total = sum(counts[c] for c in codons)
+        if total == 0:
+            for c in codons:
+                rscu[c] = 'NA'
+            continue
+        n = len(codons)
+        for c in codons:
+            rscu[c] = round(counts[c] / (total / n), 4)
+    return rscu
+
+
+def rscu_distance(gene_rscu, host_rscu):
+    """Euclidean distance between the gene RSCU vector and the host RSCU vector (smaller = closer to host)."""
+    common = [c for c in gene_rscu if gene_rscu[c] != 'NA' and c in host_rscu and host_rscu[c] != 'NA']
+    if not common:
+        return 'NA'
+    dist = math.sqrt(sum((gene_rscu[c] - host_rscu[c]) ** 2 for c in common))
+    return round(dist, 4)
+
+
+# ---------------------------------------------------------------------------
+# gene structure features
+# ---------------------------------------------------------------------------
+def utr_lengths(gene):
+    """Total 5'UTR / 3'UTR length (bp), from the gff five_prime_UTR/three_prime_UTR features."""
+    utr5 = sum(e - s + 1 for s, e in gene['utr5']) if gene['utr5'] else 'NA'
+    utr3 = sum(e - s + 1 for s, e in gene['utr3']) if gene['utr3'] else 'NA'
+    return utr5, utr3
+
+
+def exon_count(gene):
+    """Exon count."""
+    return len(gene['exon']) if gene['exon'] else (len(gene['cds']) if gene['cds'] else 'NA')
+
+
+def splice_consensus_score(gene, genome):
+    """Splice site strength (simplified consensus match; upgradable to MaxEnt PWM).
+
+    5' donor consensus: MAG|GTRAGT (last 3 bp of exon + first 6 bp of intron)
+    3' acceptor consensus: YAG|G (last 3 bp of intron + first 1 bp of exon)
+    Returns (mean_5ss_score, mean_3ss_score), the fraction of positions matching the consensus.
+    """
+    chrom = gene['chrom']
+    if chrom not in genome:
+        return 'NA', 'NA'
+    chromseq = genome[chrom]
+    exons = sorted(gene['exon']) if gene['exon'] else sorted(gene['cds'])
+
+    # donor consensus (5'ss): last 3 bp of exon + first 6 bp of intron
+    donor_cons = list('MAG GTRAGT'.replace(' ', ''))
+    # acceptor consensus (3'ss): last 3 bp of intron + first 1 bp of exon
+    acc_cons = ['C', 'A', 'G', 'G']  # YAG|G, simplified to the CAG|G core
+
+    def match_score(seq, cons):
+        if len(seq) < len(cons):
+            return 0.0
+        hit = 0
+        for i, cc in enumerate(cons):
+            s = seq[i]
+            if cc == 'M' and s in 'AC':
+                hit += 1
+            elif cc == 'R' and s in 'AG':
+                hit += 1
+            elif cc == 'Y' and s in 'CT':
+                hit += 1
+            elif cc == 'N':
+                hit += 1
+            elif s == cc:
+                hit += 1
+        return hit / len(cons)
+
+    donor_scores, acc_scores = [], []
+    strand = gene['strand']
+    for i in range(len(exons) - 1):
+        e1_end = exons[i][1]
+        e2_start = exons[i + 1][0]
+        # intron interval [e1_end+1, e2_start-1]
+        if e2_start - e1_end < 2:
+            continue
+        if strand == '+':
+            # donor: last 3 bp of exon + first 6 bp of intron
+            donor_seq = chromseq[e1_end - 3:e1_end] + chromseq[e1_end:e1_end + 6]
+            # acceptor: last 3 bp of intron + first 1 bp of exon
+            acc_seq = chromseq[e2_start - 4:e2_start - 1] + chromseq[e2_start - 1:e2_start]
+        else:
+            donor_seq = reverse_complement(chromseq[e1_end:e1_end + 6] + chromseq[e1_end - 3:e1_end])
+            acc_seq = reverse_complement(chromseq[e2_start - 1:e2_start] + chromseq[e2_start - 4:e2_start - 1])
+        donor_scores.append(match_score(donor_seq, donor_cons))
+        acc_scores.append(match_score(acc_seq, acc_cons))
+
+    mean_d = round(sum(donor_scores) / len(donor_scores), 4) if donor_scores else 'NA'
+    mean_a = round(sum(acc_scores) / len(acc_scores), 4) if acc_scores else 'NA'
+    return mean_d, mean_a
+
+
+# ---------------------------------------------------------------------------
+# intron features (HGT / CORE local genes, MMSH donors from the database intron DB)
+# ---------------------------------------------------------------------------
+INTRON_KEYS = ['intron_n', 'intron_gc', 'intron_len', 'intron_ppt', 'intron_bp',
+               'intron_p0', 'intron_p1', 'intron_p2', 'intron_relpos',
+               'intron_gtag', 'intron_gcag', 'intron_atac', 'intron_noncanon']
+
+
+def gene_introns(gene, genome):
+    """Extract intron sequences from a gene's CDS gaps, in transcriptional order.
+
+    Returns a list of {'seq', 'phase', 'relpos'} — seq is the full intron (GT..AG
+    boundaries included), phase is the upstream CDS phase (0/1/2), relpos is the
+    intron midpoint relative position in the gene CDS span (0=5', 1=3').
+    """
+    chrom = gene['chrom']
+    if chrom not in genome:
+        return []
+    chromseq = genome[chrom]
+    cdss = sorted(set(gene['cds']))
+    if len(cdss) < 2:
+        return []
+    phases = gene.get('cds_phase', {})
+    strand = gene['strand']
+    g_start, g_end = cdss[0][0], cdss[-1][1]
+    span = g_end - g_start
+    out = []
+    for i in range(len(cdss) - 1):
+        e1_end = cdss[i][1]
+        e2_start = cdss[i + 1][0]
+        if e2_start - e1_end < 2:
+            continue
+        s, e = e1_end + 1, e2_start - 1
+        seq = chromseq[s - 1:e]
+        if strand == '-':
+            seq = reverse_complement(seq)
+        phase = phases.get(cdss[i][0], 0)
+        relpos = ((s + e) / 2.0 - g_start) / span if span > 0 else 0.5
+        out.append({'seq': seq, 'phase': phase, 'relpos': relpos})
+    return out
+
+
+def _intron_ppt(seq):
+    tail = seq[-30:].upper() if len(seq) >= 30 else seq.upper()
+    return (sum(1 for c in tail if c in 'CT') / len(tail)) if tail else 0.0
+
+
+def _intron_branch_point(seq):
+    if len(seq) < 40:
+        return False
+    region = seq[-40:-18].upper()
+    return bool(re.search(r'[CT]T[AG]A[CT]', region) or re.search(r'[CT]T[ACGT]A[CT]', region))
+
+
+def _intron_splice_type(seq):
+    if len(seq) < 4:
+        return 'non-canonical'
+    donor, acceptor = seq[:2].upper(), seq[-2:].upper()
+    if donor == 'GT' and acceptor == 'AG':
+        return 'GT-AG'
+    if donor == 'GC' and acceptor == 'AG':
+        return 'GC-AG'
+    if donor == 'AT' and acceptor == 'AC':
+        return 'AT-AC'
+    return 'non-canonical'
+
+
+def intron_features(introns, has_context=True):
+    """Aggregate per-intron metrics into one mean per gene.
+
+    introns: list of {'seq', 'phase', 'relpos'} (has_context=True, local genes) or
+             list of {'seq'} (has_context=False, database MMSH donors — no phase/relpos).
+    Returns a dict of INTRON_KEYS -> value (numeric or 'NA').
+    """
+    f = {k: 'NA' for k in INTRON_KEYS}
+    valid = [it for it in introns if it.get('seq')]
+    n = len(valid)
+    if n == 0:
+        return f
+    seqs = [it['seq'].upper() for it in valid]
+    gcs = [(s.count('G') + s.count('C')) / len(s) for s in seqs]
+    lens = [len(s) for s in seqs]
+    ppts = [_intron_ppt(s) for s in seqs]
+    bps = [1 if _intron_branch_point(s) else 0 for s in seqs]
+    splices = Counter(_intron_splice_type(s) for s in seqs)
+    f['intron_n'] = n
+    f['intron_gc'] = round(sum(gcs) / n, 4)
+    f['intron_len'] = round(sum(lens) / n, 2)
+    f['intron_ppt'] = round(sum(ppts) / n, 4)
+    f['intron_bp'] = round(sum(bps) / n, 4)
+    f['intron_gtag'] = round(splices.get('GT-AG', 0) / n, 4)
+    f['intron_gcag'] = round(splices.get('GC-AG', 0) / n, 4)
+    f['intron_atac'] = round(splices.get('AT-AC', 0) / n, 4)
+    f['intron_noncanon'] = round(splices.get('non-canonical', 0) / n, 4)
+    if has_context:
+        phases = Counter(it['phase'] for it in valid)
+        relposs = [it['relpos'] for it in valid]
+        f['intron_p0'] = round(phases.get(0, 0) / n, 4)
+        f['intron_p1'] = round(phases.get(1, 0) / n, 4)
+        f['intron_p2'] = round(phases.get(2, 0) / n, 4)
+        f['intron_relpos'] = round(sum(relposs) / n, 4)
+    return f
+
+
+def load_mmsh_introns(dbpath, names):
+    """Read introns directly by exact accession or nid; no protein/CDS side DB."""
+    from lib.intron_sequences import lookup
+    return lookup(dbpath,names)
+
+
+# ---------------------------------------------------------------------------
+# Pfam domains (hmmscan)
+# ---------------------------------------------------------------------------
+def parse_pfam_domains(tbl, target_ids, ga_table=None):
+    """Count significant Pfam domain matches, not all mixed-profile report rows.
+
+    Require PF accessions, sequence and independent-domain E <= 1e-5, domain
+    GA when available, and bias <= score. Overlapping models remain separate
+    matches; this is not a clan-resolved count of physical domain regions.
+    """
+    ga = {}
+    if ga_table and os.path.isfile(ga_table):
+        with open(ga_table) as f:
+            for line in f:
+                fields = line.split()
+                if len(fields) == 2:
+                    ga[fields[0]] = float(fields[1])
+    result = {qid: [0, set()] for qid in target_ids}
+    with open(tbl) as f:
+        for line in f:
+            if not line.strip() or line.startswith('#'):
+                continue
+            parts = line.split()
+            if len(parts) < 22:
+                raise ValueError('Malformed HMMER domain table row')
+            qid, acc = parts[3], parts[1]
+            if qid not in result or not re.fullmatch(r'PF\d+(?:\.\d+)?', acc):
+                continue
+            ev, iev, score, bias = map(float, (parts[6], parts[12], parts[13], parts[14]))
+            if not all(math.isfinite(x) for x in (ev, iev, score, bias)):
+                raise ValueError('Non-finite HMMER domain score')
+            if ev > 1e-5 or iev > 1e-5 or bias > score or score < ga.get(acc, float('-inf')):
+                continue
+            result[qid][0] += 1
+            result[qid][1].add(acc)
+    return result
+
+
+def pfam_domains(proteins, ids, pfam_hmm, outdir, threads, tag='', ga_table=None):
+    """Scan once and return significant Pfam domain-match counts and types."""
+    result = {}
+    hmmscan_bin = _find_hmmscan()
+    if not hmmscan_bin:
+        return result
+    if not pfam_hmm or not os.path.isfile(pfam_hmm):
+        return result
+    # collect unique proteins that need annotation (HGT + CORE)
+    target_ids = sorted({pid for pid in ids if pid in proteins})
+    if not target_ids:
+        return result
+    sfx = ('_' + tag) if tag else ''
+    fa = os.path.join(outdir, '_pfam_input%s.faa' % sfx)
+    with open(fa, 'w') as f:
+        for pid in target_ids:
+            f.write(f'>{pid}\n{proteins[pid]}\n')
+    out = os.path.join(outdir, '_pfam_out%s.txt' % sfx)
+    tbl = os.path.join(outdir, '_pfam_domtbl%s.txt' % sfx)
+    from search_cases import run as run_search_cases
+    databases = [Path(pfam_hmm)] + [Path(pfam_hmm + suffix) for suffix in ('.h3f', '.h3i', '.h3m', '.h3p')]
+    run_search_cases(fa, tbl, [hmmscan_bin, '--cpu', str(threads), '--noali',
+                     '-o', os.devnull, '--domtblout', '{output}', pfam_hmm, '{query}'],
+                     databases, threads, 'pfam' + sfx)
+    return parse_pfam_domains(tbl, target_ids, ga_table)
+
+
+# ---------------------------------------------------------------------------
+# dN/dS (KaKs_Calculator)
+# ---------------------------------------------------------------------------
+_TAXDUMP_CACHE = None
+
+
+def _load_taxdump(dbpath):
+    global _TAXDUMP_CACHE
+    if _TAXDUMP_CACHE is None:
+        from lib.taxonomy_naming import load_taxdump
+        taxdir = os.path.join(dbpath, 'routinedatabase', 'taxdump')
+        _TAXDUMP_CACHE = load_taxdump(taxdir) if os.path.isdir(taxdir) else ({}, {}, {})
+    return _TAXDUMP_CACHE
+
+
+def _main_record(dbpath, name):
+    known = registered_sequences(dbpath,[name]).get(name)
+    if known:return known
+    # prepare() records explicit absence too; avoid rescanning for every feature.
+    if os.environ.get('HGTSTART_REFERENCE_REGISTRY'):
+        import json
+        rp=Path(os.environ['HGTSTART_REFERENCE_REGISTRY'])
+        if rp.is_file() and json.loads(rp.read_text()).get('authority')=='primary-subdb-v1':return None
+    from lib.subdb_sequences import lookup
+    return lookup(dbpath,[name]).get(name)
+
+
+def _match_pepgz(dbpath, mmsh_name):
+    """Compatibility function name; sequences now come only from main subdb."""
+    record=_main_record(dbpath,mmsh_name)
+    return (record['nid'],record['protein']) if record else (None,None)
+
+
+def extract_cds_from_db(dbpath, mmsh_out_name):
+    record=_main_record(dbpath,mmsh_out_name)
+    return record['cds'] if record else ''
+
+
+def _find_hmmscan():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool('hmmscan')
+
+
+def _find_muscle():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool('muscle')
+
+
+def kaks_dnds(cds1, cds2, outdir, tag):
+    """Compute dN/dS of two CDS with KaKs_Calculator. Return 'Ka/Ks' or 'NA'.
+
+    Pipeline: muscle alignment -> pairwise gap removal -> KaKs_Calculator(YN).
+    """
+    kaks_bin = _find_kaks()
+    if not kaks_bin:
+        return 'NA'
+    if not cds1 or not cds2:
+        return 'NA'
+    work = os.path.join(outdir, '_kaks_' + tag)
+    os.makedirs(work, exist_ok=True)
+
+    # 1. muscle alignment
+    fa = os.path.join(work, 'pair.fa')
+    with open(fa, 'w') as f:
+        f.write(f'>q\n{cds1}\n>s\n{cds2}\n')
+    aln = os.path.join(work, 'pair.aln')
+    muscle = _find_muscle()
+    if muscle:
+        subprocess.run([muscle, '-in', fa, '-out', aln, '-quiet'],
+                       capture_output=True, text=True)
+    a1 = a2 = ''
+    if os.path.isfile(aln):
+        seqs = read_fasta(aln)
+        a1 = seqs.get('q', '')
+        a2 = seqs.get('s', '')
+    if not a1 or not a2:
+        l = (min(len(cds1), len(cds2)) // 3) * 3
+        a1, a2 = cds1[:l], cds2[:l]
+    a1, a2 = a1.upper(), a2.upper()
+    if len(a1) != len(a2):
+        return 'NA'
+
+    # 2. pairwise gap removal (if either sequence has a gap at a column, both are dropped)
+    pairs = [(c, d) for c, d in zip(a1, a2) if c not in '-N' and d not in '-N']
+    a1 = ''.join(c for c, d in pairs)
+    a2 = ''.join(d for c, d in pairs)
+    l = (len(a1) // 3) * 3
+    if l < 3:
+        return 'NA'
+    a1, a2 = a1[:l], a2[:l]
+
+    # 3. KaKs_Calculator (blastz AXT format)
+    axt = os.path.join(work, 'pair.axt')
+    with open(axt, 'w') as f:
+        f.write(f'0 q 0 {l} s 0 {l} + {l}\n')
+        f.write(a1 + '\n')
+        f.write(a2 + '\n\n')
+    out = os.path.join(work, 'pair.kaks')
+    r = subprocess.run([kaks_bin, '-i', axt, '-o', out, '-m', 'YN'],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.isfile(out):
+        return 'NA'
+    for line in open(out):
+        if line.startswith('Sequence') or not line.strip():
+            continue
+        parts = line.split('\t')
+        if len(parts) >= 5:
+            try:
+                v = float(parts[4])  # Ka/Ks column
+                return 'NA' if math.isnan(v) else v
+            except ValueError:
+                return 'NA'
+    return 'NA'
+
+
+def _find_kaks():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool('KaKs_Calculator')
+
+
+# ---------------------------------------------------------------------------
+# summary
+# ---------------------------------------------------------------------------
+def summarize(features, ids, label):
+    """Average the numeric features over a set of genes (ignoring NA)."""
+    numeric = defaultdict(list)
+    for pid in ids:
+        if pid not in features:
+            continue
+        for k, v in features[pid].items():
+            if isinstance(v, (int, float)):
+                numeric[k].append(v)
+    return {k: round(sum(v) / len(v), 4) for k, v in numeric.items() if v}
+
+
+def main():
+    ap = argparse.ArgumentParser(description='compare — HGT vs CORE multi-dimensional gene feature comparison')
+    ap.add_argument('-gnm', '--genome', required=True, help='Genome FASTA')
+    ap.add_argument('-gff3', '--gff3', default='', help='GFF3 annotation')
+    ap.add_argument('-gtf', '--gtf', default='', help='GTF annotation')
+    ap.add_argument('-gff', '--gff', default='', help='GFF annotation')
+    ap.add_argument('-prot', '--proteins', default='', help='Protein FASTA')
+    ap.add_argument('-hgt-ids', '--hgt-ids', required=True, help='HGT ids file')
+    ap.add_argument('-core-ids', '--core-ids', required=True, help='CORE ids file')
+    ap.add_argument('-hgt-info', '--hgt-info', default='', help='HGT_final_info.txt (for MMSH_OUT)')
+    ap.add_argument('-pfam', '--pfam', default='', help='Pfam.hmm path')
+    ap.add_argument('-dbpath', '--dbpath', default='', help='Database dir (for MMSH_OUT CDS extraction)')
+    ap.add_argument('-outdir', required=True, help='Output directory')
+    ap.add_argument('-threads', type=int, default=8)
+    args = ap.parse_args()
+
+    os.makedirs(args.outdir, exist_ok=True)
+    if args.dbpath and args.hgt_info:
+        from lib.reference_sequences import prepare
+        prepare(args.hgt_info,args.dbpath,os.path.dirname(args.outdir),args.threads)
+
+    gff = args.gff3 or args.gtf or args.gff
+    if not gff or not os.path.isfile(gff):
+        print('[compare] ERR: annotation file required (-gff3/-gtf/-gff)', file=sys.stderr)
+        sys.exit(2)
+
+    genome = read_fasta(args.genome)
+    proteins = read_fasta(args.proteins)
+    gene_struct, protein_to_gene = parse_gff(gff)
+    with open(os.path.join(args.outdir,'protein_loci.tsv'),'w') as f:
+        f.write('protein_id\tlocus\n')
+        for pid,gid in sorted(protein_to_gene.items()):f.write(pid+'\t'+gene_struct[gid]['chrom']+':'+gid+'\n')
+
+    # read & deduplicate HGT / CORE ids (excluding any HGT overlap from CORE)
+    hgt_ids = list(dict.fromkeys(l.strip() for l in open(args.hgt_ids) if l.strip()))
+    _hgt_set = set(hgt_ids)
+    core_ids = list(dict.fromkeys(l.strip() for l in open(args.core_ids) if l.strip() and l.strip() not in _hgt_set))
+
+    # five-class classification: prohgt/eukhgt/hgt/core (replicate codonUsage load_classification)
+    cls = {}
+    for pid in core_ids:
+        cls[pid] = 'core'
+    for pid in hgt_ids:
+        cls[pid] = 'hgt'
+
+    mmsh_out = representatives(args.hgt_info) if args.hgt_info and os.path.isfile(args.hgt_info) else {}
+    if args.hgt_info and os.path.isfile(args.hgt_info):
+        cls.update(classifications(args.hgt_info))
+
+    # global host RSCU (using the CORE gene set, the codon preference of host native genes)
+    host_cds = []
+    for pid in core_ids:
+        gid = protein_to_gene.get(pid)
+        if gid and gid in gene_struct:
+            host_cds.append(get_gene_seq(gene_struct[gid], genome, 'cds'))
+    host_rscu = rscu(host_cds)
+
+    # Pfam domains (optional)
+    pfam_res = {}
+    ga_table = os.path.join(args.dbpath, 'idx', 'pfam_ga.tsv') if args.dbpath else None
+    if args.pfam:
+        pfam_res = pfam_domains(proteins, hgt_ids + core_ids,
+                                args.pfam, args.outdir, args.threads, ga_table=ga_table)
+
+    # compute features for each gene
+    features = {}
+    all_ids = hgt_ids + core_ids
+    for pid in all_ids:
+        gid = protein_to_gene.get(pid)
+        if not gid or gid not in gene_struct:
+            continue
+        gene = gene_struct[gid]
+        cds = get_gene_seq(gene, genome, 'cds')
+        prot_len = len(proteins.get(pid, '')) if pid in proteins else 'NA'
+
+        f = {}
+        # sequence composition
+        f['cds_len'] = len(cds) if cds else 'NA'
+        f['gc_skew'] = gc_skew(cds)
+        f['cds_gc'] = gc_content(cds)
+        di, cpg, tpa = dinucleotide_freq(cds)
+        f['cpg'] = cpg
+        f['tpa'] = tpa
+        f['prot_len'] = prot_len
+        # RSCU distance to host
+        if cds:
+            gene_rscu = rscu([cds])
+            f['rscu_dist'] = rscu_distance(gene_rscu, host_rscu)
+        else:
+            f['rscu_dist'] = 'NA'
+        # gene structure
+        f['utr5'], f['utr3'] = utr_lengths(gene)
+        f['exon_n'] = exon_count(gene)
+        f['ss5_score'], f['ss3_score'] = splice_consensus_score(gene, genome)
+        # intron features (local genes: full context incl. phase/relpos)
+        f.update(intron_features(gene_introns(gene, genome), has_context=True))
+        # Pfam
+        if pid in pfam_res:
+            f['pfam_n'] = pfam_res[pid][0]
+            f['pfam_types'] = len(pfam_res[pid][1])
+            f['domain_density'] = round(pfam_res[pid][0] / prot_len, 6) if isinstance(prot_len, int) and prot_len > 0 else 'NA'
+        else:
+            f['pfam_n'] = 'NA'
+            f['pfam_types'] = 'NA'
+            f['domain_density'] = 'NA'
+        features[pid] = f
+
+    # Extract all MMSH donor representative sequences once (nid, pep, cds).
+    # The MMSH name resolves by exact identity in the retained primary subdb.
+    mmsh_data = {}  # {shortname: {'name': ..., 'pep': ..., 'cds': ..., 'nid': ...}}
+    if args.dbpath and mmsh_out:
+        for shortname, mmsh_name in mmsh_out.items():
+            nid, pep = _match_pepgz(args.dbpath, mmsh_name)
+            cds = extract_cds_from_db(args.dbpath, mmsh_name) if nid else ''
+            mmsh_data[shortname] = {'name': mmsh_name, 'pep': pep or '', 'cds': cds, 'nid': nid or ''}
+
+    # dN/dS: HGT vs MMSH donor representative (KaKs_Calculator)
+    for pid in hgt_ids:
+        gid = protein_to_gene.get(pid)
+        if pid not in features or not gid or gid not in gene_struct or pid not in mmsh_data:
+            features.setdefault(pid, {})['dnds'] = 'NA'
+            continue
+        query_cds = get_gene_seq(gene_struct[gid], genome, 'cds')
+        subj_cds = mmsh_data[pid]['cds']
+        if query_cds and subj_cds:
+            features[pid]['dnds'] = kaks_dnds(query_cds, subj_cds, args.outdir, pid)
+        else:
+            features.setdefault(pid, {})['dnds'] = 'NA'
+
+    # MSMH_OUT donor representative sequence features (three-way comparison HGT vs CORE vs MSMH_OUT)
+    # Strictly uses true outgroup MSMH_OUT only (never MSMH_IN).
+    # Intron features on MSMH_OUT are computed strictly for eukaryotic-origin HGTs (eukhgt).
+    euk_mmsh_out = eukaryotic_representatives(args.hgt_info) if args.hgt_info and os.path.isfile(args.hgt_info) else {}
+    euk_mmsh_names = set(euk_mmsh_out.values())
+    mmsh_feat_keys = ['mmsh_name', 'source_class', 'cds_len', 'gc_skew', 'cds_gc', 'cpg', 'tpa',
+                      'rscu_dist', 'prot_len', 'pfam_n', 'pfam_types', 'domain_density'] + INTRON_KEYS
+    mmsh_features = {}
+    if args.dbpath and mmsh_data:
+        mmsh_proteins = {sn: d['pep'] for sn, d in mmsh_data.items() if d['pep']}
+        mmsh_pfam = {}
+        if args.pfam and mmsh_proteins:
+            mmsh_pfam = pfam_domains(mmsh_proteins, list(mmsh_proteins.keys()),
+                                     args.pfam, args.outdir, args.threads, tag='mmsh', ga_table=ga_table)
+        # MSMH_OUT donor introns strictly for eukaryotic MSMH_OUT homologs
+        euk_lookup_names = [d['name'] for sn, d in mmsh_data.items()
+                            if cls.get(sn) == 'eukhgt' or d['name'] in euk_mmsh_names]
+        mmsh_introns = load_mmsh_introns(args.dbpath, euk_lookup_names) if euk_lookup_names else {}
+        for shortname, d in mmsh_data.items():
+            cds = d['cds']
+            pep = d['pep']
+            src_cls = cls.get(shortname, 'hgt')
+            f = {'mmsh_name': d['name'], 'source_class': src_cls}
+            f['cds_len'] = len(cds) if cds else 'NA'
+            f['prot_len'] = len(pep) if pep else 'NA'
+            if cds:
+                f['gc_skew'] = gc_skew(cds)
+                f['cds_gc'] = gc_content(cds)
+                di, cpg, tpa = dinucleotide_freq(cds)
+                f['cpg'] = cpg
+                f['tpa'] = tpa
+                f['rscu_dist'] = rscu_distance(rscu([cds]), host_rscu)
+            else:
+                for k in ('gc_skew', 'cds_gc', 'cpg', 'tpa', 'rscu_dist'):
+                    f[k] = 'NA'
+            if shortname in mmsh_pfam:
+                f['pfam_n'] = mmsh_pfam[shortname][0]
+                f['pfam_types'] = len(mmsh_pfam[shortname][1])
+                f['domain_density'] = (round(mmsh_pfam[shortname][0] / len(pep), 6)
+                                       if pep else 'NA')
+            else:
+                f['pfam_n'] = f['pfam_types'] = f['domain_density'] = 'NA'
+            # Intron features strictly for eukaryotic MSMH_OUT homologs (prokaryotic donors stay NA)
+            if src_cls == 'eukhgt' or d['name'] in euk_mmsh_names:
+                f.update(intron_features([{'seq': s} for s in mmsh_introns.get(d['name'], [])], has_context=False))
+            else:
+                for ik in INTRON_KEYS:
+                    f[ik] = 'NA'
+            mmsh_features[shortname] = f
+        mmsh_file = os.path.join(args.outdir, 'mmsh_features.tsv')
+        with open(mmsh_file, 'w') as fh:
+            fh.write('gene_id\t' + '\t'.join(mmsh_feat_keys) + '\n')
+            for shortname, feat in mmsh_features.items():
+                vals = [feat.get(k, 'NA') for k in mmsh_feat_keys]
+                fh.write(f'{shortname}\t' + '\t'.join(str(v) for v in vals) + '\n')
+        print(f'[compare] MSMH_OUT ({len(mmsh_features)}) -> {mmsh_file}')
+
+    # write gene_features.tsv
+    feat_keys = ['cds_len', 'gc_skew', 'cds_gc', 'cpg', 'tpa', 'prot_len', 'rscu_dist',
+                 'utr5', 'utr3', 'exon_n', 'ss5_score', 'ss3_score',
+                 'pfam_n', 'pfam_types', 'domain_density', 'dnds'] + INTRON_KEYS
+    feat_file = os.path.join(args.outdir, 'gene_features.tsv')
+    with open(feat_file, 'w') as f:
+        f.write('gene_id\ttype\t' + '\t'.join(feat_keys) + '\n')
+        for pid in all_ids:
+            if pid not in features:
+                continue
+            typ = cls.get(pid, 'NA')
+            vals = [features[pid].get(k, 'NA') for k in feat_keys]
+            f.write(f'{pid}\t{typ}\t' + '\t'.join(str(v) for v in vals) + '\n')
+
+    # Summary table including explicit MSMH_OUT column (deduplicated by unique MSMH_OUT protein)
+    type_order = ['prohgt', 'eukhgt', 'virhgt', 'hgt', 'core', 'MSMH_OUT']
+    summaries = {}
+    for t in ('prohgt', 'eukhgt', 'virhgt', 'hgt', 'core'):
+        t_ids = [pid for pid in all_ids if cls.get(pid) == t]
+        summaries[t] = summarize(features, t_ids, t)
+    unique_mmsh = {}
+    for feat in mmsh_features.values():
+        mname = feat.get('mmsh_name')
+        if mname and mname not in unique_mmsh:
+            unique_mmsh[mname] = feat
+    summaries['MSMH_OUT'] = summarize(unique_mmsh, list(unique_mmsh.keys()), 'MSMH_OUT')
+    summary_file = os.path.join(args.outdir, 'comparison_summary.tsv')
+    with open(summary_file, 'w') as f:
+        f.write('feature\t' + '\t'.join(type_order) + '\n')
+        for k in feat_keys:
+            vals = [summaries[t].get(k, 'NA') for t in type_order]
+            f.write(f'{k}\t' + '\t'.join(str(v) for v in vals) + '\n')
+
+    print(f'[compare] {len(features)} genes -> {feat_file}')
+    n_pro = sum(1 for v in cls.values() if v == 'prohgt')
+    n_euk = sum(1 for v in cls.values() if v == 'eukhgt')
+    n_hgt = sum(1 for v in cls.values() if v == 'hgt')
+    n_core = sum(1 for v in cls.values() if v == 'core')
+    print(f'[compare] prohgt={n_pro} eukhgt={n_euk} hgt={n_hgt} core={n_core} -> {summary_file}')
+
+
+if __name__ == '__main__':
+    main()

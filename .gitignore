@@ -1,0 +1,30 @@
+# Python / C build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.o
+*.so
+*.dylib
+.pytest_cache/
+
+# Native binary caches & locally populated vendor shims (keep vendor/omamer)
+vendor/linux/
+vendor/mac/
+vendor/*
+!vendor/omamer
+blocks/nestedin13c_src/nestedin13c
+
+# Demo & run outputs
+demo/demo_out/
+demo_out/
+*_dir/
+multiseqs_work/
+multigenomes_work/
+.hgtstart6/
+.progress/
+
+# OS / editor noise
+.DS_Store
+*.swp
+*.swo
+*~

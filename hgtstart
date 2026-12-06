@@ -1,0 +1,339 @@
+#!/bin/sh
+""":"
+root=$(CDPATH= cd -P "$(dirname "$0")" && pwd) || exit 1
+case "$(uname -s)" in
+  Darwin) py=mac/py_env/bin/python3.12 ;;
+  Linux) py=linux/omamer_env/bin/python3.10 ;;
+  *) echo "Unsupported operating system" >&2; exit 1 ;;
+esac
+if [ -x "$root/vendor/$py" ]; then
+  unset PYTHONHOME PYTHONPATH LD_PRELOAD LD_LIBRARY_PATH DYLD_LIBRARY_PATH
+  exec "$root/vendor/$py" -s "$root/hgtstart" "$@"
+fi
+exec "${HGTSTART_PYTHON:-python3}" "$root/hgtstart" "$@"
+":"""
+"""hgtstart - HGT detection pipeline, top-level dispatcher (single entry point).
+
+Parameter contract (hard rule):
+  - Users run only hgtstart, never callers directly.
+  - hgtstart is the single entry point and receives every parameter
+    (-mode routing + common options + per-mode options).
+  - hgtstart resolves the caller by -mode and forwards the remaining
+    arguments verbatim via exec (only -mode is stripped).
+  - Caller parameters are identical to hgtstart: no extra definitions,
+    no additions, no renames.
+  - Parameters are defined and documented in hgtstart only.
+"""
+import os
+import sys
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+VENDOR_DIR = os.path.join(BASE_DIR, 'vendor')
+
+# lib/ helpers are imported directly (patch_taxdump has no third-party deps).
+sys.path.insert(0, os.path.join(BASE_DIR, 'lib'))
+import patch_taxdump
+import runtime_bootstrap
+import case_pipeline
+
+# Runtime selection below ignores host Python/Conda package paths.
+
+MODES = {
+    'singleseq': 'callers/singleseq',
+    'multiseqs': 'callers/multiseqs',
+    'singlegenome': 'callers/singlegenome',
+    'multigenomes': 'callers/multigenomes',
+}
+
+# ASCII logo: "HGT" in bold bright yellow, "start" in bold bright blue.
+# Same vertical-stroke figlet art as before, only thicker (bold) and brighter.
+LOGO_ART = (
+    '\033[1;93m   _   _  ____ _____\033[0m\033[1;94m       _               _\033[0m\n'
+    '\033[1;93m  | | | |/ ___|_   _|\033[0m\033[1;94m __ _| |_  ____ __  _| |_\033[0m\n'
+    '\033[1;93m  | |_| | |  _  | |\033[0m\033[1;94m / __||_ _| / __||| `/|_ _|\033[0m\n'
+    '\033[1;93m  |  _  | |_| | | |\033[0m\033[1;94m \\__ \\ | |_ |( _||| |  | |_\033[0m\n'
+    '\033[1;93m  |_| |_|\\____| |_| \033[0m\033[1;94m|___/ \\__/ \\__,_\\|_|  \\__/\033[0m\n'
+)
+
+
+def version_str():
+    try:
+        with open(os.path.join(BASE_DIR, 'VERSION')) as f:
+            return f.read().strip()
+    except OSError:
+        return '3.x.x'
+
+
+def logo():
+    v = version_str()
+    ver_label = v if v.startswith('HGTstart') else 'v' + v
+    return (LOGO_ART +
+            '                         \033[2mHorizontal Gene Transfer detection pipeline (%s)\033[0m\n'
+            '                         \033[2mAuthor: Xiao Fan  <fanxiao@ysfri.ac.cn>\033[0m\n' % ver_label)
+
+
+def usage_detail():
+    return logo() + r'''
+USAGE
+  hgtstart -mode <mode> -db <dir> -fl <fasta> -id <taxid> [options]
+  Numeric values must be finite; integer options do not accept decimals.
+
+INPUT
+  -mode <name>        singleseq | multiseqs | singlegenome | multigenomes
+  -db <dir>           Database directory (required).
+  -fl <fasta>         Full protein FASTA (required; comma-separated or list file in multi modes).
+  -id <int>           NCBI taxid: integer >=1 (required; comma-separated in multi modes).
+  -target <IDs/file>  Protein IDs, comma-separated or one per line in a file.
+                      singleseq: one ID; omitted = first FASTA record.
+                      multiseqs: selected IDs; omitted = all proteins.
+                      Genome modes test all proteins; no -target.
+  -gnm <fasta>        Genome FASTA; used for genomic analysis and flanking checks.
+  -gff3 <file> | -gtf <file> | -gff <file>
+                      Annotation for genomic context, CDS, and introns.
+  -workdir <dir>      Output directory; created if missing. Default by mode:
+                      <target>_dir / work (singleseq), <fl_stem>_dir (singlegenome),
+                      multiseqs_work, multigenomes_work.
+  Multiple species: comma-separated -fl/-id/-gnm/annotation in the same order
+  (multiseqs/multigenomes only); each supplied list must have equal length.
+
+STEPS & CASES
+  -step 0             Prepare inputs, annotate HOGs/CORE, and partition families into cases.
+  --step0-part PART   Distributed Step 0 (multi modes): plan | inputs | NUMBER | merge.
+  -step 1             Build family search pools (scandb) and ML gene trees.
+  -step 2             Infer HGT, filter flanking context, date events, and collate results.
+  --step2-part PART   Distributed Step 2 (--case N): prepare | 1..N | flank:1..M |
+                      annotate | species:1..M | finalize | merge.
+  -step all           Run all three stages sequentially (default).
+  --case N            Number of sharded cases at preparation or Step 2 (default: 0 = unsharded).
+  --case-id K         Execute shard K (1..N) in Step 1 or sharded Step 2.
+  --max-active-cases K  Optional cap on concurrent Step 1 cases per workdir (default: all).
+  --node-scratch      Stage ephemeral Step 1 pools on node-local scratch storage.
+  --wait-previous SEC Wait up to SEC seconds for prior step receipts (default: 0).
+  --force-prepare     Re-prepare case_commands/manifest.json (backs up existing directory).
+  --add-missing-steps Generate missing step command files and update manifest.
+  case_commands/step1.commands.sh contains one worker command per case.
+
+SEARCH & TREES
+  -th <int>           Threads per worker: >=1, or -1 to auto-detect node cores (default: 1).
+  -pj <int>           Parallel HOG workers per case: integer >=1 (default: 1).
+                      Allocate up to -th x -pj CPUs per case.
+  -clust <name>       hog+revolutionhtl (default) | hog+mmseqs | hog | mmseqs | none.
+                      singleseq defaults to none. Existing runs reuse their prepared method.
+  -mmseqs-threshold <num>
+                      Identity fraction: 0 < x <=1 (default: 0.9 = 90%).
+  -tt <int>           Total homolog cap: integer >=0; 0 selects no homologs.
+                      Default: auto = max(250, 2 x phylum buckets).
+  -py <int>           Per-phylum homolog cap: integer >=0 (default: 100).
+  -cs <int>           Per-class homolog cap: integer >=0 (default: 50).
+  -sf <int>           Per-species homolog cap: integer >=0 (default: 10).
+                      Zero caps exclude the applicable groups, not unlimited.
+  -sst <name>         mmseqs (default) | diamond | blastp | auto.
+                      auto: DIAMOND if indexed, otherwise BLASTP.
+  -align <name>       auto (default) | muscle | mafft | famsa.
+  -tbt <name>         FastTree (default) | iqtree.
+
+PREFILTER (two-round gate; default: off)
+  -prefilter <on|off> Enable two-round MAIN/EX prefilter gating before tree pool construction.
+  -pfhu <num>         Prefilter hU candidate threshold (default: 60; -1 disables).
+  -pfai <num>         Prefilter AI candidate threshold (default: 10; -1 disables).
+  -pfchs <num>        Prefilter CHS candidate threshold (default: 80; -1 disables).
+  -pft <taxid>        Direct prefilter boundary taxid (default: 0).
+  -pfskip <taxid>     Taxid subtree skipped by prefilter (-1 = auto from -id; 0 = none).
+
+HGT INFERENCE
+  -don <groups>       Comma-separated donor groups; default: 14 groups (Fungi and Metazoa
+                      are separate; skips matching recipient; no Opisthokonta).
+  -opt <group>        Optional ingroup; default/self resolves the recipient group.
+  -ign <pattern>      Taxa to ignore (default: none).
+  -cut <num>          Support cutoff: 0-100 (default: 0; example: 70 = 70%).
+                      Legacy 0 < x <=1 is a fraction: 0.7 = 70%; 1 = 100%.
+                      0 skips the candidate cutoff; direction still uses 70%.
+  -ssn <int>          Minimum strongly supported nodes: integer >=0 (default: 2).
+  -asn <int>          Minimum all supporting nodes: integer >=0 (default: 2).
+  -ogs <int>          Minimum outgroup size: integer >=0 (default: 3).
+  -mrn <int>          Minimum receptor count: integer >=0 (default: 2).
+  -mdn <int>          Minimum donor count: integer >=0 (default: 2).
+  -minAI <num>        AI lower bound: >=0 (default: 0).
+  -minHU <num>        hU lower bound: >=0 (default: 0).
+  -minHBL <num>       hBL lower bound: >=0 (default: 0).
+  -minCH <num>        min(CHE, CHS) lower bound: 0-100 percent (default: 0). CHBL is diagnostic only.
+                      Inclusive bounds; zero is active. Missing/nonfinite values fail.
+  -txr <int>          Flanking taxonomic resolution: 1 = phylum | 2 = kingdom | 3 = superkingdom (default: 3).
+  -flank-n <int>      Coding loci required per side of an HGT block: integer >=1 (default: 1).
+                      Counts distinct CDS/protein_id loci and extends past zero-hit loci.
+  --root-method <name> mad (default) | outgroup | none.
+  --root-outgroup <file>
+                      Exact rooting-outgroup leaf names, one per line.
+  --root-window <num> Relative MAD sensitivity window: >=0 (default: 0.05 = 5%).
+  --gtdb-tip-taxa <file>
+                      Optional TSV mapping prokaryotic tree tip labels to GTDB species clusters.
+  --timetree-dir <dir>
+                      Optional TimeTree boundary JSON cache directory for coexistence time windows.
+  --direction-outgroup-assist
+                      Opt-in: allow unanimous external monophyletic outgroup clades to resolve 0:0 MAD ties.
+  -timeHGT            Enable treePL dating (default: off); unresolved dates are NA.
+                      Requires retained alignment and database TimeLine.txt.
+  --au-test           Opt-in (default: off): post-hoc IQ-TREE AU test of the vertical H0
+                      (query + recipient-clade homologs monophyletic) on final HGT rows;
+                      adds AU_Test_Status, AU_Delta_lnL, AU_p_Value, and AU_Reject_Vertical_H0.
+  --au-replicates <int>  RELL replicates for IQ-TREE -zb (default: 10000).
+  --au-threads <int>  Parallel AU jobs (default: -th x -pj).
+
+FILES, DIAGNOSTICS & CONTROL
+  -omamer-db <file>   Default: <db>/routinedatabase/oma/omamerdb.h5.
+  -pfam-db <file>     Default: <db>/routinedatabase/pfam/Pfam.hmm.
+  -resume             Reuse compatible completed checkpoints (default: off).
+  -force              Force re-execution of completed stages.
+  -quiet              Write progress to <workdir>/logs/.
+  -fat                Keep intermediate files for debugging.
+  -sss                Reclaim processed intermediate files to save storage space.
+  --finalize          Deep cleanup after Step 2 collation (removes _run/ and EX caches).
+  --check-step 0|1|2 --workdir PATH   Show completion status and missing cases.
+  --status --workdir PATH             Show run status and parameter lock diagnostics.
+  --prefilter-flanks  Screen one assembly before Step 0, split physical flanks at >=10 Ns.
+  --check-runtime     Verify runtime executables and Python dependencies.
+
+EXAMPLE
+  hgtstart -mode singlegenome -fl proteins.faa -gnm genome.fna -gff3 genes.gff3 \
+    -db /path/to/hgtstart_db_thin -id 3702 -cut 70 -flank-n 1 -minHBL 1 -th 4 -workdir out_dir
+'''
+
+
+def usage_brief():
+    return usage_detail()
+
+
+def extract_mode(argv):
+    """Extract -mode / --mode from argv, returning (mode, rest)."""
+    mode = None
+    rest = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        key = a.split('=', 1)[0]
+        if key in ('-mode', '--mode'):
+            if '=' in a:
+                mode = a.split('=', 1)[1]
+                i += 1
+            elif i + 1 < len(argv):
+                mode = argv[i + 1]
+                i += 2
+            continue
+        rest.append(a)
+        i += 1
+    return mode, rest
+
+
+def extract_db(argv):
+    """Extract -db / --db from argv (read-only; forwarding is untouched)."""
+    db = None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        key = a.split('=', 1)[0]
+        if key in ('-db', '--db'):
+            if '=' in a:
+                db = a.split('=', 1)[1]
+                i += 1
+            elif i + 1 < len(argv):
+                db = argv[i + 1]
+                i += 2
+            continue
+        i += 1
+    return db
+
+
+def main():
+    argv = sys.argv[1:]
+    if '--status' in argv:
+        import run_status
+        return run_status.main(argv)
+    if '--check-runtime' in argv:
+        try:
+            import json
+            if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
+                print(json.dumps(runtime_bootstrap.check(BASE_DIR, argv), indent=2))
+            else:
+                print(json.dumps(runtime_bootstrap.check_conda(BASE_DIR), indent=2))
+            return 0
+        except (OSError, ValueError, RuntimeError, KeyError, ImportError) as exc:
+            print('[ERR] runtime check: %s' % exc, file=sys.stderr)
+            return 2
+    if '--prefilter-flanks' in argv:
+        if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
+            runtime_bootstrap.ensure(BASE_DIR, argv)
+        import prefilter_flanks
+        return prefilter_flanks.main(argv)
+    if '--trees-from-off' in argv:
+        if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
+            runtime_bootstrap.ensure(BASE_DIR, argv)
+        import prefilter_continue
+        return prefilter_continue.main(argv)
+    if '--prefilter-from-off' in argv:
+        if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
+            runtime_bootstrap.ensure(BASE_DIR, argv)
+        import prefilter_replay
+        return prefilter_replay.main(argv)
+    if '--check-step' in argv:
+        import family_flow
+        return family_flow.check_step(argv)
+    if argv and not any(flag in argv for flag in ('--version', '-V', '--help', '-h')):
+        if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
+            try:
+                runtime_bootstrap.ensure(BASE_DIR, argv)
+            except (OSError, ValueError, RuntimeError, KeyError, ImportError) as exc:
+                print('[ERR] bundled runtime: %s' % exc, file=sys.stderr)
+                return 2
+
+    if '--ex-family-annotate-only' in argv or '--ex-family-lookup' in argv:
+        import ex_global_families
+        return ex_global_families.cli(argv)
+
+    if '--version' in argv or '-V' in argv:
+        v = version_str()
+        print(v if v.lower().startswith('hgtstart') else 'hgtstart ' + v)
+        return 0
+    if '--help' in argv:
+        print(usage_detail())
+        return 0
+    if '-h' in argv:
+        print(usage_brief())
+        return 0
+    if not argv:
+        print(usage_detail())
+        print('[ERR] missing arguments. Run `hgtstart --help` for usage.',
+              file=sys.stderr)
+        return 2
+
+    mode, rest = extract_mode(argv)
+    if mode is None:
+        print('[ERR] missing -mode. Choose: %s' % '|'.join(MODES),
+              file=sys.stderr)
+        print('      run `hgtstart --help` for full usage.', file=sys.stderr)
+        return 2
+    if mode not in MODES:
+        print('[ERR] invalid -mode: %s (choose %s)'
+              % (mode, '|'.join(MODES)), file=sys.stderr)
+        return 2
+
+    caller = os.path.join(BASE_DIR, MODES[mode])
+    if not os.path.exists(caller):
+        print('[ERR] caller not implemented: %s' % caller, file=sys.stderr)
+        return 2
+
+    # Mandatory pre-run: patch the taxonomy tree (Chromalveolate / Archaeplastida
+    # grouping) before any caller reads it. All modes resolve donor/receptor
+    # kingdoms against this tree, so it must be patched once up front.
+    # multigenomes/singlegenome 的 case_commands 生成器会实跑 step0 (读分类树),
+    # 同样必须先 patch; 仅 singleseq 的纯计划生成 (不落盘计算) 跳过。
+    db = extract_db(rest)
+    if db:
+        patch_taxdump.ensure_taxdump_patched(db)
+
+    # exec forwards verbatim (only -mode is stripped); caller parameters are
+    # identical to hgtstart.
+    os.execv(caller, [caller] + rest)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,3151 @@
+#!/usr/bin/env python3
+"""
+inferHGT.py - Integrated HGT inference pipeline (steps 4+5 from routinetree2.pl)
+
+This script combines:
+- Step 3: HGT detection (nestedIn13) + annotation (addAnnotation)
+- Step 3: HGT filtering + sequence extraction + visualization + result collation
+
+Usage:
+    python inferHGT.py -dbpath <database> -dir <treedir> -pp <workpath> -fp <finalpath> [options]
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import re
+import math
+import shlex
+import shutil
+from collections import defaultdict
+from pathlib import Path
+from typing import List, Dict, Tuple, Optional, Any
+import subprocess
+import time
+
+VERSION = "inferHGT v2.0 — mode-agnostic HGT inference"
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIB_DIR = os.path.join(BASE_DIR, "lib")
+if LIB_DIR not in sys.path:
+    sys.path.insert(0, LIB_DIR)
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+from lib import native_assessability as assessment
+from lib.donor_policy import DEFAULT_DONOR_CATEGORIES, recipient_keyword
+from lib.taxonomy_canonical import (
+    extract_taxid as _extract_leaf_taxid,
+    is_same_recipient_clade as _is_same_recipient_clade,
+    parse_header_terms as _parse_header_terms,
+    should_skip_donor as _should_skip_donor,
+)
+from lib.hgt_direction import assess_info_file, append_direction_columns
+from lib.native_direction import select_consensus_candidate_rows, enforce_candidate_conflicts
+from lib.step3_shards import prepare_step3_shard_workspace, collate_step3_shards
+from lib.tree_labels import (
+    backfill_bare_tree_leaves,
+    ensure_global_bare_nid_backfill,
+    is_bare_backfill_receipt_valid,
+    write_bare_backfill_receipt,
+)
+from lib.genomic_context import read_gene_locations, read_merged_gene_locations
+from lib.hgt_context_filter import candidate_context, positive_flank_n
+from lib.flank_votes import merged_vote
+from lib import flank_swissprot
+from lib.flank_hits import add_sampling_options, best_hits, consensus_taxid, sampling_flags
+from lib.evidence_flanks import select_flanks, FLANK_HIT_POLICY
+from lib.thresholds import (nonnegative_threshold, percentage_threshold,
+                            metric_thresholds, passes_metric_thresholds, metric_rejection_reasons, METRIC_CUTOFF_POLICY)
+from lib.ex_global_families import inference_hook as annotate_ex_families
+from lib import orphan_ai
+try:
+    from lib.gtdb_convert import add_gtdb_donor_column
+except ImportError:
+    add_gtdb_donor_column = None
+
+
+def find_tool(name):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool(name, root=BASE_DIR)
+
+
+# Known directory-name suffixes stripped to derive the HGT intermediate-file
+# stem. Whitelist (suffix-only), never a bare "last _ segment" cut, so a species
+# name containing underscores is never mangled. Add new suffixes here when the
+# tool is deployed to a new environment (e.g. another library-granularity name).
+_KNOWN_STEM_SUFFIXES = ('_dir', '_thin', '_middle', '_fat')
+
+
+def hgt_stem(dirpath):
+    """Stem for HGT_<stem>.info.txt / HGT_<stem>.info.annotation.txt.
+
+    Single source of truth for HGT intermediate-file naming. Read and write
+    sides MUST both call this so the names always agree (the old code had two
+    different strip rules — rfind('_') on the write side vs _dir-only on the
+    read side — which produced HGT_workdir.info.txt vs HGT_workdir_thin.info.txt
+    and made run_hgt_filter silently read nothing).
+
+    Examples: workdir_thin -> workdir ;  Phaeodactylum_dir -> Phaeodactylum ;
+              E_coli_dir -> E_coli (only '_dir' stripped, '_coli' kept).
+    """
+    base = os.path.basename(dirpath.rstrip('/'))
+    for suf in _KNOWN_STEM_SUFFIXES:
+        if base.endswith(suf):
+            return base[:-len(suf)]
+    return base
+
+
+# -fat/--keep: during debugging, keep all intermediate files (passed through from singleseq)
+KEEP_INTERMEDIATE = False
+
+
+def _rdbase(dbpath):
+    """routinedatabase/ hierarchy: dependencies are collected under db/routinedatabase/ (new structure); old databases fall back to the db top level."""
+    rd = os.path.join(dbpath, 'routinedatabase')
+    return rd if os.path.isdir(rd) else dbpath
+
+
+def _nested_dbpath(dbpath, workdir):
+    """Build a legacy-compatible dbpath for nestedin13c.
+
+    The binary hardcodes '<dbpath>/taxonomy/{nodes,names}.dmp' (its author's
+    original layout), while the hgtstart database ships the NCBI dump as
+    '<rdbase>/taxdump/'. Instead of mutating the shared read-only database,
+    build a private directory of symlinks next to the run and hand that to
+    the binary: taxonomy -> taxdump, everything else linked verbatim.
+
+    Returns the directory to pass as -dbpath.
+    """
+    rdbase = os.path.abspath(_rdbase(dbpath))
+    taxdump = os.path.join(rdbase, 'taxdump')
+    # Nothing to adapt when the database already exposes taxonomy/.
+    if os.path.isdir(os.path.join(rdbase, 'taxonomy')) or not os.path.isdir(taxdump):
+        return rdbase
+
+    nesteddb = os.path.join(workdir, '_nesteddb')
+    os.makedirs(nesteddb, exist_ok=True)
+    for name in os.listdir(rdbase):
+        link = os.path.join(nesteddb, name)
+        # Idempotent + concurrency-safe: os.symlink is atomic, so a parallel --case
+        # worker that just created this link raises FileExistsError — ignore it (the
+        # link already points where we want). The old check-then-act (lexists -> symlink)
+        # raced under parallel cases and crashed with FileExistsError.
+        try:
+            os.symlink(os.path.join(rdbase, name), link)
+        except FileExistsError:
+            pass
+    # The alias the binary actually looks for.
+    alias = os.path.join(nesteddb, 'taxonomy')
+    try:
+        os.symlink(taxdump, alias)
+    except FileExistsError:
+        pass
+    # nestedin13c also reads Database_sequences_id.txt, Query_sequences_id.txt and
+    # filesdir/ from -dbpath (its author's layout), but hgtstart keeps them next to
+    # the run (workdir), not in the database. Link them in so the binary finds the
+    # id→name mappings and the _2refseq blast text.
+    for _name in ('Database_sequences_id.txt', 'Query_sequences_id.txt', 'filesdir', 'blastdir'):
+        _src = os.path.join(workdir, _name)
+        if os.path.exists(_src):
+            _ln = os.path.join(nesteddb, _name)
+            try:
+                os.symlink(_src, _ln)
+            except FileExistsError:
+                pass
+    return nesteddb
+
+
+def _fmt_elapsed(seconds: float) -> str:
+    return f"{seconds:.2f}s"
+
+
+def _log(msg: str):
+    print(msg, flush=True)
+
+
+def _step_timing(label: str, start_time: float, run_id: str = ""):
+    elapsed = time.perf_counter() - start_time
+    prefix = f"[{run_id}] " if run_id else ""
+    _log(f"{prefix}[TIMER] {label}: {_fmt_elapsed(elapsed)}")
+
+
+# =============================================================================
+# Step 3 Functions (from STEPFOUR in routinetree2.pl)
+# =============================================================================
+
+def _cleanup_treedir_sidecars(treedir: str) -> int:
+    """Remove macOS sidecar files (._*) under treedir."""
+    if not os.path.isdir(treedir):
+        return 0
+    n = 0
+    for f in os.listdir(treedir):
+        if not f.startswith('._'):
+            continue
+        p = os.path.join(treedir, f)
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+                n += 1
+        except Exception:
+            pass
+    return n
+
+
+def sync_readable_trees(filesdir: str, treedir: str) -> int:
+    """Sync readable trees from filesdir to treedir as .treefile (skip .readable.tree copies)."""
+    os.makedirs(treedir, exist_ok=True)
+    _cleanup_treedir_sidecars(treedir)
+
+    count = 0
+    for f in os.listdir(filesdir):
+        if f.startswith('._'):
+            continue
+        if f.endswith('.readable.tree'):
+            base = f[:-len('.readable.tree')] + '.treefile'
+        elif f.endswith('.readable.treefile'):
+            base = f[:-len('.readable.treefile')] + '.treefile'
+        else:
+            continue
+        src = os.path.join(filesdir, f)
+        if os.path.isfile(src) and os.path.getsize(src) > 0:
+            dest = os.path.join(treedir, base)
+            if not os.path.exists(dest):
+                shutil.copy2(src, dest)
+                count += 1
+
+    if count > 0:
+        print(f"[STEPFOUR] synced {count} readable trees -> treedir (as .treefile)")
+    return count
+
+
+def rebuild_database_sequences_id(filesdir: str, output_file: str) -> bool:
+    """Rebuild Database_sequences_id.txt from per-sequence files."""
+    if not os.path.isdir(filesdir):
+        return False
+    
+    local_files = sorted([f for f in os.listdir(filesdir) 
+                         if f.endswith('_Database_sequences_id.txt') and not f.startswith('._')])
+    
+    if not local_files:
+        return False
+    
+    with open(output_file, 'w') as out:
+        for lf in local_files:
+            lf_path = os.path.join(filesdir, lf)
+            if not os.path.exists(lf_path):
+                continue
+            with open(lf_path, 'r', encoding='utf-8', errors='ignore') as f:
+                for line in f:
+                    line = line.strip()
+                    match = re.match(r'^(\S+)\t(\S+)\s*$', line)
+                    if match:
+                        out.write(f"{match.group(1)}\t{match.group(2)}\n")
+    
+    print(f"[Info] Rebuilt Database_sequences_id.txt from local *_Database_sequences_id.txt")
+    return True
+
+
+def validate_treefiles(treedir: str) -> List[str]:
+    """Check submitted case inputs without deleting or skipping invalid originals."""
+    valid_files = []
+    for name in sorted(assessment.names(treedir)):
+        path = Path(treedir) / name
+        content = path.read_text()
+        if "(" not in content or not re.search(r"@@\d+", content):
+            raise ValueError("Malformed original input tree: " + str(path))
+        valid_files.append(str(path))
+    return valid_files
+
+
+def _tree_recipient_groups(treedir: str, dbpath: str = None):
+    parent_map, merged_map = None, None
+    if dbpath:
+        taxdir = os.path.join(_rdbase(dbpath), 'taxdump')
+        nodes_p = os.path.join(taxdir, 'nodes.dmp')
+        if os.path.isfile(nodes_p):
+            parent_map = {}
+            with open(nodes_p) as nf:
+                for ln in nf:
+                    ps = ln.split('\t')
+                    if len(ps) >= 3:
+                        t_id, p_id = ps[0].strip(), ps[2].strip()
+                        if t_id and p_id and t_id != p_id:
+                            parent_map[t_id] = p_id
+            merged_p = os.path.join(taxdir, 'merged.dmp')
+            if os.path.isfile(merged_p):
+                merged_map = {}
+                with open(merged_p) as mf:
+                    for ln in mf:
+                        ps = ln.split('\t')
+                        if len(ps) >= 3:
+                            merged_map[ps[0].strip()] = ps[2].strip()
+
+    groups = defaultdict(list)
+    for name in sorted(os.listdir(treedir)):
+        if name.startswith('._') or not name.endswith(('.treefile', '.tree', '.tre')):
+            continue
+        if not os.path.isfile(os.path.join(treedir, name)):
+            continue
+        match = re.match(r'^([A-Za-z0-9_.-]+)--([A-Za-z0-9_.-]+)--', name)
+        group = None
+        if match:
+            kingdom, phylum = match.groups()
+            tid = _extract_leaf_taxid(name)
+            group = recipient_keyword(kingdom, phylum, taxid=tid,
+                                      parent_map=parent_map, merged_map=merged_map)
+        groups[group].append(name)
+    return dict(groups)
+
+
+def infer_selfphylum(treedir: str, dbpath: str = None) -> str:
+    """Infer selfphylum from tree/readable-tree names.
+
+    Tree filenames are '<kingdom>--<phylum>--<species>.<orig_id>@@<taxid>.treefile'.
+    For CRASH taxa (kingdom 'Chromalveolate') the precise self-group is the
+    phylum (Stramenopiles / Alveolata / Cryptophyta / Haptophyta / Rhizaria),
+    not the whole Chromalveolata supergroup; otherwise the kingdom is the
+    correct boundary (Viridiplantae / Rhodophyta / Glaucophyta).
+    """
+    groups = _tree_recipient_groups(treedir, dbpath=dbpath)
+    known = set(groups) - {None}
+    if len(known) > 1 or (known and None in groups):
+        raise ValueError('Mixed or unclassified recipient trees require separate recipient screening')
+    if not known:
+        print("[WARN] step-4: cannot infer selfphylum from treedir; fallback to Chromalveolat")
+        return "Chromalveolat"
+    selfphylum = next(iter(known))
+    print(f"selfphylum is {selfphylum}")
+    return selfphylum
+
+
+def run_nestedIn13_by_recipient(treedir: str, dbpath: str, **kwargs):
+    """Keep the recipient boundary local to each group in a mixed input shard.
+
+    Group inputs are sibling symlink directories, so the native sequence context
+    and flock-protected info/metadata tables retain their existing parent path.
+    Candidate outputs retain the treedir*.From*.trees discovery convention.
+    Groups run serially, preserving the caller's CPU and donor-memory budget.
+    """
+    groups = _tree_recipient_groups(treedir, dbpath=dbpath)
+    parts = []
+    kwargs["assessment_parts"] = parts
+    if not groups:
+        assessment.write_case(treedir, parts)
+        return {}
+    if len(groups) <= 1:
+        results = run_nestedIn13_for_all_donors(
+            treedir, dbpath, infer_selfphylum(treedir, dbpath=dbpath), **kwargs)
+        assessment.write_case(treedir, parts)
+        return results
+    if None in groups:
+        raise ValueError('Cannot infer recipient for mixed-shard trees: ' + ', '.join(groups[None][:5]))
+    results = {}
+    for group, names in sorted(groups.items()):
+        grouped = treedir.rstrip('/') + '.recipient-' + group
+        # Never overwrite another worker's directory or a failed attempt's input.
+        os.mkdir(grouped)
+        for name in names:
+            os.symlink(os.path.abspath(os.path.join(treedir, name)), os.path.join(grouped, name))
+        options = dict(kwargs)
+        if options.get('log_file'):
+            options['log_file'] += '.recipient-' + group
+        _log(f"[{options.get('run_id', '')}] [STEP3] recipient={group} trees={len(names)}")
+        results[group] = run_nestedIn13_for_all_donors(grouped, dbpath, group, **options)
+        # Keep inputs after failure for diagnosis; successful inputs are disposable
+        # links only. Native candidate/evidence outputs are siblings and retained.
+        for name in os.listdir(grouped):
+            path = os.path.join(grouped, name)
+            if not os.path.islink(path):
+                raise RuntimeError('Unexpected regular file in recipient input directory: ' + path)
+            os.unlink(path)
+        os.rmdir(grouped)
+    assessment.write_case(treedir, parts)
+    return results
+
+
+def _available_mem_gb():
+    """System-wide available memory in GB (Linux /proc/meminfo MemAvailable).
+
+    Returns +inf when the value cannot be read (non-Linux or restricted).
+    The scheduler then runs donors serially because available memory is unknown.
+    """
+    try:
+        with open('/proc/meminfo') as f:
+            for line in f:
+                if line.startswith('MemAvailable'):
+                    return int(line.split()[1]) / (1024.0 * 1024.0)
+    except Exception:
+        pass
+    return float('inf')
+
+
+# Advisory concurrency estimates from a workload using about 4.4 GB per donor
+# and 3.7 GB in the parent. These are not minimum requirements for every input.
+_DONOR_MEM_BUDGET_GB = 5.0
+_MIN_FREE_GB = 8.0
+
+# Default scan keywords are shared with Step3 policy receipts. Fungi and
+# Metazoa have independent donor/self boundaries; the parent is not a donor.
+
+
+def run_nestedIn13_for_all_donors(
+    treedir: str,
+    dbpath: str,
+    selfphylum: str,
+    donor: str = None,
+    optional: str = None,
+    cutoff: float = 0.0,
+    ignore: str = "",
+    ssnode: int = 2,
+    asnode: int = 2,
+    outgroupsize: int = 3,
+    thread: int = 1,
+    mrn: int = 2,
+    mdn: int = 2,
+    log_file: str = None,
+    output_dir: str = None,
+    target: str = None,
+    mode: str = "non-hog",
+    run_id: str = "",
+    binpath: str = None,
+    root_method: str = "mad", root_outgroup: str = None, root_window: float = 0.05,
+    gtdb_tip_taxa: str = None, direction_outgroup_assist: bool = False,
+    assessment_parts=None,
+) -> Dict[str, Any]:
+    """Run nestedin13c (C port of nestedIn13.jar) for all donors (Step 3 core computation).
+
+    Each donor runs in a separate nestedin13c process, mirroring
+    routinetree2.pl STEPFOUR behavior. The binary is auto-detected per
+    platform (vendor/mac/nestedin13c or vendor/linux/nestedin13c).
+    """
+    total_start = time.perf_counter()
+    parent_dir = os.path.dirname(treedir.rstrip('/'))
+    if log_file is None:
+        log_file = os.path.join(parent_dir, 'nestedin13.log')
+
+    selfphylum = recipient_keyword(selfphylum)
+    if optional is None or optional.strip().lower() == 'self':
+        optional = selfphylum
+
+    if donor:
+        donors = [d.strip() for d in donor.split(',') if d.strip()]
+    else:
+        donors = list(DEFAULT_DONOR_CATEGORIES)
+
+    # Pre-process: readable.tree -> .treefile (JAR expects .treefile)
+    for f in os.listdir(treedir):
+        if f.endswith('.readable.tree'):
+            src = os.path.join(treedir, f)
+            dst = os.path.join(treedir, f[:-14] + '.treefile')
+            if not os.path.exists(dst):
+                os.rename(src, dst)
+
+    # NOTE: BLAST aggregation and tree sync are now handled by buildtree -finalize.
+    # inferHGT assumes a unified input structure:
+    #   <workdir>/treedir/*.treefile
+    #   <workdir>/filesdir/*_2refseq*
+    #   <workdir>/Database_sequences_id.txt
+    #   <workdir>/Query_sequences_id.txt
+
+    # Step 3 uses the C binary nestedin13c (drop-in replacement for nestedIn13.jar).
+    binpath = find_tool(binpath or 'nestedin13c')
+    binpath = os.path.normpath(binpath)
+    if not os.path.isfile(binpath) or not os.access(binpath, os.X_OK):
+        raise FileNotFoundError(
+            "nestedin13c binary not found or not executable. Provide -nestedin13c, "
+            "or build it in blocks/nestedin13c_src/."
+        )
+    _log(f"[{run_id}] [STEP3] nestedin13c: {binpath}")
+
+    if target:
+        _log(f"[{run_id}] [WARN] -target is ignored; processing all trees")
+
+    # Build naming suffixes (match routinetree2.pl exactly)
+    nameopt = f"_With{optional}"
+
+    if cutoff:
+        if '.' not in str(cutoff):
+            cutoff = float(f"{int(cutoff)}.0")
+        namecut = f"_Cut{cutoff}"
+    else:
+        namecut = "_Cut0.0"
+
+    nameign = f"_Ign{ignore}" if ignore else ""
+    # Naming must match Java NestedIn.setOutputFileAandDirectory exactly:
+    # _Ssn is added only when minStrongNode>1, _Asn only when minAllNode>2. Otherwise the stats directories won't match up (candidates stays 0).
+    if ssnode > 1:
+        namessn = f"_Ssn{ssnode}"
+        nameasn = f"Asn{asnode}" if asnode > 2 else ""
+    else:
+        namessn = ""
+        nameasn = f"_Asn{asnode}" if asnode > 2 else ""
+    nameogs = f"_OutGrpSz{outgroupsize}" if outgroupsize else ""
+
+    results = {}
+    nested_db = _nested_dbpath(dbpath, parent_dir)
+    nested_failures = 0
+    nested_attempts = 0
+
+    # Each donor writes its own {treedir}.From<donor>.* output, but receives
+    # the full thread allocation and loads the full DB context. Run donors
+    # serially to keep total native CPU threads within the requested budget.
+    pending = []
+    memory_warning = False
+
+    raw_receipts = {}
+    expected_donors = [d for d in donors if not _should_skip_donor(d, selfphylum)]
+    if len(set(expected_donors)) != len(expected_donors):
+        raise ValueError("Duplicate donor in native assessment policy")
+
+    def native_prefix(namedon):
+        suffix = (f"_MinReceptor{mrn}" if mrn > 2 else "") + (f"_MinDonor{mdn}" if mdn > 2 else "")
+        return f"{treedir.rstrip('/')}.{namedon}{namecut}{nameopt}{nameign}{namessn}{nameasn}{nameogs}{suffix}".replace(",", "")
+
+    def _reap_pending():
+        """Wait for every launched donor in `pending`, record its output count."""
+        nonlocal nested_failures
+        for thisdonor, namedon, p, donor_log, prior_receipt in pending:
+            rc = p.wait()
+            if donor_log:
+                donor_log.close()
+            # A failed native process must not masquerade as "no HGT found".
+            if rc != 0:
+                nested_failures += 1
+                _log(f"[{run_id}] [ERR] nestedin13c exited {rc} for donor {thisdonor}")
+                continue
+            prefix = native_prefix(namedon)
+            if assessment_parts is not None:
+                receipt = Path(prefix + ".assessability.tsv")
+                observed = receipt.stat()
+                if prior_receipt == (observed.st_ino, observed.st_mtime_ns):
+                    raise ValueError("Native process left stale receipt: " + str(receipt))
+                raw_receipts[thisdonor] = receipt
+            out_dir = prefix + ".trees"
+            count = 0
+            if os.path.isdir(out_dir):
+                count = len([f for f in os.listdir(out_dir)
+                            if f.endswith('.tree') or f.endswith('.treefile')])
+            _log(f"[{run_id}] [STEP3] donor={thisdonor} candidates={count}")
+            results[thisdonor] = {'count': count}
+        pending.clear()
+
+    for thisdonor in donors:
+        if _should_skip_donor(thisdonor, selfphylum):
+            _log(f"[{run_id}] [STEP3] skip donor (matches selfphylum {selfphylum}): {thisdonor}")
+            continue
+
+        # Each native process already receives the entire thread allocation.
+        # Reap it before another donor; memory headroom is not CPU authorization.
+        if pending:
+            _reap_pending()
+
+        # The memory budget is a concurrency heuristic, not a minimum input
+        # requirement. Without reliable headroom, try one donor at a time;
+        # waiting with no running donor cannot release any memory of our own.
+        while True:
+            running_mem = len(pending) * _DONOR_MEM_BUDGET_GB
+            avail = _available_mem_gb()
+            if math.isfinite(avail) and avail >= running_mem + _DONOR_MEM_BUDGET_GB + _MIN_FREE_GB:
+                break
+            if pending:
+                _reap_pending()
+            else:
+                if not memory_warning:
+                    reason = 'unknown available memory' if not math.isfinite(avail) else 'limited available memory'
+                    _log(f"[{run_id}] [WARN] {reason}; running native donors one at a time")
+                    memory_warning = True
+                break
+
+        namedon = f"From{thisdonor}"
+        cmd = [
+            binpath, '-dbpath', nested_db, '-mrn', str(mrn), '-mdn', str(mdn),
+            '-dir', treedir, '-don', thisdonor, '-opt', optional,
+            '-cut', str(cutoff), '-ssn', str(ssnode), '-asn', str(asnode),
+            '-ogs', str(outgroupsize), '-igp',
+            '--root-method', root_method, '--root-window', str(root_window),
+        ]
+        if ignore:
+            cmd += ['-ign', ignore]
+        if thread:
+            cmd += ['-thd', str(thread)]
+        if root_outgroup:
+            cmd += ['--root-outgroup', os.path.abspath(root_outgroup)]
+
+        display_cmd = shlex.join(cmd)
+        _log(f"[{run_id}] [STEP3] {display_cmd}")
+
+        # Each donor gets its own stdout/stderr handle so parallel donors don't
+        # interleave into one shared log file.
+        donor_log = None
+        if log_file:
+            with open(log_file, 'a') as lf:
+                lf.write(f"[CMD] {display_cmd}\n")
+            donor_log = open(log_file + f".{thisdonor}", 'a')
+        stdout = donor_log if donor_log else subprocess.DEVNULL
+        nested_attempts += 1
+        child_env = None
+        auto_gtdb = gtdb_tip_taxa or os.path.join(_rdbase(dbpath), 'gtdb_tip_taxa.tsv')
+        has_gtdb_map = bool(auto_gtdb and os.path.isfile(auto_gtdb))
+        if has_gtdb_map or direction_outgroup_assist:
+            child_env = dict(os.environ)
+            if has_gtdb_map:
+                child_env['HGT_FACTOR_B_TIP_TAXA_FILE'] = os.path.abspath(auto_gtdb)
+            if direction_outgroup_assist:
+                child_env['HGT_FACTOR_C_AUTO_OUTGROUP'] = '2'
+        try:
+            popen_kw = {'shell': False, 'stdout': stdout, 'stderr': subprocess.STDOUT}
+            if child_env is not None:
+                popen_kw['env'] = child_env
+            receipt = Path(native_prefix(namedon) + ".assessability.tsv")
+            prior = receipt.stat() if assessment_parts is not None and receipt.exists() else None
+            p = subprocess.Popen(cmd, **popen_kw)
+            pending.append((thisdonor, namedon, p, donor_log,
+                            (prior.st_ino, prior.st_mtime_ns) if prior else None))
+        except Exception as e:
+            nested_failures += 1
+            _log(f"[{run_id}] [ERR] nestedin13c failed to launch for {thisdonor}: {e}")
+            if donor_log:
+                donor_log.close()
+
+    # Reap the trailing batch.
+    if pending:
+        _reap_pending()
+
+    # Hard stop when every donor failed: a fully failed step 3 must not be
+    # reported downstream as "0 HGT events found" (silent failure).
+    if nested_attempts and nested_failures == nested_attempts:
+        raise RuntimeError(
+            "nestedin13c failed for all %d donor(s); step 3 produced no HGT "
+            "detection. See %s.<donor> for the native error; database path: %s."
+            % (nested_attempts, log_file, nested_db))
+    if nested_failures:
+        raise RuntimeError(
+            f"nestedin13c failed for {nested_failures}/{nested_attempts} donor(s); "
+            "step 3 is incomplete. See the donor logs before retrying.")
+
+    if assessment_parts is not None:
+        assessment_parts.append(assessment.group(treedir, raw_receipts, expected_donors))
+    _step_timing("step3.total_nestedIn13", total_start, run_id)
+    return results
+# =============================================================================
+# Step 3.5 Functions: build HGT info from nestedIn13 output
+# =============================================================================
+
+def _build_hgt_info_from_nestedin13(
+    workpath: str, parent_dir: str, dbpath: str = None, cutoff: float = 70.0, threads: int = 1,
+    timetree_dir: str = None, local_dtl: bool = False, gtdb_tip_taxa: str = None,
+):
+    """nestedin13c writes .info.txt (12 columns, including AI/hU/hBL values).
+
+    Join native C direction evidence and append Swiss-Prot annotations.
+    Legacy files without native metadata use the conservative Python fallback.
+
+    We no longer call addAnnotation.jar: it reads database_annotation.info (missing in the new database) and crashes,
+    and it only appends annotations without computing metrics; the old code called placeholder after addAnnotation crashed,
+    overwriting the correct .info.txt Java had already computed with all '.' -- this is the root cause of AI/hU/hBL becoming empty.
+    """
+    work_name = hgt_stem(workpath)
+    hgt_info_file = os.path.join(workpath, f"HGT_{work_name}.info.txt")
+
+    # Deterministically collate per-case isolated shard outputs (.step3_shards/case1..N)
+    # or adopt legacy treedir/HGT_treedir.info.txt(.native.tsv) before direction & annotation.
+    collate_step3_shards(workpath, allow_incomplete=True)
+
+    # Only generate a placeholder when .info.txt is missing/empty (Java truly detected no HGT).
+    # Java always creates .info.txt (at least writes the header). Only when the file doesn't exist or is 0 bytes
+    # (Java didn't run / crashed) do we fall back to a placeholder. A header-only file (no_hits) is the normal case -- keep Java's output.
+    if not os.path.exists(hgt_info_file) or os.path.getsize(hgt_info_file) == 0:
+        _build_hgt_info_placeholder(workpath, parent_dir)
+
+    # Direction is assessed in the actual global execution path, including
+    # --annotate-only after case-sharded candidate screening.
+    assess_info_file(
+        hgt_info_file, workpath, parent_dir, dbpath, cutoff=cutoff,
+        timetree_dir=timetree_dir, local_dtl=local_dtl, gtdb_tip_taxa=gtdb_tip_taxa,
+    )
+
+    # Append annotation columns (Swiss-Prot mapping)
+    _add_annotations_swissprot(workpath, dbpath, threads=threads)
+
+
+def _load_fasta_into(seq_of_short: dict, fasta_path: str):
+    """Read a fasta, storing sequences keyed by short name (first field of >header)."""
+    cur = ''
+    seq = []
+
+    def _flush():
+        if cur:
+            seq_of_short[cur] = ''.join(seq)
+
+    try:
+        with open(fasta_path) as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith('>'):
+                    _flush()
+                    cur = line[1:].split()[0]
+                    seq = []
+                else:
+                    seq.append(line)
+            _flush()
+    except OSError:
+        pass
+
+
+def _annotate_one_swissprot(seq: str, diamond: str, sp_dmnd: str, anno_map: dict, threads: int = 1):
+    """Run diamond blastp to get the best hit AC, then look up its annotation.
+
+    Returns 9 columns [OG1157, EGGNOG, PANTHER, SuperFamily, InterPro, GO, KEGG, Pfam, KO],
+    where OG1157 and KO are always NA (no corresponding mapping in Swiss-Prot).
+    """
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError('Swiss-Prot threads must be a positive integer')
+    na9 = ['NA'] * 9
+    if not seq or not diamond or not os.path.exists(sp_dmnd):
+        return na9
+    import tempfile
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.faa', delete=False) as tf:
+            tf.write(f">q\n{seq}\n")
+            qfa = tf.name
+        try:
+            out = subprocess.run(
+                [diamond, 'blastp', '--db', sp_dmnd, '--query', qfa,
+                 '--outfmt', '6', 'qseqid', 'sseqid', 'evalue',
+                 '--max-target-seqs', '1', '--evalue', '1e-5',
+                 '--threads', str(threads)],
+                capture_output=True, text=True, timeout=180)
+        finally:
+            if os.path.exists(qfa):
+                os.unlink(qfa)
+        if out.returncode != 0:
+            raise RuntimeError('Swiss-Prot DIAMOND failed (exit %s): %s' %
+                               (out.returncode, out.stderr.strip()[-2000:]))
+        if not out.stdout.strip():
+            return na9
+        parts = out.stdout.strip().split('\n')[0].split('\t')
+        if len(parts) < 3:
+            raise RuntimeError('Malformed Swiss-Prot DIAMOND output')
+        sseqid = parts[1]
+        ac = sseqid.split('|')[1] if '|' in sseqid else sseqid
+        ann = anno_map.get(ac)
+        if not ann:
+            return na9
+        go, ipr, pan, pfam, supfam, kegg, eggnog = ann
+        # Column order: OG1157(NA) EGGNOG PANTHER SuperFamily InterPro GO KEGG Pfam KO(NA)
+        return ['NA', eggnog, pan, supfam, ipr, go, kegg, pfam, 'NA']
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        raise RuntimeError('Swiss-Prot DIAMOND execution failed: %s' % exc) from exc
+
+
+def _add_annotations_swissprot(workpath: str, dbpath: str = None, threads: int = 1):
+    """Append annotation columns to HGT genes (query) using Swiss-Prot, replacing the missing database_annotation.info.
+
+    Outputs .info.annotation.txt: 12 columns + 9 annotation columns (OG1157/EGGNOG/PANTHER/SuperFamily/InterPro/GO/KEGG/Pfam/KO),
+    of which 7 columns have values (OG1157 and KO are filled with NA).
+    """
+    work_name = hgt_stem(workpath)
+    hgt_info_file = os.path.join(workpath, f"HGT_{work_name}.info.txt")
+    anno_file = os.path.join(workpath, f"HGT_{work_name}.info.annotation.txt")
+
+    if not os.path.exists(hgt_info_file):
+        return
+
+    with open(hgt_info_file) as f:
+        header = f.readline().strip()
+        data_lines = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+
+    anno_header = (header + "\tOG1157Term\tEGGNOGTerm\tPANTHERTerm\tSuperFamilyTerm\t"
+                   "InterproscanTerm\tGOTerm\tKEGGTerm\tPfamTerm\tKO")
+
+    if not data_lines:
+        with open(anno_file, 'w') as out:
+            out.write(anno_header + "\n")
+        return
+
+    rdbase = os.path.abspath(_rdbase(dbpath)) if dbpath else None
+    sp_map = os.path.join(rdbase, 'uniprot', 'sp_annotation.tsv.gz') if rdbase else ''
+    sp_dmnd = os.path.join(rdbase, 'uniprot', 'uniprot_sprot.dmnd') if rdbase else ''
+
+    if not (sp_map and sp_dmnd and os.path.exists(sp_map) and os.path.exists(sp_dmnd)):
+        print(f"[WARN] Swiss-Prot annotation DB missing ({sp_map} / {sp_dmnd}); annotation columns filled with NA", file=sys.stderr)
+        with open(anno_file, 'w') as out:
+            out.write(anno_header + "\n")
+            for line in data_lines:
+                out.write(line + "\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\n")
+        return
+
+    import gzip as _gzip
+    anno_map = {}
+    with _gzip.open(sp_map, 'rt', encoding='utf-8', errors='ignore') as f:
+        for line in f:
+            p = line.rstrip('\n').split('\t')
+            if len(p) >= 8:
+                anno_map[p[0]] = p[1:8]
+
+    qid_file = os.path.join(workpath, 'Query_sequences_id.txt')
+    defn_to_short = {}
+    short_to_fasta = {}
+    if os.path.exists(qid_file):
+        with open(qid_file) as f:
+            for line in f:
+                p = line.strip().split('\t')
+                if len(p) >= 4:
+                    defn_to_short[p[1]] = p[2]
+                    short_to_fasta[p[2]] = p[3]
+
+    parent_dir = os.path.dirname(workpath.rstrip('/'))
+    # Re-read shared FASTAs only at their last occurrence. The original order
+    # of last writes determines which sequence wins when headers overlap.
+    last_use = {}
+    for position, fasta_name in enumerate(short_to_fasta.values()):
+        last_use[fasta_name] = position
+    seq_of_short = {}
+    for fasta_name in sorted(last_use, key=last_use.get):
+        for cand in (fasta_name, os.path.join(parent_dir, fasta_name), os.path.join(workpath, fasta_name)):
+            if os.path.exists(cand):
+                _load_fasta_into(seq_of_short, cand)
+                break
+
+    diamond = find_tool('diamond')
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError('Swiss-Prot threads must be a positive integer')
+
+    na9 = ['NA'] * 9
+    unique_seqs = {}
+    row_seqs = []
+    for line in data_lines:
+        gene_defn = line.split('\t')[0]
+        short = defn_to_short.get(gene_defn, gene_defn)
+        seq = seq_of_short.get(short, '')
+        row_seqs.append(seq)
+        if seq and seq not in unique_seqs:
+            unique_seqs[seq] = f'q{len(unique_seqs)}'
+
+    seq_to_annot = {}
+    if unique_seqs and diamond and os.path.exists(sp_dmnd):
+        import tempfile
+        token_to_seq = {tok: s for s, tok in unique_seqs.items()}
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.faa', delete=False) as tf:
+                for s, tok in unique_seqs.items():
+                    tf.write(f">{tok}\n{s}\n")
+                qfa = tf.name
+            try:
+                out = subprocess.run(
+                    [diamond, 'blastp', '--db', sp_dmnd, '--query', qfa,
+                     '--outfmt', '6', 'qseqid', 'sseqid', 'evalue',
+                     '--max-target-seqs', '1', '--evalue', '1e-5',
+                     '--threads', str(threads)],
+                    capture_output=True, text=True, timeout=max(600, len(unique_seqs) // 4),
+                )
+            finally:
+                if os.path.exists(qfa):
+                    os.unlink(qfa)
+            if out.returncode != 0:
+                raise RuntimeError('Swiss-Prot DIAMOND failed (exit %s): %s' %
+                                   (out.returncode, out.stderr.strip()[-2000:]))
+            seen_tok = set()
+            for raw_ln in out.stdout.splitlines():
+                if not raw_ln.strip():
+                    continue
+                parts = raw_ln.split('\t')
+                if len(parts) < 3:
+                    raise RuntimeError('Malformed Swiss-Prot DIAMOND output')
+                tok, sseqid = parts[0], parts[1]
+                if tok in seen_tok or tok not in token_to_seq:
+                    continue
+                seen_tok.add(tok)
+                ac = sseqid.split('|')[1] if '|' in sseqid else sseqid
+                ann = anno_map.get(ac)
+                if ann:
+                    go, ipr, pan, pfam, supfam, kegg, eggnog = ann
+                    seq_to_annot[token_to_seq[tok]] = ['NA', eggnog, pan, supfam, ipr, go, kegg, pfam, 'NA']
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            raise RuntimeError('Swiss-Prot DIAMOND execution failed: %s' % exc) from exc
+
+    with open(anno_file, 'w') as out:
+        out.write(anno_header + "\n")
+        for line, seq in zip(data_lines, row_seqs):
+            annot = seq_to_annot.get(seq, na9) if seq else na9
+            out.write(line + "\t" + "\t".join(annot) + "\n")
+
+    print(f"[INFO] Swiss-Prot annotation written: {anno_file} ({len(unique_seqs)} unique queries across {len(data_lines)} rows)", file=sys.stderr)
+
+
+def _build_hgt_info_placeholder(workpath: str, parent_dir: str):
+    """Fallback: generate minimal .info.txt from nestedIn13 tree files."""
+    # Determine work_name
+    work_name = hgt_stem(workpath)
+    
+    hgt_info_file = os.path.join(workpath, f"HGT_{work_name}.info.txt")
+    
+    # Collect all donor tree files. nestedin13c output dirs are named either
+    # treedir.From<donor>_...trees (global pass) or treedir.case<N>.From<donor>_...trees
+    # (per-case shard) — match both via the '.From' marker + '.trees' suffix.
+    all_tree_files = []
+    search_parents = [parent_dir]
+    for holder in ('.step3_shards', '.shard_work'):
+        sbase = os.path.join(workpath, holder)
+        if os.path.isdir(sbase):
+            cdirs = sorted(
+                (d for d in os.listdir(sbase) if d.startswith('case') and d[4:].isdigit() and os.path.isdir(os.path.join(sbase, d))),
+                key=lambda d: int(d[4:]),
+            )
+            search_parents.extend(os.path.join(sbase, d) for d in cdirs)
+    if os.path.isdir(os.path.join(workpath, 'treedir')):
+        search_parents.append(os.path.join(workpath, 'treedir'))
+    for pdir in dict.fromkeys(search_parents):
+        if not os.path.isdir(pdir):
+            continue
+        for entry in sorted(os.listdir(pdir)):
+            if '.From' not in entry or not entry.endswith('.trees'):
+                continue
+            trees_dir = os.path.join(pdir, entry)
+            if not os.path.isdir(trees_dir):
+                continue
+            for tf in sorted(os.listdir(trees_dir)):
+                if tf.endswith('.treefile'):
+                    all_tree_files.append(os.path.join(trees_dir, tf))
+    
+    if not all_tree_files:
+        print(f"[INFO] No nestedIn13 tree output found in {parent_dir}")
+        return
+    
+    # Write .info.txt with all candidate gene names
+    with open(hgt_info_file, 'w') as f:
+        f.write("#GeneName\trole\tDonorNode\tDNtime\tReceptorNode\tRNtime\t"
+                "MMSH_OUT\tMMSH_IN\tAI(CHE)\thU(CHS)\thBL(CHBL)\tNodeLevel\n")
+        for tf in all_tree_files:
+            gene = os.path.basename(tf).replace('.treefile', '')
+            f.write(f"{gene}\tHGT\t.\t.\t.\t.\t.\t.\t.\t.\t.\t.\n")
+    
+    print(f"[INFO] HGT info written: {hgt_info_file} ({len(all_tree_files)} genes)")
+
+# =============================================================================
+# Step 3 Functions (from STEPFIVE and related scripts)
+# =============================================================================
+
+def _annotation_matches_info(annotation_file: str, info_file: str) -> bool:
+    """An annotation cache is current only if it contains every raw row in order.
+
+    Compare the original 12 columns, including the header and duplicate rows,
+    rather than only gene IDs: updated direction/metric values must invalidate
+    an old cache too.
+    """
+    if not os.path.isfile(annotation_file):
+        return False
+    from itertools import zip_longest
+    with open(annotation_file) as annotation, open(info_file) as raw:
+        annotated_rows = (line.rstrip('\n').split('\t')[:12]
+                          for line in annotation if line.strip())
+        raw_rows = (line.rstrip('\n').split('\t')[:12]
+                    for line in raw if line.strip())
+        return all(left == right for left, right in zip_longest(annotated_rows, raw_rows))
+
+
+def _atomic_copy_annotation(source: str, destination: str):
+    """Preserve the previous cache/output if copying is interrupted."""
+    import tempfile
+    fd, temporary = tempfile.mkstemp(prefix='.annotation-',
+                                      dir=os.path.dirname(destination))
+    os.close(fd)
+    try:
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def run_add_annotation(filedir: str, dbpath: str, 
+                       minAI: float = 0.0, minHU: float = 0.0, 
+                       minHBL: float = 0.0, minCH: float = 0.0, threads: int = 1,
+                       orphan_policy=None) -> str:
+    """Apply independent thresholds from a reusable, unfiltered annotation cache."""
+    thresholds = metric_thresholds(minAI, minHU, minHBL, minCH)
+    work_name = hgt_stem(filedir)
+    output_file = os.path.join(filedir, f"HGT_{work_name}.info.annotation.txt")
+    info_file = os.path.join(filedir, f"HGT_{work_name}.info.txt")
+    cache_file = os.path.join(filedir, f"HGT_{work_name}.info.annotation.unfiltered.txt")
+
+    if os.path.isfile(info_file) and os.path.getsize(info_file) > 0:
+        if _annotation_matches_info(output_file, info_file):
+            # Fresh annotations generated upstream, or an older complete table.
+            _atomic_copy_annotation(output_file, cache_file)
+        elif not _annotation_matches_info(cache_file, info_file):
+            # A legacy table may already have lost rows to in-place filtering.
+            # Rebuild once from raw candidates; likewise refresh stale caches
+            # when a new tree run changes any candidate/metric/direction rows.
+            _add_annotations_swissprot(filedir, dbpath, threads=threads)
+            if not _annotation_matches_info(output_file, info_file):
+                raise RuntimeError('Could not rebuild complete HGT annotations from %s' % info_file)
+            _atomic_copy_annotation(output_file, cache_file)
+    elif not os.path.isfile(cache_file):
+        if not os.path.exists(output_file) or os.path.getsize(output_file) == 0:
+            _add_annotations_swissprot(filedir, dbpath, threads=threads)
+        if not os.path.exists(output_file):
+            return ""
+        # Compatibility for standalone legacy annotation tables. Previously
+        # deleted candidates cannot be recovered without the raw info table.
+        _atomic_copy_annotation(output_file, cache_file)
+        print('[WARN] Raw HGT info is unavailable; cached the existing annotation '
+              'rows only. Previously removed rows cannot be recovered without %s'
+              % info_file, file=sys.stderr)
+
+    output_lines = []
+    metric_audit = []
+    orphan_rows = []
+    if orphan_policy is not None and os.path.isfile(cache_file):
+        orphan_policy.preload_from_table(filedir, cache_file)
+    with open(cache_file, 'r') as f:
+        for line in f:
+            line = line.strip()
+            if line.startswith('#'):
+                output_lines.append(line)
+                continue
+            parts = line.split('\t')
+            if len(parts) < 12:
+                continue
+            reasons = metric_rejection_reasons(parts[8:11], thresholds)
+            status, policy = ('excluded' if reasons else 'passed'), METRIC_CUTOFF_POLICY
+            if reasons and orphan_policy is not None:
+                rescued, audit_row = orphan_policy.evaluate(filedir, parts, reasons, thresholds)
+                if audit_row['Status'] != 'not_orphan':
+                    orphan_rows.append(audit_row)
+                if rescued is not None:
+                    line = rescued
+                    status, policy = 'passed_orphan_ai_pseudocount', METRIC_CUTOFF_POLICY + '+' + orphan_ai.POLICY
+            metric_audit.append([parts[0]] + parts[8:11] + list(thresholds) +
+                                [status, ';'.join(reasons) or '.', policy])
+            if status == 'excluded':
+                continue
+            output_lines.append(line)
+    if orphan_policy is not None:
+        orphan_ai.write_audit(filedir, orphan_rows)
+        print('[orphan-ai] %d orphan AI=NA row(s) rescued with pseudocount E_in=1.0 (of %d evaluated)'
+              % (sum(r['Status'] == 'rescued' for r in orphan_rows), len(orphan_rows)))
+    elif os.path.isfile(os.path.join(filedir, orphan_ai.AUDIT)):
+        os.unlink(os.path.join(filedir, orphan_ai.AUDIT))
+
+    import csv
+    audit_path = os.path.join(filedir, 'HGT_metric_filter.tsv')
+    with open(audit_path + '.tmp', 'w', newline='') as stream:
+        writer = csv.writer(stream, delimiter='\t')
+        writer.writerow(['GeneName','AI(CHE)','hU(CHS)','hBL(CHBL)',
+                         'minAI','minHU','minHBL','minCH','status','reasons','policy'])
+        writer.writerows(metric_audit)
+    os.replace(audit_path + '.tmp', audit_path)
+
+    import tempfile
+    fd, temporary = tempfile.mkstemp(prefix='.annotation-', dir=filedir)
+    try:
+        with os.fdopen(fd, 'w') as f:
+            for out_line in output_lines:
+                f.write(out_line + '\n')
+        os.replace(temporary, output_file)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+    print(f"Done! {len(output_lines)} lines written to {output_file} (filtered)")
+    return output_file
+
+
+def read_gff_file(gff_file: str, format_type: str = 'gff3') -> Dict[str, Any]:
+    """Read coordinate-sorted physical loci, counting isoforms once per gene."""
+    return read_gene_locations(gff_file, format_type)
+
+
+def _read_gff_merged(path: str, fmt: str = 'gff3') -> Dict[str, Any]:
+    """Keep each annotation's scaffolds separate in multi-species runs."""
+    return read_merged_gene_locations(path, fmt)
+
+
+def get_taxonomy_header(tax_id: str, taxonomy: TaxonomyDB) -> Tuple[str, str, str]:
+    """Get phylum, kingdom, superkingdom for a tax ID (mirrors Perl GET_HEADER)."""
+    phylum = "NA"
+    kingdom = "NA"
+    superkingdom = "NA"
+
+    current_id = str(tax_id)
+    spring_id = None
+
+    for _ in range(100):
+        if current_id not in taxonomy.tax_id_parent:
+            break
+
+        name = taxonomy.id_name.get(current_id, "").strip().replace('.', '')
+        rank = taxonomy.id_rank.get(current_id, "").strip()
+
+        if name == "Opisthokonta":
+            spring_name = taxonomy.id_name.get(spring_id, "") if spring_id else ""
+            kingdom = f"Opisthokonta.{spring_name}"
+        else:
+            if rank == 'phylum':
+                phylum = name
+            elif rank == 'kingdom':
+                kingdom = name
+            elif rank == 'superkingdom':
+                superkingdom = name
+                break
+
+        spring_id = current_id
+        current_id = taxonomy.tax_id_parent.get(current_id, '1')
+        if current_id == '1':
+            break
+
+    return phylum, kingdom, superkingdom
+
+
+def _step0_manages_core_ids(workpath: str, hgtpath: str) -> bool:
+    """Pipeline CORE controls belong to Step 0/BUSCO, including empty results.
+
+    Multi-species runs keep controls in individual species directories. They
+    must not gain a shared CORE set inferred from the current query subset.
+    Standalone legacy inferHGT runs without Step 0 retain their old behavior.
+    """
+    return any(os.path.isfile(os.path.join(base, '.hgtstart_step0.json'))
+               or os.path.isdir(os.path.join(base, 'coregene'))
+               for base in (workpath, hgtpath))
+
+
+def _species_flank_workdir(workpath: str, fasta: str, tid: str, ensure: bool = False) -> str:
+    """Isolated per-(proteome, taxid) workspace for parallel/distributed flanking_blast."""
+    import hashlib
+    real_fa = os.path.realpath(fasta) if fasta else ''
+    stem = os.path.splitext(os.path.basename(real_fa or 'species'))[0]
+    digest = hashlib.sha256((real_fa + '\t' + str(tid)).encode()).hexdigest()[:10]
+    sp_dir = os.path.join(workpath, '.flank_species', f'{stem}_{digest}')
+    if ensure:
+        os.makedirs(os.path.join(sp_dir, 'filesdir'), exist_ok=True)
+        src_qid = os.path.join(workpath, 'Query_sequences_id.txt')
+        dst_qid = os.path.join(sp_dir, 'Query_sequences_id.txt')
+        if os.path.isfile(src_qid) and not os.path.lexists(dst_qid):
+            try:
+                os.symlink(os.path.relpath(src_qid, sp_dir), dst_qid)
+            except FileExistsError:
+                pass
+        meta_p = os.path.join(sp_dir, 'source.json')
+        if not os.path.isfile(meta_p):
+            import json
+            tmp_p = meta_p + '.tmp.' + str(os.getpid())
+            with open(tmp_p, 'w') as mf:
+                json.dump({'proteome': real_fa, 'taxid': str(tid)}, mf)
+            os.replace(tmp_p, meta_p)
+    return sp_dir
+
+
+def _merge_species_flank_screens(workpath: str, taxonresolution: int) -> int:
+    """Merge Swiss-Prot Frontier calls produced by distributed --flank-only-species workers."""
+    import json
+    root = os.path.join(workpath, '.flank_species')
+    if not os.path.isdir(root):
+        return 0
+    screen_name = flank_swissprot.SCREEN
+    sub_screens = [
+        os.path.join(root, d, screen_name)
+        for d in sorted(os.listdir(root))
+        if os.path.isfile(os.path.join(root, d, screen_name))
+    ]
+    if not sub_screens:
+        return 0
+    dst = os.path.join(workpath, screen_name)
+    if os.path.isfile(dst):
+        flank_swissprot.ensure_compatible_screen_file(dst, default_level=taxonresolution)
+        with open(dst) as sf:
+            merged = json.load(sf)
+    else:
+        merged = {'policy': flank_swissprot.POLICY, 'level': taxonresolution, 'calls': {}}
+    calls = merged.setdefault('calls', {})
+    added = 0
+    for sp_screen in sub_screens:
+        try:
+            with open(sp_screen) as sf:
+                sub_data = json.load(sf)
+        except (OSError, ValueError):
+            continue
+        if sub_data.get('policy') != merged.get('policy') or sub_data.get('level') != merged.get('level'):
+            continue
+        for k, v in (sub_data.get('calls') or {}).items():
+            if k not in calls:
+                calls[k] = v
+                added += 1
+    if added or not os.path.isfile(dst):
+        tmp = dst + '.tmp.' + str(os.getpid())
+        with open(tmp, 'w') as out:
+            json.dump(merged, out)
+        os.replace(tmp, dst)
+    return added
+
+
+def run_hgt_filter(workpath: str, hgtpath: str,
+                   gff_file: str = None, gtf_file: str = None, gf_file: str = None,
+                   taxonresolution: int = 3, dbpath: str = None,
+                   fl_file: str = None, threads: int = 4, taxid: str = None,
+                   buildtree_path: str = None, flanking_blast_path: str = None,
+                   singleseq: bool = False, nofilter: bool = False,
+                   flank_n: int = 1, sst: str = 'diamond',
+                   minAI: float = 0.0, minHU: float = 0.0,
+                   minHBL: float = 0.0, minCH: float = 0.0, flank_sampling=(),
+                   flank_workdir_override: str = None,
+                   skip_final_tables: bool = False, orphan_policy=None) -> Dict[str, Any]:
+    """Filter physical HGT loci using block boundaries and raw scaffold density.
+
+    Every candidate block needs flank_n classifiable-hit coding loci on BOTH sides.
+    Completed no-hit/unclassifiable loci are skipped while scanning outward.
+    Strictly more than half of the original scaffold genes being candidates
+    excludes all candidates on that scaffold. Existing BLAST contamination
+    checks still apply. Original gene IDs remain distinct in all output tables.
+    """
+    flank_n = positive_flank_n(flank_n)
+    thresholds = metric_thresholds(minAI, minHU, minHBL, minCH)
+    orphan_rescued = orphan_ai.rescued_genes(workpath, hgtpath) if orphan_policy is not None else set()
+    core_from_step0 = _step0_manages_core_ids(workpath, hgtpath)
+    busco_core_ids = []
+    core_file = os.path.join(hgtpath, 'COREids.txt')
+    if core_from_step0:
+        if os.path.isfile(core_file):
+            with open(core_file) as stream:
+                busco_core_ids = [line.strip() for line in stream if line.strip()]
+        print('[Info] CORE controls remain owned by Step 0/BUSCO; inference does not replace them')
+    # ------------------------------------------------------------------
+    # 1. Load taxonomy
+    # ------------------------------------------------------------------
+    taxonomy = TaxonomyDB()
+    if dbpath:
+        rdb = _rdbase(dbpath)
+        for fname, loader in [('taxdump/nodes.dmp', taxonomy.load_nodes),
+                               ('taxdump/names.dmp', taxonomy.load_names),
+                               ('taxdump/merged.dmp', taxonomy.load_merged)]:
+            fpath = os.path.join(rdb, fname)
+            if os.path.exists(fpath):
+                loader(fpath)
+
+    # ------------------------------------------------------------------
+    # 2. Read GFF/GTF/GF  ->  genechrom, genelocation, genelocationt
+    #     Also build hashlocation / hashlocationt for CDS (protein) level
+    #     which is what BLAST results map to.
+    # ------------------------------------------------------------------
+    gff_data = {}
+    if gff_file:
+        gff_data = _read_gff_merged(gff_file, 'gff3')
+    elif gtf_file:
+        gff_data = _read_gff_merged(gtf_file, 'gtf')
+    elif gf_file:
+        gff_data = _read_gff_merged(gf_file, 'gf')
+
+    genechrom = gff_data.get('genechrom', {})        # any_id -> chrom
+    genelocation = gff_data.get('genelocation', {})   # chrom -> {pos -> gene_id}
+    genelocationt = gff_data.get('genelocationt', {}) # chrom -> {gene_id -> pos}
+    hashparent = gff_data.get('hashparent', {})       # parent -> protein_id
+    proteinparent = gff_data.get('proteinparent', {}) # protein_id -> parent
+
+    # Build protein-level location maps (hashlocation / hashlocationt)
+    # In the Perl code these hold CDS protein IDs with positions inherited from mRNA parents.
+    hashlocation = genelocation  # one representative ID per physical locus
+    hashlocationt = genelocationt  # all protein/transcript aliases share positions
+
+    # hashchrom: protein_id -> chrom  (for flanking lookups on final HGTs)
+    hashchrom = dict(genechrom)
+
+    # ------------------------------------------------------------------
+    # 3. Build name mappings by reading Query_sequences_id.txt
+    #    hashname: fullname -> originname (short)
+    #    hashnamet: originname -> fullname
+    #    hashfname / hashfnamet: same but for final path queries
+    # ------------------------------------------------------------------
+    hashname = {}    # fullname -> originname (from workpath)
+    hashnamet = {}   # originname -> fullname
+    hashfname = {}   # fullname -> originname (from hgtpath)
+    hashfnamet = {}  # originname -> fullname
+    query_taxids = {}
+    query_proteomes = {}
+    query_gene_types = {}
+    excluded_non_targets = set()
+
+    def _read_query_file(queryfile: str, name_map: dict, namet_map: dict) -> Optional[str]:
+        """Read Query_sequences_id.txt and populate name maps. Return taxonid."""
+        taxonid = None
+        if not os.path.exists(queryfile) or os.path.getsize(queryfile) == 0:
+            return None
+        with open(queryfile, 'r') as fh:
+            for line in fh:
+                m = re.match(r'(\S+)\s+(\S+)\s+(\S+)', line.strip())
+                if m:
+                    number, fullname, originname = m.group(1), m.group(2), m.group(3)
+                    # QID column three is the original FASTA identifier.
+                    # Leading dots and trailing x characters are valid ID data.
+                    tid_match = re.search(r'n_+[\d]+@@(\d+)', number)
+                    if tid_match:
+                        taxonid = tid_match.group(1)
+                        query_taxids[originname] = taxonid
+                    cols = line.rstrip('\n').split('\t')
+                    if len(cols) > 3:
+                        query_proteomes[originname] = cols[3]
+                    query_gene_types[originname] = cols[9].strip() if len(cols) > 9 else 'TARGET'
+                    name_map[fullname] = originname
+                    namet_map[originname] = fullname
+        return taxonid
+
+    def _is_target_candidate(fullname, name_map):
+        shortname = name_map.get(fullname, fullname)
+        if query_gene_types.get(shortname, 'TARGET') == 'FLANKING':
+            excluded_non_targets.add((fullname, shortname, 'FLANKING'))
+            return False
+        return True
+
+    def _find_subdirs(basepath: str, case_shard: bool = False):
+        """Return the workdir-level (subdir_path, stem) pair.
+
+        The filter ALWAYS reads the workdir-level HGT_<stem>.info.txt /
+        .info.annotation.txt (built by _build_hgt_info_from_nestedin13 off the
+        treedir.From* / treedir.caseN.From* trees). It must NOT scan <species>_dir
+        subdirs: those are step4 distribute_results output whose HGT_<species>.info.txt
+        never exists, and a stale copy from an earlier run would shadow the real
+        workdir-level candidates (0 HGT).
+        """
+        if not os.path.isdir(basepath):
+            return []
+        return [(basepath, hgt_stem(basepath))]
+
+    # The filter reads the workdir-level info files in BOTH single-node and
+    # case-shard modes (the shared HGT_<stem>.info.txt is always workdir-level).
+    # `case_shard` only distinguishes finalpath from workpath for output routing.
+    case_shard = (os.path.abspath(hgtpath) != os.path.abspath(workpath))
+
+    # --- Read from workpath (primary) ---
+    taxonid = None
+    hashbesthitscore = {}
+    hashbesthittax = {}
+    round2_hits = {}
+    round2_votes = {}
+    flank_level = {1: 0, 2: 1, 3: 2}.get(taxonresolution, 2)
+
+    from functools import lru_cache
+
+    @lru_cache(maxsize=16384)
+    def rank_of(tid):
+        return get_taxonomy_header(str(tid), taxonomy)[flank_level]
+
+    def read_hits(directory, nid, gene, host, merged_only=False):
+        combined, score, subjects = best_hits(directory, nid, host, merged_only=merged_only)
+        if combined:
+            flank = merged_vote(directory, nid, host, rank_of)
+            round2_hits[gene] = (flank['bits'], flank['taxids'])
+            round2_votes[gene] = flank
+            if merged_only:
+                score, subjects = round2_hits[gene]
+        winner = consensus_taxid(subjects, rank_of(host), rank_of)
+        if winner is not None:
+            hashbesthittax[gene] = winner
+            hashbesthitscore[gene] = score
+
+    def _has_self_clade_msmh_out(fullname: str, msmh_out_field: str) -> bool:
+        """Hard invariant (dev19.11): reject any candidate row whose `MSMH_OUT` belongs
+        to the query's own canonical recipient clade (except historic within-Fungi screening)."""
+        if not fullname or not msmh_out_field:
+            return False
+        q_t1, q_t2 = _parse_header_terms(fullname)
+        q_tid = _extract_leaf_taxid(fullname)
+        p_map = getattr(taxonomy, 'parent', None) if taxonomy is not None else None
+        m_map = getattr(taxonomy, 'merged', None) if taxonomy is not None else None
+        try:
+            q_clade = recipient_keyword(q_t1, q_t2, taxid=q_tid, parent_map=p_map, merged_map=m_map)
+        except Exception:
+            q_clade = q_t1
+        if not q_clade or q_clade == 'Fungi':
+            return False
+        out_items = [x.strip() for x in msmh_out_field.split(',') if x.strip() and x.strip() not in ('NA', 'N/A', '.')]
+        if not out_items:
+            return False
+        return all(
+            _is_same_recipient_clade(item, q_clade, parent_map=p_map, merged_map=m_map)
+            for item in out_items
+        )
+
+    hashphgt = {}  # primary HGT candidates
+    hashparalog = {}  # originname -> mmseqs paralog subgroup rep SHORT NAME (QID col8 nid resolved via col2)
+    nid2short = {}    # QID col0 (nid) -> col2 (short name)
+    excluded_self_msmh_out = 0
+
+    for subdir_path, stem in _find_subdirs(workpath, case_shard):
+        hgt_info_file = os.path.join(subdir_path, f'HGT_{stem}.info.txt')
+        query_file = os.path.join(subdir_path, 'Query_sequences_id.txt')
+        blastfiledir = os.path.join(subdir_path, 'filesdir')
+
+        # Read query file -> name maps + taxonid
+        tid = _read_query_file(query_file, hashname, hashnamet)
+        if tid:
+            taxonid = tid
+
+        # Read primary HGT info
+        if os.path.exists(hgt_info_file) and os.path.getsize(hgt_info_file) > 0:
+            with open(hgt_info_file, 'r') as fh:
+                for line in fh:
+                    if line.startswith('#'):
+                        continue
+                    parts = line.strip().split('\t')
+                    if (len(parts) >= 12
+                            and _is_target_candidate(parts[0], hashname)
+                            and not _has_self_clade_msmh_out(parts[0], parts[6])
+                            and passes_metric_thresholds(parts[8:11], thresholds)):
+                        hashphgt[parts[0]] = 1
+
+        # Read BLAST results for each query
+        if not os.path.isdir(blastfiledir):
+            continue
+        if not os.path.exists(query_file):
+            continue
+        # Build nid -> short name map (QID col0 -> col2) first, so the mmseqs
+        # cluster representative nid (col8) resolves to its real short name even
+        # when the rep lives on a different QID line (paralogs share a rep).
+        with open(query_file, 'r') as fh:
+            for line in fh:
+                m = re.match(r'(\S+)\s+(\S+)\s+(\S+)', line.strip())
+                if m:
+                    _sn = m.group(3)
+                    nid2short[m.group(1)] = _sn
+
+        qid_records = []
+        with open(query_file, 'r') as fh:
+            for line in fh:
+                m = re.match(r'(\S+)\s+(\S+)\s+(\S+)', line.strip())
+                if not m:
+                    continue
+                number = m.group(1)
+                fullname = m.group(2)
+                originname = m.group(3)
+                cols = line.rstrip('\n').split('\t')
+                if len(cols) >= 8 and cols[7] not in ('NA', '', 'N/A'):
+                    hashparalog[originname] = nid2short.get(cols[7], cols[7])
+                qid_records.append((
+                    number,
+                    originname,
+                    query_taxids.get(originname, taxonid),
+                    query_gene_types.get(originname) == 'FLANKING',
+                ))
+
+        if threads > 1 and len(qid_records) >= 256:
+            from concurrent.futures import ThreadPoolExecutor
+
+            def _compute_hit_record(rec):
+                num, orig, host_tid, m_only = rec
+                comb, sc, subjs = best_hits(blastfiledir, num, host_tid, merged_only=m_only)
+                flk = merged_vote(blastfiledir, num, host_tid, rank_of) if comb else None
+                if comb and m_only:
+                    sc, subjs = flk['bits'], flk['taxids']
+                win = consensus_taxid(subjs, rank_of(host_tid), rank_of)
+                return orig, comb, sc, flk, win
+
+            with ThreadPoolExecutor(max_workers=min(max(1, int(threads)), 16)) as pool:
+                for orig, comb, sc, flk, win in pool.map(_compute_hit_record, qid_records):
+                    if comb and flk is not None:
+                        round2_hits[orig] = (flk['bits'], flk['taxids'])
+                        round2_votes[orig] = flk
+                    if win is not None:
+                        hashbesthittax[orig] = win
+                        hashbesthitscore[orig] = sc
+        else:
+            for num, orig, host_tid, m_only in qid_records:
+                read_hits(blastfiledir, num, orig, host_tid, merged_only=m_only)
+
+    print("[Info] All primary subdirs are read.")
+    if taxonid is None:
+        print("[WARN] Could not determine taxonid from query files.")
+        taxonid = '1'
+
+    # --- Read from workpath (primary) ---
+    # NOTE: annotation files (HGT_<name>.info.annotation.txt) are generated by
+    # _add_annotations_swissprot / run_add_annotation in the PRIMARY workpath, not
+    # in finalpath. Under --case sharding finalpath is workdir/.caseN, which never
+    # contains these files, so read the final candidates from workpath (read-only,
+    # no cross-case write conflict) and only WRITE outputs to hgtpath.
+    hashfhgt = {}          # fullname -> 1
+    hashfhgtcontent = {}   # fullname -> content line
+    hashhgtinfo = {}       # fullname -> {nodelevel -> mmshin_count}
+    CheckSingleTone = {}   # fullname -> mmshin_count for that nodelevel
+    raw_roles_by_gene = defaultdict(set)
+    conflict_reasons_by_gene = {}
+
+    for subdir_path, stem in _find_subdirs(workpath, case_shard):
+        hgt_anno_file = os.path.join(subdir_path, f'HGT_{stem}.info.annotation.txt')
+        hgt_info_file2 = os.path.join(subdir_path, f'HGT_{stem}.info.txt')
+        query_file2 = os.path.join(subdir_path, 'Query_sequences_id.txt')
+
+        _read_query_file(query_file2, hashfname, hashfnamet)
+        if orphan_policy is not None:
+            orphan_rescued |= orphan_ai.rescued_genes(subdir_path)
+
+        # Read info file for nodelevel -> mmshin mapping and raw direction conflict check
+        if os.path.exists(hgt_info_file2) and os.path.getsize(hgt_info_file2) > 0:
+            with open(hgt_info_file2, 'r') as fh:
+                for line in fh:
+                    if line.startswith('#'):
+                        continue
+                    parts = line.strip().split('\t')
+                    if len(parts) >= 12:
+                        fullname = parts[0]
+                        if _has_self_clade_msmh_out(fullname, parts[6]):
+                            continue
+                        if parts[1] in ('asReceptor', 'asDonor'):
+                            raw_roles_by_gene[fullname].add(parts[1])
+                        mmsh_in = parts[7] if len(parts) > 7 else ""
+                        nodelevel = parts[11]
+                        mmshin_count = len(mmsh_in.split(',')) if mmsh_in else 0
+                        if fullname not in hashhgtinfo:
+                            hashhgtinfo[fullname] = {}
+                        hashhgtinfo[fullname][nodelevel] = mmshin_count
+
+        # Read annotation file (21 cols). When annotation is deferred to the
+        # global step4 pass (per-case sharding), the .annotation.txt is absent,
+        # so build the same maps from info.txt's 12 cols padded with 9 NA cols.
+        if os.path.exists(hgt_anno_file):
+            with open(hgt_anno_file, 'r') as anno_fh:
+                anno_lines = [l for l in anno_fh if not l.startswith('#')]
+        elif os.path.exists(hgt_info_file2) and os.path.getsize(hgt_info_file2) > 0:
+            with open(hgt_info_file2, 'r') as info_stream:
+                anno_lines = [
+                    l.strip() + '\t' + '\t'.join(['NA'] * 9)
+                    for l in info_stream
+                    if l.strip() and not l.startswith('#') and len(l.strip().split('\t')) >= 12
+                ]
+        else:
+            anno_lines = []
+
+        eligible_anno_lines = []
+        for line in anno_lines:
+            parts = line.strip().split('\t')
+            if len(parts) >= 12:
+                fullname = parts[0]
+                if not _is_target_candidate(fullname, hashfname):
+                    continue
+                if _has_self_clade_msmh_out(fullname, parts[6]):
+                    excluded_self_msmh_out += 1
+                    continue
+                if not passes_metric_thresholds(parts[8:11], thresholds) and fullname not in orphan_rescued:
+                    continue
+                eligible_anno_lines.append(line.strip())
+        if excluded_self_msmh_out:
+            print(f"[GUARD] Excluded {excluded_self_msmh_out} self-clade MSMH_OUT candidate row(s) before consensus selection.")
+
+        selected_rows, subdir_conflicts = select_consensus_candidate_rows(
+            eligible_anno_lines, raw_roles_by_gene=raw_roles_by_gene
+        )
+        conflict_reasons_by_gene.update(subdir_conflicts)
+        for fullname, chosen_line in selected_rows.items():
+            nodelevel = chosen_line.split('\t')[11]
+            hashfhgt[fullname] = 1
+            hashfhgtcontent[fullname] = chosen_line
+            if fullname in hashhgtinfo and nodelevel in hashhgtinfo[fullname]:
+                CheckSingleTone[fullname] = hashhgtinfo[fullname][nodelevel]
+            else:
+                CheckSingleTone[fullname] = 1
+
+    with open(os.path.join(hgtpath, 'HGT_non_target_candidates.tsv'), 'w') as out:
+        out.write('GeneName\tShortname\tGeneType\tReason\n')
+        for fullname, shortname, gene_type in sorted(excluded_non_targets):
+            out.write(f'{fullname}\t{shortname}\t{gene_type}\tcontext_only_query\n')
+
+    # Mark genes without chromosome info for filtering
+    hashfilter = {}
+    for originname in hashfnamet:
+        if originname not in hashchrom:
+            hashfilter[originname] = 1
+
+    # Keep one original candidate snapshot even when physical filtering is
+    # disabled. The audit must describe this run, not retain a previous verdict.
+    candidate_ids = {
+        hashname.get(fullname, hashfname.get(fullname))
+        for fullname in set(hashphgt) | set(hashfhgt)
+    } - {None}
+    contexts = candidate_context(gff_data, candidate_ids, flank_n)
+
+    def _write_context_audit(verdicts):
+        import csv
+        audit_file = os.path.join(hgtpath, 'HGT_context_filter.tsv')
+        audit_columns = ['gene', 'scaffold', 'annotation', 'total_genes', 'hgt_genes',
+                         'hgt_fraction', 'block_start', 'block_end', 'block_genes',
+                         'upstream_genes', 'downstream_genes', 'required_flanks',
+                         'flank_locus_policy', 'flank_hit_policy', 'up_hit_genes', 'down_hit_genes', 'status', 'reasons']
+        with open(audit_file, 'w', newline='') as stream:
+            writer = csv.DictWriter(stream, fieldnames=audit_columns, delimiter='\t')
+            writer.writeheader()
+            for gene in sorted(verdicts):
+                ctx = contexts.get(gene, {'chrom': None})
+                row = {key: ctx.get(key, 'NA') for key in audit_columns}
+                chrom = ctx['chrom']
+                status, reasons = verdicts[gene]
+                row.update(gene=gene, scaffold=gff_data.get('chrom_labels', {}).get(chrom, 'NA'),
+                           annotation=gff_data.get('chrom_sources', {}).get(chrom, {}).get('path', 'NA'),
+                           required_flanks=flank_n, flank_locus_policy=gff_data.get('flank_locus_policy','unknown'),
+                           flank_hit_policy=FLANK_HIT_POLICY,
+                           status=status, reasons=reasons)
+                writer.writerow(row)
+        print(f'[Info] HGT_context_filter.tsv written to {audit_file}')
+
+    # --nofilter bypasses physical context filtering, while preserving any
+    # explicitly requested metric thresholds already applied to annotations.
+    if nofilter:
+        # Only standalone legacy runs derive controls here. Pipeline runs use
+        # Step 0's species-specific BUSCO controls from the complete proteome.
+        core_ids = list(busco_core_ids)
+        if not singleseq and not core_from_step0:
+            core_ids_file = os.path.join(hgtpath, 'COREids.txt')
+            with open(core_ids_file, 'w') as out_core:
+                for shortid in sorted(hashnamet.keys()):
+                    fullid = hashnamet[shortid]
+                    if fullid not in hashfhgt and fullid not in hashphgt and fullid not in hashhgtinfo:
+                        out_core.write(shortid + '\n')
+                        core_ids.append(shortid)
+            print(f"[Info] COREids.txt written to {core_ids_file} (nofilter, {len(core_ids)} genes)")
+
+        # Write HGT_final_info.txt with all candidates
+        hgt_final_file = os.path.join(hgtpath, 'HGT_final_info.txt')
+        filtered_hgts = {}
+        with open(hgt_final_file, 'w') as out:
+            header = '\t'.join([
+                '#GeneName', 'Shortname', 'Role', 'DonorNode', 'DNtime',
+                'ReceptorNode', 'RNtime', 'timeHGT', 'MSMH_OUT', 'MSMH_IN', 'AI(CHE)',
+                'hU(CHS)', 'hBL(CHBL)', 'NodeLevel', 'OG1157Term', 'EGGNOGTerm',
+                'PANTHERTerm', 'SuperFamilyTerm', 'InterproscanTerm', 'GOTerm',
+                'KEGGTerm', 'PfamTerm', 'KO', 'ParalogRep'])
+            out.write(header + '\n')
+            dropped_orphans = 0
+            for fullname, content in sorted(hashfhgtcontent.items()):
+                originname = hashfname.get(fullname)
+                if originname and fullname in orphan_rescued:
+                    dropped_orphans += 1  # rescued orphans must pass the context filter
+                    continue
+                if originname:
+                    modified = content.replace(fullname, f'{fullname}\t{originname}', 1)
+                    _p = modified.split('\t')
+                    out.write('\t'.join(_p[:7] + ['NA'] + _p[7:]) + '\t' + hashparalog.get(originname, 'NA') + '\n')
+                    filtered_hgts[fullname] = modified
+        print(f"[Info] HGT_final_info.txt written to {hgt_final_file} (nofilter)")
+        if dropped_orphans:
+            print(f"[orphan-ai] --nofilter: excluded {dropped_orphans} pseudocount-rescued row(s); "
+                  "orphan rescue always requires the genomic context filter")
+
+        # Derive IDs from rows actually written, not the raw candidate union:
+        # metric-threshold exclusions must not reappear in sequence extraction.
+        hgt_ids = sorted({hashfname[fullname] for fullname in filtered_hgts})
+        hgt_ids_file = os.path.join(hgtpath, 'HGTids.txt')
+        with open(hgt_ids_file, 'w') as out_hgt:
+            out_hgt.write(''.join(gene + '\n' for gene in hgt_ids))
+        print(f"[Info] HGTids.txt written to {hgt_ids_file} (nofilter, {len(hgt_ids)} genes)")
+        _write_context_audit({gene: ('not_applied', 'nofilter') for gene in hgt_ids})
+        # These are generated verdict views from the previous filtering run.
+        # Their presence would otherwise trigger stale visualization/copying.
+        for filename in ('HGT_filtered__flanking_info', 'HGT_filtered__flanking_info.svg'):
+            stale_path = os.path.join(hgtpath, filename)
+            if os.path.isfile(stale_path) or os.path.islink(stale_path):
+                os.unlink(stale_path)
+
+        append_direction_columns(hgt_final_file, workpath)
+        enforce_candidate_conflicts(hgt_final_file, conflict_reasons_by_gene, audit_dir=hgtpath)
+
+        if add_gtdb_donor_column is not None and dbpath:
+            map_file = os.path.join(_rdbase(dbpath), 'gtdb_phylum_map.tsv')
+            n_tot, n_prok = add_gtdb_donor_column(hgt_final_file, map_file)
+            if n_tot:
+                print(f"[Info] GTDB phylum annotated: {n_prok}/{n_tot} prokaryotic donors -> DonorNodeGTDB")
+
+        return {
+            'filtered_hgts': filtered_hgts,
+            'hgt_ids': hgt_ids, 'core_ids': core_ids,
+            'flanking': {}, 'hashfilter': {}
+        }
+
+    filter_reasons = defaultdict(set)
+    for gene, ctx in contexts.items():
+        if ctx['reasons']:
+            hashfilter[gene] = 1
+            filter_reasons[gene].update(ctx['reasons'])
+    candidate_positions = defaultdict(set)
+    for gene, ctx in contexts.items():
+        if ctx['chrom'] is not None:
+            candidate_positions[ctx['chrom']].add(hashlocationt[ctx['chrom']][gene])
+
+    chrom_taxids = {}
+    for gene, tid in query_taxids.items():
+        chrom = hashchrom.get(gene)
+        if chrom is not None:
+            chrom_taxids[chrom] = tid
+    cphylum, ckingdom, csuperkingdom = get_taxonomy_header(taxonid, taxonomy)
+
+    def _compare_tax(hit_taxid, chrom=None):
+        host = get_taxonomy_header(chrom_taxids.get(chrom, taxonid), taxonomy)
+        hit = get_taxonomy_header(str(hit_taxid), taxonomy)
+        level = {1: 0, 2: 1, 3: 2}.get(taxonresolution, 2)
+        return hit[level] == host[level]
+
+    def _locus_ids(chrom, pos):
+        proteins = gff_data.get('position_proteins', {}).get(chrom, {}).get(pos, ())
+        return proteins or (hashlocation[chrom][pos],)
+
+    def _locus_hit(chrom, pos):
+        hits = [g for g in _locus_ids(chrom, pos) if g in hashbesthittax]
+        if not hits:
+            return None
+        best = max(hits, key=lambda g: hashbesthitscore.get(g, 0))
+        return hashbesthittax[best]
+
+    _merge_species_flank_screens(workpath, taxonresolution)
+    frontier_screen = flank_swissprot.Frontier(workpath, taxonresolution)
+    for (source, host, protein), call in frontier_screen.calls.items():
+        if 'thin' not in call or protein in round2_hits or protein not in hashchrom:
+            continue
+        if query_proteomes.get(protein) and os.path.realpath(query_proteomes[protein]) != source:
+            continue
+        score, subjects = call['thin']
+        round2_hits[protein] = (score, subjects)
+        round2_votes[protein] = call.get('thin_vote', {})
+        winner = consensus_taxid(subjects, rank_of(host), rank_of)
+        if winner is not None:
+            hashbesthittax[protein] = winner
+            hashbesthitscore[protein] = score
+
+    # Retain the pre-existing whole-scaffold BLAST contamination check, counting
+    # each physical gene once even if its annotation contains several isoforms.
+    if not singleseq:
+        for chrom, posmap in hashlocation.items():
+            foreign = sum(1 for pos in posmap
+                          if _locus_hit(chrom, pos) is not None
+                          and not _compare_tax(_locus_hit(chrom, pos), chrom))
+            if posmap and 2 * foreign >= len(posmap):
+                for gene in hashlocationt[chrom]:
+                    hashfilter[gene] = 1
+                    filter_reasons[gene].add('scaffold_foreign_best_hits')
+
+    hashupflanking = defaultdict(dict)
+    hashdownflanking = defaultdict(dict)
+    hashupflankinggene = defaultdict(dict)
+    hashdownflankinggene = defaultdict(dict)
+
+    def _reread_blast_for_genes(gene_ids, search_workpaths, taxonid, proteome=None, strict=True):
+        """Read newly published round-two evidence for the exact input proteins."""
+        import csv
+        roots = [search_workpaths] if isinstance(search_workpaths, str) else list(search_workpaths)
+        roots = [r for r in dict.fromkeys(roots) if r]
+        resolved_roots = []
+        for wroot in roots:
+            blastdir = os.path.join(wroot, 'filesdir')
+            if not os.path.isdir(blastdir):
+                continue
+            oname_to_nid = {}
+            qid_path = os.path.join(wroot, 'Query_sequences_id.txt')
+            if os.path.isfile(qid_path):
+                with open(qid_path) as stream:
+                    for line in stream:
+                        cols = line.rstrip('\n').split('\t')
+                        if len(cols) < 3 or line.startswith('#'):
+                            continue
+                        nid_match = re.fullmatch(r'n_+\d+@@(\d+)', cols[0])
+                        if not nid_match or nid_match.group(1) != str(taxonid):
+                            continue
+                        if proteome is not None:
+                            if (len(cols) < 4 or cols[3] in ('', 'NA', 'N/A') or
+                                    os.path.realpath(cols[3]) != os.path.realpath(proteome)):
+                                continue
+                        oname_to_nid[cols[2]] = cols[0]
+            mapping_path = os.path.join(wroot, 'flanking_gene_map.tsv')
+            if os.path.isfile(mapping_path):
+                with open(mapping_path) as stream:
+                    for row in csv.DictReader(stream, delimiter='\t'):
+                        if (row['taxid'] == str(taxonid) and
+                                (proteome is None or os.path.realpath(row['proteome']) == os.path.realpath(proteome))):
+                            oname_to_nid[row['protein_id']] = row['nid']
+            resolved_roots.append((blastdir, oname_to_nid))
+
+        if not resolved_roots:
+            return
+
+        for gene_id in gene_ids:
+            loaded_nid = None
+            first_nid = None
+            for blastdir, oname_to_nid in resolved_roots:
+                nid = oname_to_nid.get(gene_id)
+                if nid is None and re.fullmatch(r'n_+\d+@@\d+', gene_id):
+                    nid = gene_id
+                if nid is None:
+                    continue
+                if first_nid is None:
+                    first_nid = nid
+                merged_p = os.path.join(blastdir, nid + '_2refseq_merged')
+                if os.path.isfile(merged_p):
+                    read_hits(blastdir, nid, gene_id, taxonid, merged_only=True)
+                    if gene_id in round2_hits:
+                        loaded_nid = nid
+                        break
+            if loaded_nid is None and first_nid is not None and strict:
+                # Preserve exact error diagnostics when expected round-two output is absent
+                blastdir0 = resolved_roots[0][0]
+                read_hits(blastdir0, first_nid, gene_id, taxonid, merged_only=True)
+                if gene_id not in round2_hits:
+                    raise RuntimeError('Missing completed round-two flank evidence for ' + first_nid)
+
+    # Resolve outward frontiers in batches; each independent protein search is
+    # an isolated case. No-hit evidence cannot satisfy a flank count.
+    fl_paths=[p.strip() for p in (fl_file or '').split(',') if p.strip()]
+    from functools import lru_cache
+    @lru_cache(maxsize=None)
+    def flank_source(chrom):
+        source = gff_data.get('chrom_sources', {}).get(chrom, {})
+        index = source.get('index', 1) - 1
+        paths = (query_proteomes.get(g, '') for g, ctx in contexts.items() if ctx['chrom'] == chrom)
+        fasta = next((p for p in paths if os.path.isfile(p)), None)
+        if not fasta and index < len(fl_paths):
+            fasta = fl_paths[index]
+        return os.path.realpath(fasta) if fasta else '', str(chrom_taxids.get(chrom,taxid or taxonid))
+
+    valid_flank_sources = {
+        (f_real, t_str)
+        for chrom in gff_data.get('genelocation', {})
+        for f_real, t_str in [flank_source(chrom)]
+        if f_real
+    }
+
+    # Preload any round-two flank evidence already published in workpath/filesdir via flanking_gene_map.tsv
+    primary_map_p = os.path.join(workpath, 'flanking_gene_map.tsv')
+    primary_fdir_p = os.path.join(workpath, 'filesdir')
+    if os.path.isfile(primary_map_p) and os.path.isdir(primary_fdir_p):
+        import csv as _csv
+        by_source_primary = defaultdict(list)
+        with open(primary_map_p) as mf:
+            for row in _csv.DictReader(mf, delimiter='\t'):
+                nid = row.get('nid', '')
+                pid = row.get('protein_id', '')
+                tid_val = row.get('taxid', '')
+                prot_val = row.get('proteome', '')
+                if not (pid and nid and prot_val and tid_val):
+                    continue
+                real_prot = os.path.realpath(prot_val)
+                if valid_flank_sources and (real_prot, str(tid_val)) not in valid_flank_sources:
+                    continue
+                if pid not in round2_hits and os.path.isfile(os.path.join(primary_fdir_p, nid + '_2refseq_merged')):
+                    by_source_primary[(real_prot, str(tid_val))].append(pid)
+        for (prot_val, tid_val), pids in sorted(by_source_primary.items()):
+            _reread_blast_for_genes(pids, [workpath], tid_val, proteome=prot_val, strict=False)
+
+    # Preload any round-two flank evidence already computed in isolated .flank_species/*
+    # (e.g. from distributed --step2-part flank:1..M workers).
+    flank_species_root = os.path.join(workpath, '.flank_species')
+    if os.path.isdir(flank_species_root):
+        import csv as _csv
+        import json as _json
+        for entry_name in sorted(os.listdir(flank_species_root)):
+            sp_dir = os.path.join(flank_species_root, entry_name)
+            map_p = os.path.join(sp_dir, 'flanking_gene_map.tsv')
+            fdir_p = os.path.join(sp_dir, 'filesdir')
+            if not os.path.isdir(fdir_p):
+                continue
+            if os.path.isfile(map_p):
+                by_source = defaultdict(list)
+                with open(map_p) as mf:
+                    for row in _csv.DictReader(mf, delimiter='\t'):
+                        nid = row.get('nid', '')
+                        pid = row.get('protein_id', '')
+                        tid_val = row.get('taxid', '')
+                        prot_val = row.get('proteome', '')
+                        if pid and nid and os.path.isfile(os.path.join(fdir_p, nid + '_2refseq_merged')):
+                            if valid_flank_sources and prot_val and (os.path.realpath(prot_val), str(tid_val)) not in valid_flank_sources:
+                                continue
+                            if pid not in round2_hits:
+                                by_source[(prot_val, tid_val)].append(pid)
+                for (prot_val, tid_val), pids in sorted(by_source.items()):
+                    _reread_blast_for_genes(pids, [sp_dir], tid_val, proteome=prot_val or None, strict=False)
+            elif os.path.isfile(os.path.join(sp_dir, 'source.json')):
+                try:
+                    src_meta = _json.load(open(os.path.join(sp_dir, 'source.json')))
+                    prot_val = src_meta.get('proteome') or None
+                    tid_val = str(src_meta.get('taxid', taxonid))
+                    cand_pids = [
+                        g for g, p in query_proteomes.items()
+                        if g not in round2_hits and prot_val and os.path.realpath(p) == os.path.realpath(prot_val)
+                    ]
+                    if cand_pids:
+                        _reread_blast_for_genes(cand_pids, [sp_dir], tid_val, proteome=prot_val, strict=False)
+                except (OSError, ValueError):
+                    pass
+
+    from lib.protein_quality import FlankEligibility
+    flank_quality = FlankEligibility()
+
+    def _inspect_flank_locus(chrom, pos):
+        genes = _locus_ids(chrom, pos)
+        fasta, _ = flank_source(chrom)
+        if not fasta or not os.path.isfile(fasta):
+            # Historical cached evidence has no sequence proof of shortness.
+            return genes, []
+        return flank_quality.inspect_locus(fasta, genes)
+
+    def _eligible_flank_ids(chrom, pos):
+        genes, missing = _inspect_flank_locus(chrom, pos)
+        if missing:
+            return []
+        return genes
+
+    def swiss_locus(chrom, genes):
+        if not frontier_screen.enabled or any(g in round2_hits for g in genes):
+            return False
+        return all(frontier_screen.passed((*flank_source(chrom), g)) for g in genes)
+
+    def _hit_status(chrom,pos):
+        genes, missing = _inspect_flank_locus(chrom, pos)
+        if missing:
+            for g in missing:
+                key = (*flank_source(chrom), g)
+                frontier_screen.used[key] = ('FASTA', 'unassessed_missing_protein', None, [])
+            return 'unassessed'
+        if not genes:
+            return 'excluded_short'
+        if swiss_locus(chrom, genes):
+            for g in genes:
+                key = (*flank_source(chrom),g)
+                hit = frontier_screen.calls[key]
+                frontier_screen.used[key] = ('Swiss-Prot','same',hit['bits'],hit['taxids'])
+            return 'hit'
+        if any(gene not in round2_hits for gene in genes):
+            return 'unknown'
+        if any(round2_hits[g][0] is None for g in genes):
+            for g in genes:
+                key=(*flank_source(chrom),g)
+                frontier_screen.used[key]=('thin','unassessed',None,[])
+                frontier_screen.votes[key]=round2_votes.get(g,{})
+            return 'unassessed'
+        if frontier_screen.enabled:
+            for g in genes:
+                bits, subjects = round2_hits[g]
+                host = flank_source(chrom)[1]
+                tid = consensus_taxid(subjects,rank_of(host),rank_of)
+                verdict = ('same' if rank_of(tid)==rank_of(host) else 'foreign') if tid else 'not_passed'
+                key=(*flank_source(chrom),g)
+                frontier_screen.used[key] = ('thin',verdict,bits,subjects)
+                frontier_screen.votes[key] = round2_votes.get(g,{})
+        # This locus has a completed final vote, including a tie or no votes.
+        return 'hit'
+
+    def _flank_winners(genes):
+        score = max(round2_hits[gene][0] for gene in genes)
+        taxa = {tid for gene in genes if round2_hits[gene][0] == score for tid in round2_hits[gene][1]}
+        return taxa
+
+    def _resolve_frontier(frontier):
+        requests=defaultdict(set)
+        for chrom,pos in frontier:
+            fasta,tid = flank_source(chrom)
+            if not fasta or not os.path.isfile(fasta) or not dbpath:
+                raise RuntimeError('Unsearched flank requires its source proteome and database: '+str((chrom,pos)))
+            tid=str(chrom_taxids.get(chrom,taxid or taxonid))
+            proteins=_eligible_flank_ids(chrom,pos)
+            if not proteins:raise RuntimeError('Coding flank lacks unambiguous protein identity')
+            requests[(fasta,tid)].update(p for p in proteins if p not in round2_hits)
+        frontier_screen.add(requests,dbpath,threads,workpath,rank_of)
+        # One physical locus may have several protein isoforms. Use one library
+        # for the locus if thin confirmation is required for any isoform.
+        pending = defaultdict(set)
+        for chrom,pos in frontier:
+            genes = _eligible_flank_ids(chrom,pos)
+            if not swiss_locus(chrom,genes):
+                pending[flank_source(chrom)].update(g for g in genes if g not in round2_hits)
+        active_pending = [
+            ((fasta, tid), sorted(genes))
+            for (fasta, tid), genes in sorted(pending.items())
+            if genes
+        ]
+        if not active_pending:
+            return
+        fb_path = flanking_blast_path or os.path.join(BASE_DIR, 'lib', 'flanking_blast')
+        if not os.path.isfile(fb_path):
+            raise RuntimeError('Missing flank search program: ' + fb_path)
+        isolate_species = bool(flank_workdir_override) or len(fl_paths) > 1
+        real_subprocess = getattr(subprocess.run, '__module__', '') == 'subprocess'
+        avail_cpus = len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else (os.cpu_count() or 1)
+        total_budget = max(1, min(int(threads), avail_cpus)) if real_subprocess else max(1, int(threads))
+
+        shared_batch_dir = None
+        if (real_subprocess and dbpath and (
+                os.path.isfile(os.path.join(dbpath, 'routinedatabase', 'pfam', 'Pfam.hmm')) or
+                os.path.isfile(os.path.join(dbpath, 'exclude', 'subdb', 'subdb_list.txt')))):
+            from lib import flanking_cases as _fc_batch
+            all_pending_seqs = []
+            for (fasta, _tid), genes in active_pending:
+                found_seqs = flank_swissprot.sequences(fasta, set(genes))
+                for g in genes:
+                    if g in found_seqs:
+                        all_pending_seqs.append(found_seqs[g])
+            shared_root = os.path.join(flank_workdir_override or workpath, '.flank_shared_batches')
+            shared_batch_dir = _fc_batch.prepare_shared_flank_batch(
+                all_pending_seqs, dbpath, 'mmseqs', total_budget, shared_root,
+            )
+
+        max_flank_workers = 1
+        if len(active_pending) > 1 and total_budget > 1:
+            max_flank_workers = min(
+                len(active_pending),
+                max(2, total_budget // 4) if total_budget >= 8 else total_budget,
+            )
+        species_budget = max(1, total_budget // max_flank_workers)
+
+        tasks = []
+        for (fasta, tid), genes in active_pending:
+            if flank_workdir_override:
+                sp_work = flank_workdir_override
+            elif isolate_species:
+                sp_work = _species_flank_workdir(workpath, fasta, tid, ensure=True)
+            else:
+                sp_work = workpath
+            if (not real_subprocess or os.environ.get('HGTSTART_FLANK_CASES')
+                    or len(genes) <= 1 or species_budget <= 2):
+                case_threads = species_budget
+                case_jobs = 1
+            else:
+                case_threads = 2 if species_budget >= 4 else 1
+                case_jobs = min(len(genes), max(1, species_budget // case_threads))
+            cmd = [
+                sys.executable, fb_path, '--protein-ids', ','.join(genes),
+                '-fl', fasta, '-db', dbpath, '-w', sp_work, '-id', tid,
+                '-th', str(case_threads), '-sst', 'mmseqs', '-quiet', *flank_sampling,
+            ]
+            if case_jobs > 1:
+                cmd += ['--jobs', str(case_jobs)]
+            if shared_batch_dir:
+                cmd += ['--shared-batch-dir', str(shared_batch_dir)]
+            tasks.append(((fasta, tid), genes, sp_work, cmd))
+
+        def _exec_flank_cmd(task):
+            _, _, _, cmd = task
+            print('[flanking_blast] RUN: ' + ' '.join(cmd))
+            subprocess.run(cmd, check=True)
+
+        if max_flank_workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=max_flank_workers) as pool:
+                for fut in [pool.submit(_exec_flank_cmd, t) for t in tasks]:
+                    fut.result()
+        else:
+            for t in tasks:
+                _exec_flank_cmd(t)
+
+        for (fasta, tid), genes, sp_work, _ in tasks:
+            search_roots = [sp_work, workpath] if sp_work != workpath else [workpath]
+            _reread_blast_for_genes(genes, search_roots, tid, proteome=fasta)
+
+    eligible={g:c for g,c in contexts.items() if g not in hashfilter}
+    select_flanks(gff_data,eligible,flank_n,_hit_status,_resolve_frontier)
+    if skip_final_tables:
+        return {'filtered_hgts': {}, 'hgt_ids': [], 'core_ids': busco_core_ids, 'hashfilter': hashfilter, 'context': contexts}
+    if frontier_screen.enabled:
+        frontier_screen.write(os.path.join(hgtpath, "HGT_flank_evidence.tsv"))
+    for gene,ctx in eligible.items():
+        if ctx['reasons']:
+            hashfilter[gene]=1;filter_reasons[gene].update(ctx['reasons'])
+    # Keep rejected/skipped positions in a separate audit, never as plotted genes.
+    import json
+    with open(os.path.join(hgtpath,'HGT_flank_selection.json'),'w') as stream:
+        json.dump({'policy':FLANK_HIT_POLICY,'required_per_side':flank_n,'screening':flank_swissprot.POLICY if frontier_screen.enabled else 'thin','contexts':contexts,'excluded_short_proteins':list(flank_quality.excluded.values()),'missing_flank_proteins':list(flank_quality.missing.values())},stream,indent=2)
+
+    for final_hgt, ctx in contexts.items():
+        if final_hgt not in eligible or final_hgt in hashfilter:
+            continue
+        fullname = hashfnamet.get(final_hgt)
+        if fullname not in hashfhgt or ctx['chrom'] is None:
+            continue
+        chrom = ctx['chrom']
+        hashupflanking[final_hgt][0] = 4
+        for side, codes, names in (
+                ('up', hashupflanking, hashupflankinggene),
+                ('down', hashdownflanking, hashdownflankinggene)):
+            positions = ctx[side + '_positions']
+            for order in range(1, flank_n + 1):
+                if order > len(positions):
+                    codes[final_hgt][order] = 3
+                    names[final_hgt][order] = side + 'END'
+                    continue  # boundary failure was already recorded for the whole block
+                pos = positions[order - 1]
+                names[final_hgt][order] = hashlocation[chrom][pos]
+                if pos in candidate_positions[chrom]:
+                    codes[final_hgt][order] = 5
+                    continue  # a different HGT block is counted, not a contamination hit
+                if swiss_locus(chrom, _eligible_flank_ids(chrom, pos)):
+                    codes[final_hgt][order] = 2
+                    continue
+                taxa = _flank_winners(_eligible_flank_ids(chrom, pos))
+                hit = consensus_taxid(taxa, rank_of(chrom_taxids.get(chrom, taxonid)), rank_of)
+                if hit is None:
+                    codes[final_hgt][order] = 3
+                    hashfilter[final_hgt] = 1
+                    filter_reasons[final_hgt].add('no_thin_majority_' + side + 'stream')
+                elif _compare_tax(hit, chrom):
+                    codes[final_hgt][order] = 2
+                else:
+                    codes[final_hgt][order] = 1
+                    hashfilter[final_hgt] = 1
+                    filter_reasons[final_hgt].add('foreign_' + side + 'stream_hit')
+
+    # Auditable exclusions retain every current annotated candidate.
+    _write_context_audit({
+        gene: ('excluded' if gene in hashfilter else 'retained',
+               ';'.join(sorted(filter_reasons[gene])) or 'PASS')
+        for gene in contexts if hashfnamet.get(gene) in hashfhgt
+    })
+
+    # ------------------------------------------------------------------
+    # 6. Write output files
+    # ------------------------------------------------------------------
+
+    # 6a. HGT_final_info.txt
+    filtered_hgts = {}
+    hgt_final_file = os.path.join(hgtpath, 'HGT_final_info.txt')
+    with open(hgt_final_file, 'w') as out:
+        header = '\t'.join([
+            '#GeneName', 'Shortname', 'Role', 'DonorNode', 'DNtime',
+            'ReceptorNode', 'RNtime', 'timeHGT', 'MSMH_OUT', 'MSMH_IN', 'AI(CHE)',
+            'hU(CHS)', 'hBL(CHBL)', 'NodeLevel', 'OG1157Term', 'EGGNOGTerm',
+            'PANTHERTerm', 'SuperFamilyTerm', 'InterproscanTerm', 'GOTerm',
+            'KEGGTerm', 'PfamTerm', 'KO', 'ParalogRep'])
+        out.write(header + '\n')
+        for fullname, content in sorted(hashfhgtcontent.items()):
+            originname = hashfname.get(fullname)
+            if originname and originname not in hashfilter:
+                modified = content.replace(fullname, f'{fullname}\t{originname}', 1)
+                _p = modified.split('\t')
+                out.write('\t'.join(_p[:7] + ['NA'] + _p[7:]) + '\t' + hashparalog.get(originname, 'NA') + '\n')
+                filtered_hgts[fullname] = modified
+
+    print(f"[Info] HGT_final_info.txt written to {hgt_final_file}")
+
+    append_direction_columns(hgt_final_file, workpath)
+    enforce_candidate_conflicts(hgt_final_file, conflict_reasons_by_gene, audit_dir=hgtpath)
+
+    if add_gtdb_donor_column is not None and dbpath:
+        map_file = os.path.join(_rdbase(dbpath), 'gtdb_phylum_map.tsv')
+        n_tot, n_prok = add_gtdb_donor_column(hgt_final_file, map_file)
+        if n_tot:
+            print(f"[Info] GTDB phylum annotated: {n_prok}/{n_tot} prokaryotic donors -> DonorNodeGTDB")
+
+    # 6b. HGTids.txt
+    hgt_ids = []
+    hgt_ids_file = os.path.join(hgtpath, 'HGTids.txt')
+    with open(hgt_ids_file, 'w') as out_hgt:
+        for shortid in sorted(hashnamet.keys()):
+            fullid = hashnamet[shortid]
+            if fullid in filtered_hgts:
+                out_hgt.write(shortid + '\n')
+                hgt_ids.append(shortid)
+
+    print(f"[Info] HGTids.txt written to {hgt_ids_file}")
+
+    # 6c. Preserve Step 0/BUSCO controls. Only standalone legacy runs derive
+    # CORE from the query set; it is not a replacement for pipeline BUSCO.
+    core_ids = list(busco_core_ids)
+    if not singleseq and not core_from_step0:
+        core_ids_file = os.path.join(hgtpath, 'COREids.txt')
+        with open(core_ids_file, 'w') as out_core:
+            for shortid in sorted(hashnamet.keys()):
+                fullid = hashnamet[shortid]
+                if fullid in hashfhgt:
+                    continue
+                if fullid in hashphgt:
+                    continue
+                if fullid in hashhgtinfo:
+                    continue
+                if shortid in hashfilter:
+                    continue
+                if shortid in hashbesthittax:
+                    toptaxid = hashbesthittax[shortid]
+                    h_phylum, h_kingdom, h_superkingdom = get_taxonomy_header(toptaxid, taxonomy)
+                    if h_superkingdom == csuperkingdom:
+                        out_core.write(shortid + '\n')
+                        core_ids.append(shortid)
+
+        print(f"[Info] COREids.txt written to {core_ids_file}")
+
+    # 6d. HGT_filtered__flanking_info
+    flanking_file = os.path.join(hgtpath, 'HGT_filtered__flanking_info')
+    with open(flanking_file, 'w') as out2:
+        up_header = ['UP%d' % t for t in range(flank_n, 0, -1)]
+        down_header = ['DOWN%d' % t for t in range(1, flank_n + 1)]
+        out2.write('\t'.join(['gene'] + up_header + ['HGT'] + down_header) + '\n')
+        for fullname in sorted(hashfhgtcontent.keys()):
+            originname = hashfname.get(fullname)
+            if not originname:
+                continue
+            if originname not in hashupflanking:
+                print(f"[Info] No position info for {originname}, skipping flanking info.")
+                continue
+
+            # Fill missing entries
+            for t in range(1, flank_n + 1):
+                if t not in hashupflanking[originname]:
+                    hashupflanking[originname][t] = 6
+                    hashupflankinggene[originname][t] = 'pseudogene'
+                if t not in hashdownflanking[originname]:
+                    hashdownflanking[originname][t] = 6
+                    hashdownflankinggene[originname][t] = 'pseudogene'
+
+            if originname not in hashfilter:
+                row = [originname]
+                for t in range(flank_n, 0, -1):
+                    code = hashupflanking[originname].get(t, 6)
+                    gene = hashupflankinggene[originname].get(t, 'pseudogene')
+                    row.append(f'{code}({gene})')
+                row.append(f'{hashupflanking[originname].get(0, 4)}({originname})')
+                for t in range(1, flank_n + 1):
+                    code = hashdownflanking[originname].get(t, 6)
+                    gene = hashdownflankinggene[originname].get(t, 'pseudogene')
+                    row.append(f'{code}({gene})')
+                out2.write('\t'.join(row) + '\n')
+
+    print(f"[Info] HGT_filtered__flanking_info written to {flanking_file}")
+
+    return {
+        'filtered_hgts': filtered_hgts,
+        'hgt_ids': hgt_ids,
+        'core_ids': core_ids,
+        'hashfilter': hashfilter,
+        'context': contexts,
+    }
+
+
+def extract_hgt_sequences(fasta_file: str, hgt_ids_file: str, output_file: str,
+                         workpath: str = None):
+    """Extract HGT sequences from fasta file or singleseq work dir."""
+    # Read HGT IDs
+    hgt_ids = set()
+    if os.path.exists(hgt_ids_file):
+        with open(hgt_ids_file, 'r') as f:
+            for line in f:
+                hgt_ids.add(line.strip())
+
+    # Build shortname -> filesdir NID lookup for singleseq
+    id_to_nid = {}
+    if workpath:
+        qid_file = os.path.join(workpath, 'Query_sequences_id.txt')
+        if os.path.exists(qid_file):
+            with open(qid_file, 'r') as f:
+                for line in f:
+                    parts = line.strip().split('\t')
+                    if len(parts) >= 3:
+                        id_to_nid[parts[2]] = parts[0]  # shortname -> nid
+
+    found = 0
+    with open(output_file, 'w') as outfile:
+        # Try main FASTA first
+        if os.path.exists(fasta_file):
+            writing = False
+            with open(fasta_file, 'r') as infile:
+                for line in infile:
+                    if line.startswith('>'):
+                        seq_id = line[1:].strip().split()[0].replace('|', '_')
+                        writing = seq_id in hgt_ids
+                        if writing:
+                            outfile.write(f">{seq_id}\n")
+                            found += 1
+                    elif writing and line.strip():
+                        outfile.write(line)
+
+        # For remaining IDs not found, try filesdir/<nid>
+        remaining = hgt_ids - set()
+        # re-read hgt_ids
+        if os.path.exists(hgt_ids_file):
+            with open(hgt_ids_file, 'r') as f:
+                remaining = {line.strip() for line in f}
+        remaining -= {l for l in open(output_file).read().count('>')} if False else set()
+        # Simple: try filesdir for each remaining
+        if workpath and remaining:
+            filesdir = os.path.join(workpath, 'filesdir')
+            for hid in list(remaining):
+                nid = id_to_nid.get(hid, f"n__0@@{hid}") if not hid.startswith('n_') else hid
+                seq_file = os.path.join(filesdir, nid)
+                if os.path.exists(seq_file):
+                    with open(seq_file, 'r') as sf:
+                        outfile.write(sf.read())
+                    found += 1
+
+
+def visualize_flanking(flanking_file: str, output_svg: str):
+    """Render the actual number of flank columns, including N above five."""
+    if not os.path.exists(flanking_file):
+        return
+    from html import escape
+    with open(flanking_file) as stream:
+        header = stream.readline().rstrip('\n').split('\t')[1:]
+        rows = [line.rstrip('\n').split('\t') for line in stream if line.strip()]
+    if not header:
+        return
+    left, spacing = 200, 48
+    width = max(720, left + spacing * len(header) + 30)
+    height = 145 + 25 * len(rows)
+    colors = {'1': '#cc55aa', '2': '#3498db', '3': '#999999',
+              '4': '#e35c5c', '5': '#69bc74', '6': '#e4c65d'}
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}">',
+             '<style>text{font-family:Arial,sans-serif;font-size:11px}</style>']
+    legend = [('1', 'Foreign-affiliated flanking gene'), ('2', 'Native / Vertical flanking gene'),
+              ('3', 'Scaffold boundary'), ('4', 'Focal HGT candidate'),
+              ('5', 'Co-localized HGT / shared locus'), ('6', 'Unclassified / no-hit flanking gene')]
+    for i, (code, label) in enumerate(legend):
+        x, y = 20 + (i % 3) * 230, 16 + (i // 3) * 24
+        parts.append(f'<rect x="{x}" y="{y}" width="14" height="10" fill="{colors[code]}"/>')
+        parts.append(f'<text x="{x + 20}" y="{y + 10}">{label}</text>')
+    for j, label in enumerate(header):
+        parts.append(f'<text x="{left + j * spacing}" y="86" text-anchor="middle">{escape(label)}</text>')
+    for i, row in enumerate(rows):
+        if len(row) != len(header) + 1:
+            continue
+        y = 110 + i * 25
+        parts.append(f'<g><title>{escape(row[0])}</title>')
+        parts.append(f'<text x="{left - 30}" y="{y + 4}" text-anchor="end">{escape(row[0])}</text>')
+        parts.append(f'<line x1="{left}" x2="{left + (len(header) - 1) * spacing}" y1="{y}" y2="{y}" stroke="#657080"/>')
+        for j, value in enumerate(row[1:]):
+            code = value[:1]
+            label = value[2:-1] if value.endswith(')') else value[2:]
+            x = left + j * spacing - 14
+            parts.append(f'<rect x="{x}" y="{y - 6}" width="28" height="12" rx="4" fill="{colors.get(code, "#dddddd")}" stroke="#555"><title>{escape(label)}</title></rect>')
+        parts.append('</g>')
+    parts.append('</svg>')
+    with open(output_svg, 'w') as stream:
+        stream.write('\n'.join(parts) + '\n')
+
+
+def _collate_one_dir(filesdir: str, treedir: str, queryidfile: str,
+                     dbidfile: str, final_blastdir: str, final_aligndir: str):
+    """Collate results from a single _dir directory (mirrors Perl Collaton sub)."""
+    hashid = {}       # numid -> longid
+    hashorigid = {}   # numid -> shortid
+
+    # Read query IDs
+    if os.path.exists(queryidfile):
+        with open(queryidfile, 'r') as fh:
+            for line in fh:
+                m = re.match(r'(\S+)\s+(\S+)\s+(\S+)', line.strip())
+                if m:
+                    numid, longid, shortid = m.group(1), m.group(2), m.group(3)
+                    hashorigid[numid] = shortid
+                    hashid[numid] = longid
+
+    # Read DB IDs
+    if os.path.exists(dbidfile):
+        with open(dbidfile, 'r') as fh:
+            for line in fh:
+                m = re.match(r'(\S+)\s+(\S+)', line.strip())
+                if m:
+                    hashid[m.group(1)] = m.group(2)
+
+    if not os.path.isdir(filesdir):
+        return
+
+    entries = os.listdir(filesdir)
+
+    # Process .phy.txt alignment files -> .fas
+    for pf in entries:
+        if not pf.endswith('.phy.txt'):
+            continue
+        pm = re.match(r'(n__[\d]+@@[\d]+)\.phy\.txt', pf)
+        if not pm:
+            continue
+        name_phy = pm.group(1)
+        realname = hashorigid.get(name_phy, name_phy)
+        pathphyfile = os.path.join(filesdir, pf)
+        pathoutphyfile = os.path.join(final_aligndir, f'{realname}.fas')
+        if os.path.exists(pathoutphyfile):
+            os.remove(pathoutphyfile)
+        with open(pathphyfile, 'r') as phyfh, open(pathoutphyfile, 'a') as outphy:
+            for line in phyfh:
+                lm = re.match(r'(n_\S+)\s+(\S+)', line.strip())
+                if lm:
+                    nuid = lm.group(1).replace('--', '@@')
+                    aas = lm.group(2)
+                    realid = hashid.get(nuid, nuid)
+                    outphy.write(f'>{realid}\n{aas}\n')
+
+    # Process _hmm BLAST files -> .blast.out
+    for hf in entries:
+        if not hf.endswith('_2refseq_hmm'):
+            continue
+        hm = re.match(r'(n__[\d]+@@[\d]+)_2refseq_hmm', hf)
+        if not hm:
+            continue
+        name_hmm = hm.group(1)
+        realname = hashorigid.get(name_hmm, name_hmm)
+        pathhmmfile = os.path.join(filesdir, hf)
+        pathouthmmfile = os.path.join(final_blastdir, f'{realname}.blast.out')
+        if os.path.exists(pathouthmmfile):
+            os.remove(pathouthmmfile)
+        with open(pathhmmfile, 'r') as hmmfh, open(pathouthmmfile, 'a') as outblast:
+            for line in hmmfh:
+                qm = re.match(r'(Query=\s+?)(\S+)', line)
+                if qm:
+                    realid = hashid.get(qm.group(2), qm.group(2))
+                    outblast.write(qm.group(1) + realid + '\n')
+                else:
+                    gm = re.match(r'>(n_\S+).*', line)
+                    if gm:
+                        realid = hashid.get(gm.group(1), gm.group(1))
+                        outblast.write(f'>{realid}\n')
+                    else:
+                        outblast.write(line)
+
+    # Process _ex BLAST files -> .blast.out (append)
+    for ef in entries:
+        if not ef.endswith('_2refseq_ex'):
+            continue
+        em = re.match(r'(n__[\d]+@@[\d]+)_2refseq_ex', ef)
+        if not em:
+            continue
+        name_ex = em.group(1)
+        realname = hashorigid.get(name_ex, name_ex)
+        pathexfile = os.path.join(filesdir, ef)
+        pathoutexfile = os.path.join(final_blastdir, f'{realname}.blast.out')
+        with open(pathexfile, 'r') as exfh, open(pathoutexfile, 'a') as outblast:
+            for line in exfh:
+                qm = re.match(r'(Query=\s+?)(\S+)', line)
+                if qm:
+                    realid = hashid.get(qm.group(2), qm.group(2))
+                    outblast.write(qm.group(1) + realid + '\n')
+                else:
+                    gm = re.match(r'>(n_\S+).*', line)
+                    if gm:
+                        realid = hashid.get(gm.group(1), gm.group(1))
+                        outblast.write(f'>{realid}\n')
+                    else:
+                        outblast.write(line)
+
+    # Clean up intermediate files (skip when -fat/--keep for debugging)
+    if not KEEP_INTERMEDIATE:
+        for pattern in ['*info*', '*scan', '*fa.txt']:
+            for f in Path(filesdir).glob(pattern):
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+
+
+def collate_results(workpath: str, finalpath: str):
+    """Collate and organize results (full port of ResultStructureCollation.pl)."""
+    final_treedir = os.path.join(finalpath, 'treedir')
+    final_blastdir = os.path.join(finalpath, 'blastdir')
+    final_aligndir = os.path.join(finalpath, 'alignmentdir')
+
+    os.makedirs(final_treedir, exist_ok=True)
+    if os.path.isdir(final_blastdir):
+        shutil.rmtree(final_blastdir)
+    os.makedirs(final_blastdir)
+    if os.path.isdir(final_aligndir):
+        shutil.rmtree(final_aligndir)
+    os.makedirs(final_aligndir)
+
+    def _process_path(pp):
+        entries = os.listdir(pp)
+        dir_subs = [e for e in entries if e.endswith('_dir') and os.path.isdir(os.path.join(pp, e))]
+
+        if dir_subs:
+            for subdir in sorted(dir_subs):
+                subseqdir = os.path.join(pp, subdir)
+                seqfilesdir = os.path.join(pp, subdir, 'filesdir')
+                seqtreedir = os.path.join(pp, subdir, 'treedir')
+                queryidfile = os.path.join(pp, subdir, 'Query_sequences_id.txt')
+                dbidfile = os.path.join(pp, subdir, 'Database_sequences_id.txt')
+
+                if not os.path.isdir(seqfilesdir):
+                    continue
+                if not os.path.exists(queryidfile):
+                    continue
+                if not os.path.exists(dbidfile):
+                    continue
+                if not os.path.isdir(seqtreedir):
+                    os.makedirs(seqtreedir, exist_ok=True)
+                    for tf in Path(subseqdir).glob('*treefile'):
+                        shutil.copy2(str(tf), seqtreedir)
+
+                _collate_one_dir(seqfilesdir, seqtreedir, queryidfile, dbidfile,
+                                 final_blastdir, final_aligndir)
+
+                # Copy tree files to final treedir
+                for tf in Path(seqtreedir).glob('*treefile'):
+                    shutil.copy2(str(tf), final_treedir)
+        else:
+            seqfilesdir = os.path.join(pp, 'filesdir')
+            seqtreedir = os.path.join(pp, 'treedir')
+            queryidfile = os.path.join(pp, 'Query_sequences_id.txt')
+            dbidfile = os.path.join(pp, 'Database_sequences_id.txt')
+
+            if not os.path.isdir(seqfilesdir):
+                return
+            if not os.path.exists(queryidfile):
+                return
+            if not os.path.exists(dbidfile):
+                return
+
+            _collate_one_dir(seqfilesdir, seqtreedir, queryidfile, dbidfile,
+                             final_blastdir, final_aligndir)
+
+    if workpath == finalpath:
+        print("[Info] The same primary and final folder was detected.")
+        _process_path(workpath)
+    else:
+        print("[Info] Different primary and final folders were detected.")
+        _process_path(workpath)
+        _process_path(finalpath)
+
+    # Compress blast and alignment dirs, then remove originals
+    blast_tar = final_blastdir + '.tar.gz'
+    align_tar = final_aligndir + '.tar.gz'
+    try:
+        subprocess.run(['tar', '-czf', blast_tar, '-C', os.path.dirname(final_blastdir),
+                        os.path.basename(final_blastdir)], check=True)
+        shutil.rmtree(final_blastdir)
+    except Exception as e:
+        print(f"[WARN] Could not compress blastdir: {e}")
+    try:
+        subprocess.run(['tar', '-czf', align_tar, '-C', os.path.dirname(final_aligndir),
+                        os.path.basename(final_aligndir)], check=True)
+        shutil.rmtree(final_aligndir)
+    except Exception as e:
+        print(f"[WARN] Could not compress alignmentdir: {e}")
+
+
+# =============================================================================
+# Taxonomy lookup used by genomic-context filtering
+# =============================================================================
+
+class TaxonomyDB:
+    """Taxonomy database for time calculation."""
+    
+    def __init__(self):
+        self.tax_id_parent: Dict[str, str] = {}
+        self.id_time: Dict[str, str] = {}
+        self.id_name: Dict[str, str] = {}
+        self.id_rank: Dict[str, str] = {}
+        self.keynodes: List[str] = []
+        self.abbreviation_name: Dict[str, str] = {}
+        self.name_abbreviation: Dict[str, str] = {}
+    
+    def load_nodes(self, filepath: str):
+        """Load nodes.dmp file."""
+        with open(filepath, 'r') as f:
+            for line in f:
+                parts = [p.strip() for p in line.split('|')]
+                if len(parts) >= 3:
+                    tax_id = parts[0]
+                    parent_id = parts[1]
+                    rank = parts[2]
+                    self.tax_id_parent[tax_id] = parent_id
+                    self.id_rank[tax_id] = rank
+                    if rank in ('phylum', 'kingdom', 'superkingdom'):
+                        self.keynodes.append(tax_id)
+        
+        # Add hardcoded keynodes
+        for kn in ['33630', '543769', '33634', '3027', '2830', '38254', '33090', '2763', '33154']:
+            if kn not in self.keynodes:
+                self.keynodes.append(kn)
+    
+    def load_merged(self, filepath: str):
+        """Load merged.dmp file."""
+        with open(filepath, 'r') as f:
+            for line in f:
+                parts = [p.strip() for p in line.split('|')]
+                if len(parts) >= 3:
+                    self.tax_id_parent[parts[0]] = parts[1]
+                    self.id_rank[parts[0]] = 'merged'
+                    self.id_name[parts[0]] = 'merged'
+    
+    def load_timeline(self, filepath: str):
+        """Load TimeLine.txt file."""
+        with open(filepath, 'r') as f:
+            for line in f:
+                parts = line.strip().split('\t')
+                if len(parts) >= 4:
+                    self.id_time[parts[2].strip()] = parts[3].strip()
+    
+    def load_names(self, filepath: str):
+        """Load names.dmp file."""
+        with open(filepath, 'r') as f:
+            for line in f:
+                parts = [p.strip() for p in line.split('|')]
+                if len(parts) >= 4 and 'scientific name' in parts[3]:
+                    self.id_name[parts[0]] = parts[1]
+    
+    def load_sequence_ids(self, db_seq_file: str, query_seq_file: str):
+        """Load sequence ID mapping files."""
+        # Load Database_sequences_id.txt
+        if os.path.exists(db_seq_file):
+            print(f"[DEBUG] Loading database sequence IDs from: {db_seq_file}")
+            count = 0
+            with open(db_seq_file, 'r') as f:
+                for line in f:
+                    parts = line.strip().split('\t')
+                    if len(parts) >= 2:
+                        abbrev = parts[0].strip()  # e.g., n_13830659@@2850
+                        name = parts[1].strip()     # e.g., Chromalveolate--Stramenopiles--Phatr.Phatr3_EG02218.p1xx@@2850
+                        self.abbreviation_name[abbrev] = name
+                        self.name_abbreviation[name] = abbrev
+                        count += 1
+            print(f"[DEBUG] Loaded {count} database entries")
+        
+        # Load Query_sequences_id.txt
+        if os.path.exists(query_seq_file):
+            print(f"[DEBUG] Loading query sequence IDs from: {query_seq_file}")
+            count = 0
+            with open(query_seq_file, 'r') as f:
+                for line in f:
+                    parts = line.strip().split('\t')
+                    if len(parts) >= 2:
+                        abbrev = parts[0].strip()  # e.g., n__37@@2850
+                        name = parts[1].strip()     # e.g., Chromalveolate--Stramenopiles--Phaeodactylum_tricornutum.Phatr3_EG02218.p1@@2850
+                        self.abbreviation_name[abbrev] = name
+                        self.name_abbreviation[name] = abbrev
+                        count += 1
+            print(f"[DEBUG] Loaded {count} query entries")
+        
+        print(f"[DEBUG] abbreviation_name size: {len(self.abbreviation_name)}")
+        print(f"[DEBUG] name_abbreviation size: {len(self.name_abbreviation)}")
+
+
+# =============================================================================
+# Main Entry Point
+# =============================================================================
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="""Integrated HGT inference pipeline (steps 4+5)
+
+Execution model:
+  Step 3 (HGT Detection)   -> Calls nestedin13c once per donor (C port)
+  Step 3 (Post-processing) -> HGT filter, flanking visualization, collation (native Python)
+
+Mode hierarchy:
+  non-hog       Standard workflow. Input: <pp>/treedir, <pp>/filesdir.
+                Required: -dbpath, -dir or -pp, -gnm.
+  singleseq     Single-sequence mode (auto-detected when -singleseq is used).
+                Required: -dbpath, -dir or -pp, -gnm.
+  hog-by-seq    HOG workflow, sequence-level trees aggregated from hog/*/filesdir/.
+                Required: -dbpath, -dir or -pp, -gnm.
+  hog-by-hog    HOG workflow, HOG-level trees aggregated from hog/*/filesdir/.
+                Required: -dbpath, -dir or -pp, -gnm.
+
+nestedin13c discovery order (for Step 3):
+  1) -nestedin13c argument (absolute path inside this package only)
+  2) blocks/native/<platform>/nestedin13c or vendor/<platform>/nestedin13c
+  3) compiled fallback from blocks/nestedin13c_src/
+""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=f"""
+Examples:
+  # Non-HOG mode
+  inferHGT -dbpath database -dir sample.faa_dir/treedir -pp sample.faa_dir -gnm sample.fna -gff3 sample.gff3
+
+  # HOG-by-seq mode
+  inferHGT -mode hog-by-seq -dbpath database -dir treedir -pp sample.faa_dir -gnm sample.fna -don Fungi
+
+  # Specify alternate nestedin13c binary
+  inferHGT -dbpath database -dir treedir -pp workdir -nestedin13c /path/to/HGTstart/blocks/native/linux/nestedin13c
+
+{VERSION}
+""")
+    
+    # Step 3 parameters
+    parser.add_argument('-dbpath', '--database', required=True, help='Directory of database')
+    parser.add_argument('-dir', '--directory', default=None, help='Input directory containing newick trees (default: <pp>/treedir)')
+    parser.add_argument('-don', '--donor', default=None, help='Donor keywords, comma-separated; default separates Fungi and Metazoa (no Opisthokonta)' )
+    parser.add_argument('-opt', '--optional', default=None, help='Optional taxa allowed in monophyletic ingroup')
+    parser.add_argument('-cut', '--cutoff', type=float, default=0.0, help='Support cutoff 0-100; use 70 for 70%%; legacy 0<x<=1 is a fraction (default 0)')
+    parser.add_argument('-ign', '--ignore', default='', help='Taxa to be ignored while screening trees')
+    parser.add_argument('-ssn', '--ssnode', type=int, default=2, help='Minimal strongly supported nodes (default=2)')
+    parser.add_argument('-asn', '--asnode', type=int, default=2, help='Minimal all supporting nodes (default=2)')
+    parser.add_argument('-ogs', '--outgroupsize', type=int, default=3, help='Minimal outgroup size (default=3)')
+    parser.add_argument('-thd', '--thread', type=int, default=1, help='Number of threads (default=1)')
+    parser.add_argument('-mrn', '--minimalReceptorNumber', type=int, default=2, help='Minimal number of receptor (default=2)')
+    parser.add_argument('-mdn', '--minimalDonorNumber', type=int, default=2, help='Minimal number of donor (default=2)')
+    parser.add_argument('-minAI', '--minAI', type=nonnegative_threshold, default=0.0, help='AI must be >= finite cutoff >=0 (default 0)')
+    parser.add_argument('-minHU', '--minHU', type=nonnegative_threshold, default=0.0, help='hU must be >= finite cutoff >=0 (default 0)')
+    parser.add_argument('-minHBL', '--minHBL', type=nonnegative_threshold, default=0.0, help='hBL must be >= finite cutoff >=0 (default 0)')
+    parser.add_argument('-minCH', '--minCH', type=percentage_threshold, default=0.0, help='min(CHE, CHS) must be >= cutoff [0,100]; CHBL is diagnostic only (default 0)')
+    
+    # Step 3 parameters
+    parser.add_argument('-pp', '--primarypath', default=None, help='Primary work directory (default: parent of -dir)')
+    parser.add_argument('-fp', '--finalpath', default=None, help='Final output directory (default: -pp)')
+    parser.add_argument('-gff3', '--gff3', default=None, help='GFF3 annotation file')
+    parser.add_argument('-gtf', '--gtf', default=None, help='GTF annotation file')
+    parser.add_argument('-gff', '--gff', default=None, help='GFF annotation file')
+    add_sampling_options(parser)
+    parser.add_argument('-txr', '--taxonresolution', type=int, default=3, 
+                        help='Taxon resolution level: 1=phylum, 2=kingdom, 3=superkingdom (default)')
+    parser.add_argument('-fn', '-flank-n', '--flank-n', '-flank_n', '--flank_n',
+                        dest='flank_n', type=positive_flank_n, default=1,
+                        help='required physical genes per side outside the contiguous HGT block (positive integer; default 1)')
+    parser.add_argument('-f', '--fasta', default=None, help='Input fasta file for sequence extraction (alias: -gnm)')
+    parser.add_argument('-gnm', '--genome', default=None, help='Genome fasta file for sequence extraction (alias: -f)')
+    parser.add_argument('-fl', '--file', default=None, help='Full protein FASTA (all proteins) for flanking BLAST (protein IDs, not genome DNA)')
+    parser.add_argument('-sst', '--searchtool', default='diamond',
+                        help='Search tool for on-demand flanking BLAST: diamond | blastp | mmseqs (default: diamond)')
+    parser.add_argument('-target', '--target', default=None, help='Single target sequence ID (n__idx@@taxid) for single-sequence mode')
+    parser.add_argument('-singleseq', '--singleseq', action='store_true', default=False, help='Single-sequence mode hint')
+    parser.add_argument('--nofilter', action='store_true', default=False, help='Skip genomic-context filtering; metric cutoffs still apply')
+    parser.add_argument('-fat', '--keep', action='store_true', default=False, help='Keep all intermediate files (debug mode)')
+    parser.add_argument('-log', '--log', default=None, help='Log file path')
+    parser.add_argument('--root-method', choices=['mad', 'outgroup', 'none'], default='mad')
+    parser.add_argument('--root-outgroup', help='File of exact rooting-outgroup leaf labels, one per line')
+    parser.add_argument('--root-window', type=float, default=0.05, help='Relative MAD sensitivity window; not a confidence interval')
+    parser.add_argument('--gtdb-tip-taxa', default=None, help='Optional TSV mapping exact prokaryotic tree tip labels to GTDB species clusters')
+    parser.add_argument('--timetree-dir', default=None, help='Optional TimeTree boundary JSON cache directory for Factor D coexistence time windows')
+    parser.add_argument('--direction-outgroup-assist', action='store_true', default=False,
+                        help='Opt-in: allow unanimous external monophyletic outgroup clades to resolve 0:0 MAD rooting ties')
+    parser.add_argument('--direction-local-dtl', action='store_true', default=False,
+                        help=argparse.SUPPRESS)
+    orphan_ai.add_cli_options(parser)
+    parser.add_argument('-nestedin13c', '--nestedin13c', default=None,
+                       help='Bundled nestedin13c path; external binaries are rejected')
+    parser.add_argument('-runid', '--runid', default='', help=argparse.SUPPRESS)
+    parser.add_argument('--case', type=int, default=0, help='number of cases: integer >=0; 0 = no split (default)')
+    parser.add_argument('--case-id', type=int, default=0, help='Process case X of --case (1..N); used with --case')
+    parser.add_argument('--annotate-only', action='store_true', default=False,
+                        help=argparse.SUPPRESS)
+    parser.add_argument('--flank-only-species', type=int, default=0,
+                        help=argparse.SUPPRESS)
+    
+    args = parser.parse_args()
+
+    global KEEP_INTERMEDIATE
+    if args.keep:
+        KEEP_INTERMEDIATE = True
+
+    # Mode-agnostic: after finalize, all outputs are in canonical paths.
+    # No mode-specific branches needed.
+    mode = 'singleseq' if args.singleseq else 'standard'
+
+    # Resolve pp/fp/dir defaults
+    if args.directory:
+        directory = os.path.abspath(args.directory)
+        parent_dir = os.path.dirname(directory.rstrip('/'))
+    else:
+        if not args.primarypath:
+            parser.error("inferHGT requires either -dir or -pp so it can resolve <workdir>/treedir")
+        parent_dir = args.primarypath
+        directory = os.path.join(parent_dir, 'treedir')
+
+    primarypath = args.primarypath if args.primarypath else parent_dir
+    # --case isolation: each case processes only its own slice of trees inside a
+    # private per-case shard directory (.step3_shards/case{X}/treedir) so parallel
+    # --case-id workers never contend on shared HGT_*.info.txt or nestedin13.log.
+    if args.case and args.case_id:
+        ensure_global_bare_nid_backfill(primarypath, args.database, threads=args.thread)
+        all_trees = sorted([f for f in os.listdir(directory)
+                            if f.endswith(('.tree', '.tre', '.treefile'))])
+        n = len(all_trees)
+        size = n // args.case + (1 if n % args.case else 0)
+        chunks = [all_trees[i:i + size] for i in range(0, n, size)]
+        while len(chunks) < args.case:
+            chunks.append([])
+        mine = chunks[args.case_id - 1]
+        shard_root, case_dir, _ = prepare_step3_shard_workspace(
+            primarypath, mine, args.case_id, source_treedir=directory
+        )
+        directory = case_dir
+        parent_dir = shard_root
+        print("Case %d/%d: %d of %d trees -> %s"
+              % (args.case_id, args.case, len(mine), n, case_dir))
+
+    finalpath = args.finalpath if args.finalpath else primarypath
+    # --case isolation: each case writes its own STEP3 outputs (HGT_final_info.txt,
+    # HGTids.txt, blastdir, alignmentdir, HGT.fa, SVG) so parallel --case-id workers
+    # don't clobber each other. The caller merges the per-case HGT_final_info afterwards.
+    if args.case and args.case_id:
+        finalpath = os.path.join(finalpath, '.case%d' % args.case_id)
+        os.makedirs(finalpath, exist_ok=True)
+
+    # Case-shard mode: the caller shards step3 across --case-id workers by
+    # passing -fp <workdir>/.caseN, so finalpath != primarypath. In that mode the
+    # GLOBAL intermediates (HGT_<stem>.info.txt / HGT_<stem>.info.annotation.txt)
+    # are produced ONCE by the global step4 pass AFTER every case finishes — never
+    # by a case worker. Each case worker only runs nestedIn13c (its own
+    # treedir.caseN) and run_hgt_filter (its own .caseN outputs); it must not
+    # delete or rebuild the shared global files (600 workers racing on them is
+    # the TOCTOU race that crashed case 204).
+    is_case_shard = (os.path.abspath(finalpath) != os.path.abspath(primarypath))
+
+    # --annotate-only (internal): run only the global annotation pass and exit.
+    # Called by hgtstart step4 after every step3 case has finished, so the shared
+    # HGT_<stem>.info.txt / .info.annotation.txt are built exactly once — off the
+    # per-case nestedin13c outputs, with no concurrent writers. Requires -pp only.
+    if args.annotate_only:
+        if not args.primarypath:
+            parser.error("--annotate-only requires -pp <workdir>")
+        if args.flank_only_species and args.flank_only_species > 0:
+            fl_list = [p.strip() for p in ((args.file if args.file else args.genome) or '').split(',') if p.strip()]
+            if not (1 <= args.flank_only_species <= len(fl_list)):
+                parser.error(f"--flank-only-species {args.flank_only_species} outside 1..{len(fl_list)}")
+            if args.nofilter:
+                print(f"[flank-only-species] species {args.flank_only_species}: --nofilter active; skipping")
+                return
+            sp_idx = args.flank_only_species - 1
+            fl_k = fl_list[sp_idx]
+            real_fl_k = os.path.realpath(fl_k)
+            gff_k = gtf_k = gf_k = None
+            for flag_name, raw_val in (('gff3', args.gff3), ('gtf', args.gtf), ('gff', args.gff)):
+                if raw_val:
+                    parts_g = [p.strip() for p in raw_val.split(',') if p.strip()]
+                    if sp_idx < len(parts_g):
+                        if flag_name == 'gff3':
+                            gff_k = parts_g[sp_idx]
+                        elif flag_name == 'gtf':
+                            gtf_k = parts_g[sp_idx]
+                        else:
+                            gf_k = parts_g[sp_idx]
+                    break
+            qid_src = os.path.join(primarypath, 'Query_sequences_id.txt')
+            sp_qid_lines = []
+            sp_fullnames = set()
+            sp_tid = '1'
+            if os.path.isfile(qid_src):
+                with open(qid_src) as qf:
+                    for line in qf:
+                        cols = line.rstrip('\n').split('\t')
+                        if len(cols) >= 4 and cols[3] not in ('', 'NA', 'N/A') and os.path.realpath(cols[3]) == real_fl_k:
+                            sp_qid_lines.append(line if line.endswith('\n') else line + '\n')
+                            sp_fullnames.add(cols[1])
+                            nm = re.search(r'n_+\d+@@(\d+)', cols[0])
+                            if nm:
+                                sp_tid = nm.group(1)
+            sp_work = _species_flank_workdir(primarypath, fl_k, sp_tid, ensure=True)
+            stage_dir = os.path.join(sp_work, '.prewarm_stage')
+            if os.path.exists(stage_dir):
+                shutil.rmtree(stage_dir)
+            os.makedirs(stage_dir, exist_ok=True)
+            try:
+                with open(os.path.join(stage_dir, 'Query_sequences_id.txt'), 'w') as sq:
+                    sq.writelines(sp_qid_lines)
+                os.symlink(os.path.relpath(os.path.join(primarypath, 'filesdir'), stage_dir),
+                           os.path.join(stage_dir, 'filesdir'))
+                primary_fmap = os.path.join(primarypath, 'flanking_gene_map.tsv')
+                if os.path.isfile(primary_fmap):
+                    os.symlink(os.path.relpath(primary_fmap, stage_dir),
+                               os.path.join(stage_dir, 'flanking_gene_map.tsv'))
+                screen_name = flank_swissprot.SCREEN
+                src_screen = os.path.join(sp_work, screen_name)
+                if not os.path.isfile(src_screen):
+                    src_screen = os.path.join(primarypath, screen_name)
+                if os.path.isfile(src_screen):
+                    shutil.copy2(src_screen, os.path.join(stage_dir, screen_name))
+                # Collect candidate lines for this species from global HGT_<stem>.info.txt or shard info files (read-only)
+                cand_lines = []
+                global_info = os.path.join(primarypath, f'HGT_{hgt_stem(primarypath)}.info.txt')
+                info_sources = [global_info] if os.path.isfile(global_info) else []
+                shard_root_p = os.path.join(primarypath, '.step3_shards')
+                if not info_sources and os.path.isdir(shard_root_p):
+                    for cn in sorted(os.listdir(shard_root_p)):
+                        cdir = os.path.join(shard_root_p, cn)
+                        if os.path.isdir(cdir):
+                            for fn in sorted(os.listdir(cdir)):
+                                if fn.startswith('HGT_') and fn.endswith('.info.txt') and not fn.endswith('.annotation.txt'):
+                                    info_sources.append(os.path.join(cdir, fn))
+                for inf_p in info_sources:
+                    with open(inf_p) as inf_fh:
+                        for ln in inf_fh:
+                            if ln.startswith('#') or not ln.strip():
+                                continue
+                            f0 = ln.split('\t', 1)[0]
+                            if f0 in sp_fullnames:
+                                cand_lines.append(ln if ln.endswith('\n') else ln + '\n')
+                with open(os.path.join(stage_dir, f'HGT_{hgt_stem(stage_dir)}.info.txt'), 'w') as st_info:
+                    st_info.write('#GeneName\tRole\tDonorNode\tDNtime\tReceptorNode\tRNtime\tMSMH_OUT\tMSMH_IN\tAI(CHE)\thU(CHS)\thBL(CHBL)\tNodeLevel\n')
+                    st_info.writelines(cand_lines)
+                if cand_lines and (gff_k or gtf_k or gf_k):
+                    run_hgt_filter(
+                        stage_dir, stage_dir,
+                        gff_file=gff_k, gtf_file=gtf_k, gf_file=gf_k,
+                        taxonresolution=args.taxonresolution, dbpath=args.database,
+                        fl_file=fl_k, threads=args.thread, taxid=sp_tid,
+                        singleseq=args.singleseq, nofilter=args.nofilter, flank_n=args.flank_n,
+                        flank_sampling=sampling_flags(args),
+                        sst=args.searchtool, minAI=args.minAI, minHU=args.minHU,
+                        minHBL=args.minHBL, minCH=args.minCH,
+                        flank_workdir_override=sp_work, skip_final_tables=True,
+                    )
+                if os.path.isfile(os.path.join(stage_dir, screen_name)):
+                    tmp_sc = os.path.join(sp_work, screen_name + '.tmp')
+                    shutil.copy2(os.path.join(stage_dir, screen_name), tmp_sc)
+                    os.replace(tmp_sc, os.path.join(sp_work, screen_name))
+            finally:
+                if os.path.exists(stage_dir):
+                    shutil.rmtree(stage_dir)
+            import json as _json
+            done_tmp = os.path.join(sp_work, 'complete.json.tmp')
+            with open(done_tmp, 'w') as df:
+                _json.dump({'species_index': args.flank_only_species, 'proteome': real_fl_k,
+                            'taxid': sp_tid, 'candidate_rows': len(cand_lines)}, df)
+            os.replace(done_tmp, os.path.join(sp_work, 'complete.json'))
+            print(f"[flank-only-species] species {args.flank_only_species}/{len(fl_list)} ({os.path.basename(fl_k)}) pre-screened -> {sp_work}")
+            return
+        _build_hgt_info_from_nestedin13(
+            primarypath, parent_dir, dbpath=args.database, cutoff=args.cutoff, threads=args.thread,
+            timetree_dir=args.timetree_dir, local_dtl=args.direction_local_dtl, gtdb_tip_taxa=args.gtdb_tip_taxa,
+        )
+        run_add_annotation(primarypath, args.database,
+                          minAI=args.minAI, minHU=args.minHU,
+                          minHBL=args.minHBL, minCH=args.minCH, threads=args.thread,
+                          orphan_policy=orphan_ai.Policy.from_args(args))
+        # The filter also belongs to the global pass, not to case workers: it reads
+        # the shared HGT_<stem>.info.txt / .info.annotation.txt (built just above from
+        # every case's treedir.caseN.From* trees) and writes the final HGT_final_info.txt /
+        # HGTids.txt / COREids.txt / flanking outputs. Case workers never run it (they
+        # would read an as-yet-unwritten global info.txt -> 0 HGT).
+        _fb_taxid = '1'
+        if args.target:
+            tm = re.match(r'n_+\d+@@(\d+)', args.target)
+            if tm:
+                _fb_taxid = tm.group(1)
+        run_hgt_filter(
+            primarypath, primarypath,
+            gff_file=args.gff3, gtf_file=args.gtf, gf_file=args.gff,
+            taxonresolution=args.taxonresolution, dbpath=args.database,
+            fl_file=(args.file if args.file else args.genome),
+            threads=args.thread, taxid=_fb_taxid,
+            singleseq=args.singleseq, nofilter=args.nofilter, flank_n=args.flank_n,
+            flank_sampling=sampling_flags(args),
+            sst=args.searchtool, minAI=args.minAI, minHU=args.minHU, minHBL=args.minHBL, minCH=args.minCH,
+            orphan_policy=orphan_ai.Policy.from_args(args),
+        )
+        try:
+            annotate_ex_families(args.database, primarypath,
+                                table=os.path.join(primarypath, 'HGT_final_info.txt'),
+                                threads=args.thread)
+        except Exception as exc:
+            print(f"[WARN] optional EX-family annotation skipped: {exc}", file=sys.stderr)
+        if args.orphan_ai_pseudocount:
+            orphan_ai.append_final_column(os.path.join(primarypath, 'HGT_final_info.txt'),
+                                          orphan_ai.rescued_genes(primarypath))
+        print(f"[annotate-only] global annotation + filter written under {primarypath}")
+        return
+
+    # gnm contract: all modes must provide explicit -gnm
+    genome = args.genome
+    if not genome:
+        parser.error("inferHGT requires explicit -gnm <genome.fa>")
+
+    pipeline_start = time.perf_counter()
+    run_id = (args.runid or '').strip() or f"run-{int(time.time())}-{os.getpid()}"
+    print(f"[RUNID] {run_id}")
+    print(f"=== {VERSION} ===\n")
+
+    # Step 3: HGT Detection
+    print("=== Step 3: HGT Detection ===\n")
+    step3_prep_start = time.perf_counter()
+
+    # Ensure treedir exists
+    os.makedirs(directory, exist_ok=True)
+
+    # Sync readable trees from filesdir to treedir (buildtree -finalize already
+    # produces .treefile directly; this handles legacy readable.tree fallback on
+    # non-sharded global runs without copying all trees into a single shard).
+    filesdir = os.path.join(primarypath, 'filesdir')
+    sync_start = time.perf_counter()
+    if not is_case_shard:
+        sync_readable_trees(filesdir, directory)
+    _step_timing("step3.prep.sync_readable_trees", sync_start, run_id)
+    
+    # Rebuild Database_sequences_id.txt (buildtree -finalize already writes
+    # the merged file; this is a no-op when the file is present and valid)
+    db_seq_file = os.path.join(parent_dir, 'Database_sequences_id.txt')
+    rebuild_start = time.perf_counter()
+    if is_case_shard:
+        backfill_stats = ensure_global_bare_nid_backfill(primarypath, args.database, threads=args.thread)
+        prim_dbseq = os.path.join(primarypath, 'Database_sequences_id.txt')
+        if os.path.abspath(parent_dir) != os.path.abspath(primarypath) and not os.path.exists(db_seq_file) and os.path.exists(prim_dbseq):
+            try:
+                os.symlink(prim_dbseq, db_seq_file)
+            except FileExistsError:
+                pass
+    elif is_bare_backfill_receipt_valid(primarypath, required_source='family_flow_prepare'):
+        backfill_stats = {'trees_scanned': 0, 'trees_updated': 0, 'blast_files_scanned': 0, 'bare_nids_backfilled': 0}
+    else:
+        if not (os.path.exists(db_seq_file) and os.path.getsize(db_seq_file) > 0):
+            rebuild_database_sequences_id(filesdir, db_seq_file)
+        backfill_stats = backfill_bare_tree_leaves(
+            directory, db_seq_file, args.database,
+            qid_path=os.path.join(primarypath, 'Query_sequences_id.txt'),
+            rewrite_trees=True,
+            threads=args.thread,
+            filesdir=filesdir,
+        )
+        if os.path.abspath(parent_dir) == os.path.abspath(primarypath):
+            write_bare_backfill_receipt(primarypath, backfill_stats, source='inferHGT')
+    if backfill_stats['bare_nids_backfilled'] or backfill_stats['trees_updated']:
+        print(f"[Info] Backfilled {backfill_stats['bare_nids_backfilled']} bare n_\\d+@@taxid labels across "
+              f"{backfill_stats['trees_updated']}/{backfill_stats['trees_scanned']} trees and "
+              f"{backfill_stats.get('blast_files_scanned', 0)} BLAST evidence files")
+    _step_timing("step3.prep.rebuild_database_sequences_id", rebuild_start, run_id)
+    
+    # Validate treefiles
+    validate_start = time.perf_counter()
+    validate_treefiles(directory)
+    _step_timing("step3.prep.validate_treefiles", validate_start, run_id)
+
+    # Check recipient routing before launching any donor. Mixed shards are
+    # partitioned below; never borrow the first tree's group for another species.
+    selfphylum_start = time.perf_counter()
+    recipient_groups = _tree_recipient_groups(directory)
+    if len(recipient_groups) > 1 and None in recipient_groups:
+        raise ValueError('Unclassified recipient tree in a mixed input shard')
+    _step_timing("step3.prep.infer_selfphylum", selfphylum_start, run_id)
+    _step_timing("step3.prep.total", step3_prep_start, run_id)
+    
+    # Clean up old results. Idempotent under concurrency: in case-sharded mode every
+    # case worker runs inferHGT against the SAME parent_dir, so a sibling worker may
+    # already have removed the file between listdir() above and remove() below
+    # (TOCTOU race) — that previously raised FileNotFoundError and killed the whole
+    # case with exit(1). Ignore missing files (FileNotFoundError only, so a real
+    # permission/I/O error still surfaces).
+    # Case-shard workers must NOT delete the shared global files (see is_case_shard
+    # above); only the global pass cleans up stale treedir.From* / HGT_*.info.txt.
+    if not is_case_shard:
+        for f in os.listdir(parent_dir):
+            if (f.startswith('treedir.From') or f.startswith('treedir.recipient-')) and (
+                f.endswith('.trees') or f.endswith('.candidates.txt') or f.endswith('.assessability.tsv')
+            ):
+                fpath = os.path.join(parent_dir, f)
+                if os.path.isdir(fpath):
+                    try:
+                        shutil.rmtree(fpath)
+                    except FileNotFoundError:
+                        pass
+                else:
+                    try:
+                        os.remove(fpath)
+                    except FileNotFoundError:
+                        pass
+            elif f in (assessment.SHARD, assessment.GLOBAL) or (
+                f.startswith('HGT_') and (f.endswith('.info.txt') or f.endswith('.info.annotation.txt') or f.endswith('.info.txt.native.tsv'))
+            ):
+                # Java's .info.txt is opened in append mode (NestedIn.java:241 FileWriter(...,true)), so stale
+                # placeholders would remain. We must delete it so Java writes from scratch (header + true values);
+                # otherwise, when donor<minDonor, old fake data (e.g. the 12/85 numeric MMSH) would be wrongly kept.
+                try:
+                    os.remove(os.path.join(parent_dir, f))
+                except FileNotFoundError:
+                    pass
+    
+    # Run nestedIn13 for all donors
+    nested_start = time.perf_counter()
+    results = run_nestedIn13_by_recipient(
+        directory, args.database,
+        donor=args.donor, optional=args.optional, cutoff=args.cutoff,
+        ignore=args.ignore, ssnode=args.ssnode, asnode=args.asnode,
+        outgroupsize=args.outgroupsize, thread=args.thread,
+        mrn=args.minimalReceptorNumber, mdn=args.minimalDonorNumber,
+        log_file=args.log,
+        output_dir=primarypath,
+        target=args.target,
+        mode=mode,
+        run_id=run_id,
+        binpath=args.nestedin13c,
+        root_method=args.root_method, root_outgroup=args.root_outgroup, root_window=args.root_window,
+        gtdb_tip_taxa=args.gtdb_tip_taxa, direction_outgroup_assist=args.direction_outgroup_assist,
+    )
+    _step_timing("step3.run_nestedIn13_for_all_donors", nested_start, run_id)
+
+    # Case-shard worker: its job ends here. nestedin13c produced this case's
+    # isolated .step3_shards/caseN outputs; building the shared HGT_<stem>.info.txt +
+    # annotation, running the filter, AND augmenting HGT_final_info.txt with EX
+    # families (see --annotate-only above) are the GLOBAL pass's job — never a case
+    # worker's. Skipping per-shard EX family annotation here also eliminates an
+    # O(N_cases * N_scopes) Lustre metadata storm across .family_scopes.json.
+    if is_case_shard:
+        print("[case-shard] nestedIn13c done; filter/annotation/EX-families deferred to global pass")
+        return
+
+    # Step 3.5: Generate HGT_<name>.info.txt from nestedIn13 output. GLOBAL only —
+    # case-shard workers skip it (see is_case_shard): the global pass builds it once
+    # after every case finishes.
+    if not is_case_shard:
+        info_start = time.perf_counter()
+        _build_hgt_info_from_nestedin13(
+            primarypath, parent_dir, dbpath=args.database, cutoff=args.cutoff, threads=args.thread,
+            timetree_dir=args.timetree_dir, local_dtl=args.direction_local_dtl, gtdb_tip_taxa=args.gtdb_tip_taxa,
+        )
+        _step_timing("step3.build_hgt_info", info_start, run_id)
+
+    # Step 3: Post-processing
+    print("\n=== Step 3: Post-processing ===\n")
+    step3_start = time.perf_counter()
+
+    # Add annotations. GLOBAL only — case-shard workers skip it (see is_case_shard);
+    # the global step4 pass annotates once after merging all per-case results.
+    if not is_case_shard:
+        add_anno_start = time.perf_counter()
+        run_add_annotation(primarypath, args.database,
+                          minAI=args.minAI, minHU=args.minHU,
+                          minHBL=args.minHBL, minCH=args.minCH, threads=args.thread,
+                          orphan_policy=orphan_ai.Policy.from_args(args))
+        _step_timing("step3.add_annotation", add_anno_start, run_id)
+
+    # Filter HGTs (writes HGT_final_info.txt, HGTids.txt, COREids.txt, HGT_filtered__flanking_info)
+    filter_start = time.perf_counter()
+    # Extract taxid from target for flanking_blast
+    _fb_taxid = '1'
+    if args.target:
+        tm = re.match(r'n_+\d+@@(\d+)', args.target)
+        if tm:
+            _fb_taxid = tm.group(1)
+
+    filter_results = run_hgt_filter(
+        primarypath, finalpath,
+        gff_file=args.gff3, gtf_file=args.gtf, gf_file=args.gff,
+        taxonresolution=args.taxonresolution, dbpath=args.database,
+        fl_file=(args.file if args.file else genome), threads=args.thread, taxid=_fb_taxid,
+        singleseq=args.singleseq, nofilter=args.nofilter, flank_n=args.flank_n,
+        flank_sampling=sampling_flags(args),
+            sst=args.searchtool, minAI=args.minAI, minHU=args.minHU, minHBL=args.minHBL, minCH=args.minCH,
+            orphan_policy=orphan_ai.Policy.from_args(args),
+    )
+    _step_timing("step3.hgt_filter", filter_start, run_id)
+
+    # Output files are written by run_hgt_filter
+    filtered_file = os.path.join(finalpath, 'HGT_final_info.txt')
+    try:
+        annotate_ex_families(args.database, primarypath, table=filtered_file, threads=args.thread)
+    except Exception as exc:
+        print(f"[WARN] optional EX-family annotation skipped: {exc}", file=sys.stderr)
+    if args.orphan_ai_pseudocount:
+        orphan_ai.append_final_column(filtered_file, orphan_ai.rescued_genes(primarypath, finalpath))
+    hgt_ids_file = os.path.join(finalpath, 'HGTids.txt')
+
+    # Resolve fasta/genome file (-f and -gnm are aliases)
+    fasta_file = genome
+
+    if args.target and not (args.gff3 or args.gtf or args.gff):
+        print("[WARN] -target is set but no annotation provided (-gff3/-gtf/-gff). Flanking-based outputs may be empty.")
+
+    # Extract sequences if fasta provided
+    extract_start = time.perf_counter()
+    if fasta_file and os.path.exists(fasta_file):
+        hgt_fa_file = os.path.join(finalpath, 'HGT.fa')
+        extract_hgt_sequences(fasta_file, hgt_ids_file, hgt_fa_file, workpath=primarypath)
+        print(f"HGT sequences extracted to: {hgt_fa_file}")
+    _step_timing("step3.extract_hgt_sequences", extract_start, run_id)
+
+    # Visualize flanking regions
+    visualize_start = time.perf_counter()
+    flanking_file = os.path.join(finalpath, 'HGT_filtered__flanking_info')
+    if os.path.exists(flanking_file):
+        svg_file = os.path.join(finalpath, 'HGT_filtered__flanking_info.svg')
+        visualize_flanking(flanking_file, svg_file)
+        print(f"Flanking visualization written to: {svg_file}")
+    _step_timing("step3.visualize_flanking", visualize_start, run_id)
+
+    # Collate results
+    collate_start = time.perf_counter()
+    collate_results(primarypath, finalpath)
+    _step_timing("step3.collate_results", collate_start, run_id)
+    _step_timing("step3.total", step3_start, run_id)
+    _step_timing("pipeline.total", pipeline_start, run_id)
+    
+    print(f"\n=== Pipeline completed ===")
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,1850 @@
+#!/usr/bin/env python3
+"""
+visualization — result directory -> figures + HTML report (presentation layer)
+
+Only reads products, draws figures (SVG/PDF/PNG) and emits a self-contained HTML report.
+No feature computation (that lives in compare / codonUsage / intron blocks).
+
+Input:
+  -dir <workdir>      result directory (e.g. Phatr3_J55137.p1_dir/)
+
+Output (report/):
+  index.html           self-contained (SVG inline, vector-crisp), double-click to open
+  <name>.svg/.png/.pdf one SVG (display) + PDF (download) per figure
+  <name>.source.xls    source data under each figure
+"""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lib.reference_comparison import classifications, representatives, registered_sequences
+
+from lib.report_statistics import pairwise, describe, NOTE as STAT_NOTE
+import json
+import csv
+from collections import defaultdict
+import argparse
+import base64
+import html as _html
+import re
+import math
+import shutil
+from urllib.parse import quote
+
+# palette: five-class classification (prohgt/eukhgt/hgt/core/NA) — consistent with codonUsage
+# HGT's three subclasses use warm colors (foreign), CORE blue (native), NA gray
+GROUP_COLORS = {
+    'prohgt': '#dc2626',   # red (prokaryote-associated HGT)
+    'eukhgt': '#f97316',   # orange (eukaryote-associated HGT)
+    'hgt':     '#eab308',  # yellow (general HGT)
+    'core':    '#2563eb',  # blue (BUSCO CORE)
+    'virhgt': '#9333ea',
+    'NA':      '#9ca3af',  # gray (unclassified)
+}
+GROUP_ORDER = ['prohgt', 'eukhgt', 'virhgt', 'hgt', 'core', 'NA']
+# reserved single colors (tree highlight + flanking + MMSH donor)
+HGT_C = '#dc2626'     # query leaf red (tree highlight)
+CORE_C = '#2563eb'    # core blue
+MMSH_C = '#00CC33'    # MMSH donor green (tree highlight + flanking code 5)
+
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+def copy_tree_download(treefile, outdir):
+    """Keep the Newick download beside the report, including portable URL quoting."""
+    name = os.path.basename(treefile)
+    dest = os.path.join(outdir, name)
+    if os.path.realpath(treefile) != os.path.realpath(dest):
+        shutil.copyfile(treefile, dest)
+    return quote(name)
+
+
+def _find(workdir, *names):
+    for n in names:
+        p = os.path.join(workdir, n)
+        if os.path.exists(p):
+            return p
+    return ''
+
+
+def _find_glob(workdir, pattern):
+    import glob
+    hits = glob.glob(os.path.join(workdir, pattern))
+    return hits[0] if hits else ''
+
+
+def _read_tsv(path):
+    header, rows = [], []
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if not line.strip():
+                continue
+            parts = line.split('\t')
+            if not header:
+                header = parts
+            else:
+                rows.append(parts)
+    return header, rows
+
+
+def _read_ids(path):
+    ids = []
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                ids.append(line)
+    return ids
+
+
+def _img_base64(path, mime):
+    with open(path, 'rb') as f:
+        b64 = base64.b64encode(f.read()).decode('ascii')
+    return 'data:%s;base64,%s' % (mime, b64)
+
+
+def _svg_inline(path, tooltip_map=None):
+    """Read the SVG file, return an <svg> ready to inline in HTML (drop the XML declaration/DOCTYPE);
+    optionally add a <title> to known abbreviation titles so hovering shows the explanation."""
+    with open(path, encoding='utf-8') as f:
+        s = f.read()
+    s = re.sub(r'<\?xml[^>]*\?>', '', s)
+    s = re.sub(r'<!DOCTYPE[^>]*>', '', s)
+    if tooltip_map:
+        s = _svg_add_tooltips(s, tooltip_map)
+    return s
+
+
+def _svg_add_tooltips(s, tooltip_map):
+    """matplotlib renders text with paths, whose content is recorded in the <!-- comment --> inside <g id="text_N">.
+    Search the comment text for known abbreviations (longest key first, boundary match); on a hit, insert a <title>
+    into that g so abbreviations in on-plot headers (title/axis/legend) can also show an explanation on hover."""
+    items = sorted(tooltip_map.items(), key=lambda kv: len(kv[0]), reverse=True)
+    if not items:
+        return s
+    pat = re.compile(r'(<g id="[^"]*">\s*<!--\s*(.*?)\s*-->)')
+
+    def repl(m):
+        prefix = m.group(1)
+        comment = m.group(2)
+        found = []
+        for abbr, meaning in items:
+            if re.search(r'(?<![\w>])' + re.escape(abbr) + r'(?![\w<])', comment):
+                found.append((abbr, meaning))
+        if not found:
+            return prefix
+        title = '; '.join('%s — %s' % (a, b) for a, b in found)
+        return '%s<title>%s</title>' % (prefix, _html.escape(title, quote=True))
+
+    return pat.sub(repl, s)
+
+
+def _now():
+    import datetime
+    return datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _save_fig(fig, outdir, name):
+    """Save SVG (display) + PNG (fallback) + PDF (download). Returns svg path."""
+    import matplotlib
+    matplotlib.rcParams['pdf.fonttype'] = 42
+    matplotlib.rcParams['ps.fonttype'] = 42
+    import matplotlib.pyplot as plt
+    svg = os.path.join(outdir, name + '.svg')
+    png = os.path.join(outdir, name + '.png')
+    pdf = os.path.join(outdir, name + '.pdf')
+    fig.savefig(svg, format='svg', bbox_inches='tight')
+    fig.savefig(png, dpi=200, bbox_inches='tight')
+    fig.savefig(pdf, dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    return svg
+
+
+def _write_source(outdir, name, header, rows):
+    fname = '%s.source.xls' % name
+    esc = _html.escape
+    lines = ['<html><head><meta charset="utf-8"></head><body><table border="1">']
+    lines.append('<tr>' + ''.join('<th>%s</th>' % esc(str(h)) for h in header) + '</tr>')
+    for r in rows:
+        lines.append('<tr>' + ''.join('<td>%s</td>' % esc(str(x)) for x in r) + '</tr>')
+    lines.append('</table></body></html>')
+    with open(os.path.join(outdir, fname), 'w') as f:
+        f.write('\n'.join(lines))
+    return fname
+
+
+def _significance_stars(p):
+    if p < 0.001:
+        return ' ***'
+    if p < 0.01:
+        return ' **'
+    if p < 0.05:
+        return ' *'
+    return ' ns'
+
+
+class PlotData(dict):
+    def __init__(self,*a,**kw):
+        super().__init__(*a,**kw);self.units={};self.points={}
+
+
+
+def _point(data, feature, group, sample, unit, source, rows, values, record_ids=None, associated_queries=None, aggregation='none'):
+    data.points.setdefault(feature,{}).setdefault(group,[]).append({
+        'sample_id':sample, 'unit_id':unit, 'source_group':group,
+        'source_file':os.path.basename(os.path.dirname(source))+'/'+os.path.basename(source),
+        'source_rows':list(rows), 'input_values':list(values),
+        'input_record_ids':list(record_ids or [sample]),
+        'associated_queries':list(associated_queries or []), 'aggregation':aggregation})
+
+
+def _write_points(outdir, name, points):
+    fields=['figure','feature','group','point_index','x','value','sample_id','unit_id','source_group',
+            'aggregation','input_count','source_file','source_rows','input_record_ids','input_values','associated_queries']
+    path=os.path.join(outdir,name+'.points.tsv')
+    with open(path,'w',newline='') as stream:
+        writer=csv.DictWriter(stream,fields,delimiter='\t',lineterminator='\n');writer.writeheader()
+        for point in points:
+            row=dict(point);row['input_count']=len(row.get('input_values',[]))
+            for key,value in list(row.items()):
+                if isinstance(value,(list,tuple)):row[key]=json.dumps(value,ensure_ascii=False,separators=(',',':'))
+            writer.writerow(row)
+
+
+def _plot_point(data, feature, group, index, value, x, name):
+    records=getattr(data,'points',{}).get(feature,{}).get(group,[])
+    # External API callers without provenance stay explicitly unidentified.
+    record=dict(records[index]) if records else dict(sample_id='',unit_id='',source_group=group,
+        source_file='',source_rows=[],input_values=[value],input_record_ids=[],associated_queries=[],aggregation='unavailable')
+    record.update(figure=name,feature=feature,group=group,point_index=index+1,x=float(x),value=float(value))
+    return record
+
+def _locus_map(workdir):
+    p=_find(workdir,'compare/protein_loci.tsv','Compare/protein_loci.tsv')
+    if not p or not os.path.isfile(p):return {}
+    with open(p) as f:return {r['protein_id']:r['locus'] for r in csv.DictReader(f,delimiter='\t')}
+
+
+def _test_groups(data,feature,present):
+    units=getattr(data,'units',{}).get(feature,{})
+    owner=defaultdict(set)
+    for g,c,vals in present:
+        for u in units.get(g,[]):owner[u].add(g)
+    result={}
+    for g,c,vals in present:
+        ids=units.get(g)
+        if ids is None:result[g]=vals;continue
+        assert len(ids)==len(vals)
+        by=defaultdict(list)
+        for u,v in zip(ids,vals):
+            if len(owner[u])==1:by[u].append(v)
+        result[g]=[sum(v)/len(v) for v in by.values()]
+    return result
+
+
+def _three_group(data, mmsh, features):
+    merged = PlotData()
+    for k in features:
+        hg = ('prohgt', 'eukhgt', 'virhgt', 'hgt')
+        m_vals = list(mmsh.get(k, {}).get('MMSH', [])) if mmsh else []
+        merged[k] = {
+            'HGT': sum((data[k].get(g, []) for g in hg), []),
+            'CORE': list(data[k].get('core', [])),
+            'MSMH_OUT': m_vals,
+        }
+        if k in data.units:
+            merged.units[k] = {
+                'HGT': sum((data.units[k].get(g, []) for g in hg), []),
+                'CORE': list(data.units[k].get('core', [])),
+                'MSMH_OUT': list(mmsh.units.get(k, {}).get('MMSH', [])) if mmsh else [],
+            }
+        if k in data.points:
+            merged.points[k] = {
+                'HGT': sum((data.points[k].get(g, []) for g in hg), []),
+                'CORE': list(data.points[k].get('core', [])),
+                'MSMH_OUT': list(mmsh.points.get(k, {}).get('MMSH', [])) if mmsh else [],
+            }
+    return merged
+
+
+def _test_label(feat_groups):
+    return describe(pairwise(feat_groups)[0])
+
+
+def _multi_violin(feat_data, feats, title, outdir, name, ncols=3, groups=None, paired=None, style='violin'):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import numpy as np
+    groups=groups or [(g,GROUP_COLORS[g]) for g in GROUP_ORDER]
+    n=len(feats);ncols=min(n,ncols,3);nrows=(n+ncols-1)//ncols
+    fig,axes=plt.subplots(nrows,ncols,figsize=(ncols*4.0,nrows*3.5),squeeze=False)
+    src_header=['feature','type','n','mean','std','letters','pairwise_tests'];src_rows=[];audit=[];points=[]
+    rng=np.random.default_rng(17)
+    for idx,k in enumerate(feats):
+        ax=axes[idx//ncols][idx%ncols]
+        present=[(g,c,[float(v) for v in feat_data[k].get(g,[]) if math.isfinite(float(v))]) for g,c in groups]
+        present=[x for x in present if x[2]]
+        tests,letters=pairwise(_test_groups(feat_data,k,present),(paired or {}).get(k))
+        audit.extend(dict(feature=k,**r) for r in tests)
+        if not present:ax.axis('off');continue
+        allvals=[v for g,c,vs in present for v in vs];span=max(allvals)-min(allvals);pad=(span or max(abs(allvals[0]),1))*.12
+        for i,(g,c,vals) in enumerate(present,1):
+            mean=float(np.mean(vals));sd=float(np.std(vals,ddof=1)) if len(vals)>1 else 0
+            src_rows.append([k,g,len(vals),round(mean,6),round(sd,6),letters.get(g,''),describe(tests)])
+            if style=='box':
+                bp=ax.boxplot([vals],positions=[i],patch_artist=True,widths=.5,showfliers=False)
+                bp['boxes'][0].set_facecolor(c)
+                for median in bp['medians']:median.set_color('#1e293b')
+            elif len(vals)>1 and max(vals)>min(vals):
+                vp=ax.violinplot([vals],positions=[i],showmedians=True,widths=.7)
+                vp['bodies'][0].set_facecolor(c);vp['bodies'][0].set_alpha(.45)
+                for part in ('cmedians','cbars','cmins','cmaxes'):vp[part].set_color('#475569')
+            xs=i+rng.normal(0,.045,len(vals))
+            points.extend(_plot_point(feat_data,k,g,j,v,x,name) for j,(v,x) in enumerate(zip(vals,xs)))
+            ax.scatter(xs,vals,s=12,c=c,alpha=.55,zorder=3,edgecolors='white',linewidths=.25)
+            label=letters.get(g,'') or ('n<3' if len(vals)<3 else '')
+            ax.text(i,max(vals)+pad*.35,label,ha='center',va='bottom',fontsize=11,fontweight='bold')
+        ax.set_xticks(range(1,len(present)+1));ax.set_xticklabels([g+'\n(n='+str(len(v))+')' for g,c,v in present],fontsize=8)
+        ax.set_ylim(min(allvals)-pad*.3,max(allvals)+pad*1.8)
+        ax.set_title(k,fontsize=11,fontweight='bold');ax.tick_params(labelsize=8)
+    for idx in range(n,nrows*ncols):axes[idx//ncols][idx%ncols].axis('off')
+    fig.suptitle(title,fontsize=13);fig.tight_layout(rect=[0,0,1,.96])
+    with open(os.path.join(outdir,name+'.statistics.json'),'w') as f:json.dump({'note':STAT_NOTE,'tests':audit},f,indent=2)
+    _write_points(outdir,name,points)
+    svg=_save_fig(fig,outdir,name)
+    return svg,src_header,src_rows
+
+
+def _multi_boxplot(feat_data,feats,title,outdir,name,ncols=3):
+    return _multi_violin(feat_data,feats,title,outdir,name,ncols=ncols,style='box')
+
+
+def _single_bar(feat_data, feat, title, outdir, name, ref_line=None, ref_label=None):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    hv = [];first_group=None
+    for g in ('prohgt', 'eukhgt', 'hgt', 'HGT'):
+        if first_group is None and feat_data[feat].get(g):first_group=g
+        hv += feat_data[feat].get(g, [])
+    val = hv[0] if hv else float('nan')
+    fig, ax = plt.subplots(figsize=(3.0, 3.4))
+    ax.bar([feat], [val], color=HGT_C, width=0.35)
+    if ref_line is not None:
+        ax.axhline(ref_line, color='#94a3b8', linestyle='--', linewidth=1.2, label=ref_label)
+        ax.legend(fontsize=8)
+    ax.text(0, val + (val * 0.03 if val else 0.02), '%.4f' % val, ha='center', fontsize=10)
+    ax.set_ylim(0, max(val * 1.5, ref_line * 1.2 if ref_line else 1.0))
+    ax.set_ylabel(feat, fontsize=9)
+    ax.set_title(title, fontsize=11, fontweight='bold')
+    ax.tick_params(labelsize=8)
+    svg = _save_fig(fig, outdir, name)
+    src_header = ['feature', 'type', 'value']
+    src_rows = [[feat, 'HGT', val]]
+    _write_points(outdir,name,[_plot_point(feat_data,feat,first_group,0,val,0,name)] if hv else [])
+    return svg, src_header, src_rows
+
+
+# ---------------------------------------------------------------------------
+# HGT summary (concise) + detail (full annotation, term-linked)
+# ---------------------------------------------------------------------------
+def hgt_summary(workdir):
+    p = _find(workdir, 'HGT_final_info.txt')
+    if not p:
+        p = _find_glob(workdir, 'HGT_*.info.txt')
+    if not p:
+        return None
+    header, rows = _read_tsv(p)
+    if not rows:
+        return None
+    cols = [h.lstrip('#').strip() for h in header]
+    out_rows = []
+    for r in rows:
+        if len(r) < len(cols):
+            r = r + [''] * (len(cols) - len(r))
+        out_rows.append(r[:len(cols)])
+    return cols, out_rows
+
+
+def _col_idx(cols, name):
+    for i, c in enumerate(cols):
+        if c.lower() == name.lower():
+            return i
+    return None
+
+
+def _summary_rows(cols, rows):
+    i_short = _col_idx(cols, 'Shortname')
+    i_role = _col_idx(cols, 'Role')
+    i_donor = _col_idx(cols, 'DonorNode')
+    i_recep = _col_idx(cols, 'ReceptorNode')
+    i_short = i_short if i_short is not None else 1
+    i_role = i_role if i_role is not None else 2
+
+    header = ['Short Name', 'Role', 'Lineages / direction', 'Detail', 'Tree']
+    link_rows = []
+    detail_map = {}
+    for r in rows:
+        gene = r[i_short] if i_short < len(r) else ''
+        role = r[i_role] if i_role < len(r) else ''
+        donor = r[i_donor] if i_donor is not None and i_donor < len(r) else ''
+        recep = r[i_recep] if i_recep is not None and i_recep < len(r) else ''
+        if role not in ('asDonor', 'asReceptor'):
+            qi, pi = _col_idx(cols, 'QueryNode'), _col_idx(cols, 'PartnerNode')
+            qnode = r[qi] if qi is not None and qi < len(r) else 'NA'
+            pnode = r[pi] if pi is not None and pi < len(r) else 'NA'
+            dr = '%s &mdash; %s <span class="badge">direction unresolved</span>' % (
+                _html.escape(qnode), _html.escape(pnode))
+        else:
+            dr = ('<span class="badge bd-red">%s</span>'
+                  '<span class="arr">&rarr;</span>'
+                  '<span class="badge bd-blue">%s</span>'
+                  % (_html.escape(donor), _html.escape(recep)))
+        detail = '<a class="btn b-outline-primary" href="#detail-%s">Detail</a>' % _html.escape(gene)
+        tree = '<a class="btn b-outline-success" href="#tree-%s">Tree</a>' % _html.escape(gene)
+        link_rows.append([gene, role, dr, detail, tree])
+        detail_map[gene] = (cols, r)
+    return header, link_rows, detail_map
+
+
+# term -> database URL
+TERM_KIND = {
+    'GOTerm': 'go', 'KEGGTerm': 'kegg', 'PfamTerm': 'pfam', 'EGGNOGTerm': 'eggnog',
+    'PANTHERTerm': 'panther', 'SuperFamilyTerm': 'superfamily',
+    'InterproscanTerm': 'interpro', 'KO': 'ko',
+}
+
+
+def _term_url(ident, kind):
+    if kind == 'go' and ident.startswith('GO:'):
+        return 'https://amigo.geneontology.org/amigo/term/' + ident
+    if kind == 'kegg' and ':' in ident:
+        return 'https://www.genome.jp/entry/' + ident
+    if kind == 'ko' and re.match(r'^K\d{5}$', ident):
+        return 'https://www.genome.jp/entry/' + ident
+    if kind == 'pfam' and ident.startswith('PF'):
+        return 'https://pfam.xfam.org/family/' + ident
+    if kind == 'interpro' and ident.startswith('IPR'):
+        return 'https://www.ebi.ac.uk/interpro/entry/InterPro/' + ident
+    if kind == 'panther' and ident.startswith('PTHR'):
+        base = ident.split(':')[0]
+        return 'https://www.pantherdb.org/panther/family.do?clsAccession=' + base
+    if kind == 'superfamily' and ident.startswith('SSF'):
+        return 'http://supfam.org/SUPERFAMILY/cgi-bin/scop.cgi?ipid=' + ident
+    if kind == 'eggnog' and re.match(r'^(KOG|COG|ENOG|arCOG)\w*', ident):
+        return 'https://www.ncbi.nlm.nih.gov/research/cog/cog/' + ident
+    return None
+
+
+def _linkify_terms(text, kind):
+    if text is None or text in ('', 'NA', '.', 'None', 'none'):
+        return _html.escape(str(text)) if text else ''
+    parts = [p.strip() for p in text.split(';') if p.strip()]
+    out = []
+    for p in parts:
+        m = re.match(r'(\S+)\s*(.*)', p)
+        if not m:
+            out.append(_html.escape(p))
+            continue
+        ident, desc = m.group(1), m.group(2)
+        url = _term_url(ident, kind)
+        if url:
+            out.append('<a href="%s" target="_blank" rel="noopener">%s</a> %s'
+                       % (_html.escape(url, quote=True), _html.escape(ident), _html.escape(desc)))
+        else:
+            out.append(_html.escape(p))
+    return '; '.join(out)
+
+
+# ---------------------------------------------------------------------------
+# flanking SVG
+# ---------------------------------------------------------------------------
+def flanking_svg(workdir):
+    svg = _find(workdir, 'HGT_filtered__flanking_info.svg', 'compare/HGT_filtered__flanking_info.svg')
+    if svg:
+        with open(svg) as f:
+            return f.read()
+    info = _find(workdir, 'HGT_filtered__flanking_info', 'compare/HGT_filtered__flanking_info')
+    if info:
+        return _draw_flanking(info)
+    return ''
+
+
+def _draw_flanking(info_path):
+    rows = []
+    header = []
+    with open(info_path) as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith('gene'):
+                header = line.split('\t')[1:]
+                continue
+            rows.append(line.split('\t'))
+    if not rows:
+        return ''
+    colors = {'1': '#FF00CC', '2': '#0099FF', '3': '#999999',
+              '4': '#FF0000', '5': '#00CC33', '6': '#FFFF00'}
+    parts = []
+    y = 40
+    for r in rows:
+        parts.append('<text x="20" y="%d" font-size="11">%s</text>' % (y, r[0]))
+        x = 220
+        for idx_c, cell in enumerate(r[1:]):
+            code = cell[0] if cell else '3'
+            col_name = header[idx_c] if idx_c < len(header) else ''
+            if col_name == 'HGT' and code in ('4', '5'):
+                code = '4'
+            elif col_name != 'HGT' and code in ('4', '5'):
+                code = '5'
+            name = cell[2:-1] if len(cell) > 3 else cell
+            fill = colors.get(code, '#999999')
+            parts.append('<rect x="%d" y="%d" width="22" height="10" rx="4" fill="%s" stroke="#000"/>'
+                         % (x, y - 8, fill))
+            parts.append('<text x="%d" y="%d" font-size="8">%s</text>' % (x, y + 14, name))
+            x += 26
+        y += 32
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d">'
+            '<rect width="100%%" height="100%%" fill="#ffffff"/>%s</svg>'
+            % (max(600, x), y + 20, ''.join(parts)))
+
+
+# ---------------------------------------------------------------------------
+# evolutionary tree: rectangular, full leaf names, larger font, support values
+# ---------------------------------------------------------------------------
+def _parse_newick(s):
+    s = s.strip()
+    if s.endswith(';'):
+        s = s[:-1]
+    pos = [0]
+
+    def parse_label():
+        name = ''
+        while pos[0] < len(s) and s[pos[0]] not in ',):;':
+            name += s[pos[0]]
+            pos[0] += 1
+        name = name.strip().strip("'\"")
+        bl = None
+        if pos[0] < len(s) and s[pos[0]] == ':':
+            pos[0] += 1
+            num = ''
+            while pos[0] < len(s) and s[pos[0]] not in ',):;':
+                num += s[pos[0]]
+                pos[0] += 1
+            try:
+                bl = float(num)
+            except ValueError:
+                bl = None
+        return name, bl
+
+    def parse_node():
+        if pos[0] < len(s) and s[pos[0]] == '(':
+            pos[0] += 1
+            children = []
+            while True:
+                children.append(parse_node())
+                if pos[0] < len(s) and s[pos[0]] == ',':
+                    pos[0] += 1
+                    continue
+                if pos[0] < len(s) and s[pos[0]] == ')':
+                    pos[0] += 1
+                    break
+                raise ValueError('bad newick near %d' % pos[0])
+            name, bl = parse_label()
+            return {'children': children, 'name': name, 'bl': bl}
+        name, bl = parse_label()
+        return {'children': None, 'name': name, 'bl': bl}
+
+    return parse_node()
+
+
+def _count_leaves(node):
+    if node['children'] is None:
+        return 1
+    return sum(_count_leaves(c) for c in node['children'])
+
+
+def _layout_rect(node, leaf_counter, x=0.0):
+    if node['children'] is None:
+        node['_x'] = x
+        node['_y'] = leaf_counter[0]
+        leaf_counter[0] += 1
+        return
+    for c in node['children']:
+        _layout_rect(c, leaf_counter, x + (node['bl'] if node['bl'] else 0.0))
+    node['_x'] = x
+    node['_y'] = sum(c['_y'] for c in node['children']) / len(node['children'])
+
+
+def _collect_leaves(node, leaves):
+    if node['children'] is None:
+        leaves.append(node)
+    else:
+        for c in node['children']:
+            _collect_leaves(c, leaves)
+
+
+def _draw_rect_edges(node, ax):
+    if node['children'] is None:
+        return
+    for c in node['children']:
+        ax.plot([node['_x'], c['_x']], [node['_y'], c['_y']], '-',
+                color='#64748b', linewidth=1.2)
+        _draw_rect_edges(c, ax)
+    if node['name']:
+        try:
+            sup = float(node['name'])
+            if sup < 1.0:
+                ax.text(node['_x'], node['_y'], '%.2f' % sup, fontsize=7,
+                        color='#7c3aed', va='center', ha='right', fontweight='bold')
+        except ValueError:
+            pass
+
+
+def _leaf_label(name):
+    # full name minus @@taxid
+    return name.split('@@')[0]
+
+
+def render_tree(treefile, outdir, name, highlight=None):
+    """highlight: dict {leaf_name_or_substring: color}; exact match first, then substring."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    with open(treefile) as f:
+        nwk = f.read().strip()
+    if not nwk:
+        return ''
+    try:
+        root = _parse_newick(nwk)
+    except Exception as e:
+        print('[visualization] tree parse failed %s: %s' % (name, e), file=sys.stderr)
+        return ''
+    total = _count_leaves(root)
+    if total == 0:
+        return ''
+    leaf_counter = [0]
+    _layout_rect(root, leaf_counter)
+    leaves = []
+    _collect_leaves(root, leaves)
+    max_x = max((l['_x'] for l in leaves), default=1.0) or 1.0
+    fig, ax = plt.subplots(figsize=(18, max(6.0, total * 0.22)))
+    _draw_rect_edges(root, ax)
+    highlight = highlight or {}
+    for l in leaves:
+        full = _leaf_label(l['name'])
+        color, fw = '#0f172a', 'normal'
+        if full in highlight:
+            color, fw = highlight[full], 'bold'
+        else:
+            for key, c in highlight.items():
+                if key and key in full:
+                    color, fw = c, 'bold'
+                    break
+        ax.text(l['_x'], l['_y'], full, fontsize=8, va='center', ha='left',
+                color=color, fontweight=fw)
+    ax.set_xlabel('branch length', fontsize=10)
+    ax.set_yticks([])
+    for sp in ('top', 'right', 'left'):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(labelsize=8)
+    ax.set_xlim(0, max_x * 1.35)  # room for leaf labels
+    fig.tight_layout()
+    return _save_fig(fig, outdir, name)
+
+
+def tree_plots(workdir, outdir, genes, query_names=None, mmsh_in_names=None):
+    """query_names -> red leaves; mmsh_in_names -> green leaves."""
+    import glob
+    results = []
+    for gene in genes:
+        pattern = os.path.join(workdir, 'treedir', '*.%s@@*.treefile' % gene)
+        hits = glob.glob(pattern)
+        if not hits:
+            all_tf = glob.glob(os.path.join(workdir, 'treedir', '*.treefile'))
+            hits = [t for t in all_tf if gene in os.path.basename(t)]
+        if hits:
+            highlight = {}
+            for q in (query_names or []):
+                highlight[q] = HGT_C  # query red
+            for n in (mmsh_in_names or []):
+                highlight[n.split('@@')[0]] = MMSH_C  # MMSH_IN green
+            svg = render_tree(hits[0], outdir,
+                              'tree_' + re.sub(r'[^A-Za-z0-9_.-]', '_', gene),
+                              highlight=highlight)
+            if svg:
+                results.append((gene, svg, hits[0]))
+    return results
+
+
+# ---------------------------------------------------------------------------
+# compare data
+# ---------------------------------------------------------------------------
+COMPARE_CATEGORIES = [
+    ('compare_codon_usage', 'Codon usage & composition',
+     ['cds_gc', 'gc_skew', 'cpg', 'tpa', 'rscu_dist']),
+    ('compare_function_motif', 'Function motif (Pfam)',
+     ['pfam_n', 'pfam_types', 'domain_density']),
+    ('compare_gene_structure', 'Gene structure',
+     ['prot_len', 'exon_n', 'ss5_score', 'ss3_score', 'utr5', 'utr3']),
+    ('compare_intron', 'Intron features',
+     ['intron_n', 'intron_gc', 'intron_len', 'intron_ppt', 'intron_bp', 'intron_relpos']),
+]
+
+
+def _load_compare(gf_path):
+    header, rows = _read_tsv(gf_path);data = PlotData()
+    if not rows or len(header)<3:return data
+    feat_keys=header[2:]
+    for k in feat_keys:data[k]={g:[] for g in GROUP_ORDER}
+    info=os.path.join(os.path.dirname(os.path.dirname(gf_path)),'HGT_final_info.txt')
+    cls=classifications(info) if os.path.isfile(info) else {};loci=_locus_map(os.path.dirname(info))
+    for rowno,r in enumerate(rows,2):
+        if len(r)<3:continue
+        group=cls.get(r[0],r[1])
+        if group not in GROUP_ORDER:continue
+        for i,k in enumerate(feat_keys):
+            try:v=float(r[2+i])
+            except (ValueError,TypeError,IndexError):continue
+            if not math.isfinite(v):continue
+            unit=loci.get(r[0],r[0]);data[k][group].append(v)
+            data.units.setdefault(k,{}).setdefault(group,[]).append(unit)
+            _point(data,k,group,r[0],unit,gf_path,[rowno],[v])
+    return data
+
+
+def _load_mmsh(mf_path):
+    header,rows=_read_tsv(mf_path);data=PlotData({k:{'MMSH':[]} for k in header});seen=set();associations=defaultdict(list)
+    for r in rows:
+        rec=dict(zip(header,r));q=rec.get('gene_id');name=rec.get('mmsh_name')
+        if q and q not in associations[name]:associations[name].append(q)
+    for rowno,r in enumerate(rows,2):
+        rec=dict(zip(header,r));name=rec.get('mmsh_name')
+        if not name or name in seen:continue
+        seen.add(name)
+        for k,v in rec.items():
+            try:value=float(v)
+            except (ValueError,TypeError):continue
+            if not math.isfinite(value):continue
+            data[k]['MMSH'].append(value);data.units.setdefault(k,{}).setdefault('MMSH',[]).append(name)
+            _point(data,k,'MMSH',name,name,mf_path,[rowno],[value],associated_queries=associations[name],aggregation='unique_reference_protein')
+    return data
+
+
+def _load_euk_mmsh(mf_path, info_path=''):
+    """Load strictly eukaryotic MSMH_OUT features (for Intron comparisons: Euk-HGT vs CORE vs MSMH_OUT)."""
+    from lib.taxonomy_canonical import domain_cohort_of_leaf
+    euk_q = set()
+    if info_path and os.path.isfile(info_path):
+        euk_q = {sn for sn, c in classifications(info_path).items() if c == 'eukhgt'}
+    header, rows = _read_tsv(mf_path)
+    data = PlotData({k: {'MSMH_OUT': []} for k in header})
+    seen = set()
+    associations = defaultdict(list)
+    eligible_rows = []
+    for rowno, r in enumerate(rows, 2):
+        rec = dict(zip(header, r))
+        q = rec.get('gene_id', '')
+        name = rec.get('mmsh_name', '')
+        if not name:
+            continue
+        s_cls = rec.get('source_class', '') or domain_cohort_of_leaf(name)
+        if s_cls != 'eukhgt' and q not in euk_q:
+            continue
+        if q and q not in associations[name]:
+            associations[name].append(q)
+        eligible_rows.append((rowno, rec, name))
+    for rowno, rec, name in eligible_rows:
+        if name in seen:
+            continue
+        seen.add(name)
+        for k, v in rec.items():
+            try:
+                value = float(v)
+            except (ValueError, TypeError):
+                continue
+            if not math.isfinite(value):
+                continue
+            data[k]['MSMH_OUT'].append(value)
+            data.units.setdefault(k, {}).setdefault('MSMH_OUT', []).append(name)
+            _point(data, k, 'MSMH_OUT', name, name, mf_path, [rowno], [value],
+                   associated_queries=associations[name], aggregation='unique_reference_protein')
+    return data
+
+
+def _matched_features(gf, mf, features, query_filter=None, group_label='HGT'):
+    gh, gr = _read_tsv(gf)
+    mh, mr = _read_tsv(mf)
+    query = {r[0]: dict(zip(gh, r)) for r in gr if not query_filter or query_filter(r[0])}
+    grouped = defaultdict(list)
+    for r in mr:
+        rec = dict(zip(mh, r))
+        if not query_filter or query_filter(rec.get('gene_id', '')):
+            grouped[rec.get('mmsh_name')].append(rec)
+    paired = {}
+    loci = _locus_map(os.path.dirname(os.path.dirname(gf)))
+    for k in features:
+        pairs = []
+        for name, records in grouped.items():
+            by_locus = defaultdict(list)
+            refs = set()
+            for r in records:
+                try:
+                    q = float(query[r['gene_id']][k])
+                    v = float(r[k])
+                    if math.isfinite(q) and math.isfinite(v):
+                        by_locus[loci.get(r['gene_id'], r['gene_id'])].append(q)
+                        refs.add(v)
+                except (KeyError, TypeError, ValueError):
+                    pass
+            if len(refs) > 1:
+                raise ValueError('Conflicting feature for reused MSMH_OUT: ' + str(name))
+            vals = [sum(v) / len(v) for v in by_locus.values()]
+            if vals and refs:
+                pairs.append((sum(vals) / len(vals), next(iter(refs))))
+        paired[k] = {frozenset((group_label, 'MSMH_OUT')): pairs}
+    return paired
+
+
+def _parse_interval_midpoint(raw):
+    if not raw or raw in ('NA', '.', '-'):
+        return None
+    m = re.fullmatch(r'\s*([0-9.eE+-]+)\s*-\s*([0-9.eE+-]+)\s*', str(raw))
+    if m:
+        lo, hi = float(m.group(1)), float(m.group(2))
+        if math.isfinite(lo) and math.isfinite(hi) and 0.0 <= lo <= hi:
+            return lo, hi, 0.5 * (lo + hi)
+    try:
+        v = float(raw)
+        if math.isfinite(v) and v >= 0.0:
+            return v, v, v
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def _adaptive_evolution_scatter(workdir, gf_path, outdir, name='compare_adaptive_evolution'):
+    """Per-gene scatter + OLS linear regression of dN/dS (vs MSMH_OUT) against timeHGT midpoint (Mya)."""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from scipy import stats as sp_stats
+
+    info_path = _find(workdir, 'HGT_final_info.txt')
+    cls = classifications(info_path) if info_path else {}
+    time_by_gene = {}
+    if info_path and os.path.isfile(info_path):
+        hdr, info_rows = _read_tsv(info_path)
+        cols = [c.lstrip('#').strip() for c in hdr]
+        i_short = _col_idx(cols, 'Shortname')
+        i_time = _col_idx(cols, 'timeHGT')
+        if i_short is not None and i_time is not None:
+            for r in info_rows:
+                if max(i_short, i_time) < len(r):
+                    parsed = _parse_interval_midpoint(r[i_time])
+                    if parsed is not None:
+                        time_by_gene[r[i_short]] = (r[i_time], *parsed)
+
+    # Also check HGT_time_info.txt if present
+    tinfo = _find(workdir, 'compare/HGT_time_info.txt', 'HGT_time_info.txt')
+    if tinfo and os.path.isfile(tinfo):
+        thdr, trows = _read_tsv(tinfo)
+        tcols = [c.lstrip('#').strip() for c in thdr]
+        i_sn = _col_idx(tcols, 'Shortname')
+        i_ht = _col_idx(tcols, 'HGTtime(Mya)')
+        if i_sn is not None and i_ht is not None:
+            for r in trows:
+                if max(i_sn, i_ht) < len(r) and r[i_sn] not in time_by_gene:
+                    parsed = _parse_interval_midpoint(r[i_ht])
+                    if parsed is not None:
+                        time_by_gene[r[i_sn]] = (r[i_ht], *parsed)
+
+    gh, gr = _read_tsv(gf_path)
+    i_gid = _col_idx(gh, 'gene_id')
+    i_typ = _col_idx(gh, 'type')
+    i_dnds = _col_idx(gh, 'dnds')
+    if i_gid is None or i_dnds is None:
+        return None
+
+    dated_points = []
+    undated_dnds = []
+    loci = _locus_map(workdir)
+    for rowno, r in enumerate(gr, 2):
+        if max(i_gid, i_dnds) >= len(r):
+            continue
+        gid = r[i_gid]
+        grp = cls.get(gid, r[i_typ] if i_typ is not None and i_typ < len(r) else 'hgt')
+        if grp not in ('prohgt', 'eukhgt', 'virhgt', 'hgt'):
+            continue
+        try:
+            omega = float(r[i_dnds])
+        except (ValueError, TypeError):
+            continue
+        if not math.isfinite(omega) or omega < 0.0:
+            continue
+        if gid in time_by_gene:
+            raw_iv, lo, hi, mid = time_by_gene[gid]
+            dated_points.append({
+                'gene_id': gid, 'group': grp, 'rowno': rowno,
+                'raw_time': raw_iv, 'younger': lo, 'older': hi, 'midpoint': mid, 'dnds': omega,
+                'locus': loci.get(gid, gid),
+            })
+        else:
+            undated_dnds.append({'gene_id': gid, 'group': grp, 'rowno': rowno, 'dnds': omega, 'locus': loci.get(gid, gid)})
+
+    if not dated_points and not undated_dnds:
+        return None
+
+    cohort_labels = {'prohgt': 'Pro-HGT', 'eukhgt': 'Euk-HGT', 'virhgt': 'Vir-HGT', 'hgt': 'HGT'}
+    fig, ax = plt.subplots(figsize=(6.2, 4.4))
+    plot_points = []
+    stat_summary = {'figure': name, 'method': 'OLS linear regression of per-gene dN/dS vs timeHGT midpoint (Mya)'}
+
+    if dated_points:
+        xs = np.array([p['midpoint'] for p in dated_points], dtype=float)
+        ys = np.array([p['dnds'] for p in dated_points], dtype=float)
+
+        # Draw subtle horizontal recipient-stem interval whiskers + colored cohort points
+        by_grp = defaultdict(list)
+        for idx_p, p in enumerate(dated_points):
+            by_grp[p['group']].append(p)
+            ax.plot([p['younger'], p['older']], [p['dnds'], p['dnds']],
+                    color='#cbd5e1', lw=1.0, alpha=0.75, zorder=2)
+            plot_points.append({
+                'figure': name, 'feature': 'dnds_vs_timeHGT', 'group': cohort_labels.get(p['group'], p['group']),
+                'point_index': idx_p + 1, 'x': round(p['midpoint'], 6), 'value': round(p['dnds'], 6),
+                'sample_id': p['gene_id'], 'unit_id': p['locus'], 'source_group': p['group'],
+                'aggregation': 'per_gene_midpoint',
+                'source_file': os.path.basename(os.path.dirname(gf_path)) + '/' + os.path.basename(gf_path),
+                'source_rows': [p['rowno']], 'input_record_ids': [p['gene_id']],
+                'input_values': [p['dnds'], p['younger'], p['older']], 'associated_queries': [p['raw_time']],
+            })
+
+        for g in ('prohgt', 'eukhgt', 'virhgt', 'hgt'):
+            pts = by_grp.get(g)
+            if not pts:
+                continue
+            ax.scatter(
+                [p['midpoint'] for p in pts], [p['dnds'] for p in pts],
+                s=38, c=GROUP_COLORS.get(g, HGT_C), alpha=0.88,
+                edgecolors='white', linewidths=0.6, zorder=4,
+                label='%s (n=%d)' % (cohort_labels.get(g, g), len(pts)),
+            )
+
+        n_pts = len(dated_points)
+        r2_val = float('nan')
+        p_val = float('nan')
+        slope_val = float('nan')
+        intercept_val = float('nan')
+        if n_pts >= 3 and np.std(xs) > 1e-9 and np.std(ys) > 1e-9:
+            lr = sp_stats.linregress(xs, ys)
+            slope_val, intercept_val = float(lr.slope), float(lr.intercept)
+            r2_val = float(lr.rvalue ** 2)
+            p_val = float(lr.pvalue)
+            x_grid = np.linspace(float(np.min(xs)), float(np.max(xs)), 120)
+            y_hat = intercept_val + slope_val * x_grid
+            ax.plot(x_grid, y_hat, color='#1e293b', lw=1.8, zorder=5, label='Linear fit')
+            # 95% confidence band around regression line
+            dof = n_pts - 2
+            resid = ys - (intercept_val + slope_val * xs)
+            s_err = math.sqrt(float(np.sum(resid ** 2)) / dof) if dof > 0 else 0.0
+            s_xx = float(np.sum((xs - np.mean(xs)) ** 2))
+            if s_err > 0.0 and s_xx > 0.0:
+                t_crit = float(sp_stats.t.ppf(0.975, dof))
+                se_line = s_err * np.sqrt(1.0 / n_pts + ((x_grid - np.mean(xs)) ** 2) / s_xx)
+                ax.fill_between(x_grid, np.maximum(0.0, y_hat - t_crit * se_line), y_hat + t_crit * se_line,
+                                color='#64748b', edgecolor='none', linewidth=0, alpha=0.12, zorder=3, label='95% CI')
+            p_txt = ('P = %.2e' % p_val) if p_val < 0.001 else ('P = %.4f' % p_val)
+            stat_box = 'R² = %.4f\n%s\nslope = %.3e\nn = %d' % (r2_val, p_txt, slope_val, n_pts)
+        else:
+            stat_box = 'n = %d dated HGT pair(s)\n(OLS R² / P requires n >= 3)' % n_pts
+
+        stat_summary.update(n=n_pts, slope=slope_val if math.isfinite(slope_val) else None,
+                            intercept=intercept_val if math.isfinite(intercept_val) else None,
+                            r_squared=r2_val if math.isfinite(r2_val) else None,
+                            p_value=p_val if math.isfinite(p_val) else None,
+                            undated_dnds_genes=len(undated_dnds))
+        if float(np.max(ys)) >= 0.75:
+            ax.axhline(1.0, color='#94a3b8', linestyle='--', linewidth=1.1, zorder=1, label='Neutral (dN/dS = 1)')
+        ax.text(0.97, 0.96, stat_box, transform=ax.transAxes, ha='right', va='top', fontsize=8.5,
+                bbox=dict(boxstyle='round,pad=0.35', facecolor='#f8fafc', edgecolor='#cbd5e1', alpha=0.92), zorder=6)
+        x_all_lo = min(p['younger'] for p in dated_points)
+        x_all_hi = max(p['older'] for p in dated_points)
+        x_pad = max((x_all_hi - x_all_lo) * 0.08, 25.0)
+        y_max = max(float(np.max(ys)) * 1.22, 0.25)
+        ax.set_xlim(max(0.0, x_all_lo - x_pad), x_all_hi + x_pad)
+        ax.set_ylim(0.0, y_max)
+        ax.set_xlabel('HGT age midpoint — timeHGT (Mya)', fontsize=9.5)
+        ax.set_ylabel('dN/dS (vs MSMH_OUT homolog)', fontsize=9.5)
+        ax.set_title('Adaptive evolution: per-gene dN/dS vs HGT age (timeHGT)', fontsize=10.5, fontweight='bold')
+        ax.legend(loc='upper left', frameon=True, facecolor='white', framealpha=0.88, fontsize=7.5)
+        src_header = ['gene_id', 'cohort', 'timeHGT_Mya', 'timeHGT_midpoint_Mya', 'dN_dS', 'OLS_R2', 'OLS_P', 'n_dated']
+        r2_cell = round(r2_val, 6) if math.isfinite(r2_val) else 'NA'
+        p_cell = round(p_val, 6) if math.isfinite(p_val) else 'NA'
+        src_rows = [
+            [p['gene_id'], cohort_labels.get(p['group'], p['group']), p['raw_time'],
+             round(p['midpoint'], 4), round(p['dnds'], 6), r2_cell, p_cell, n_pts]
+            for p in sorted(dated_points, key=lambda x: x['midpoint'])
+        ]
+    else:
+        # Fallback when --timeHGT was disabled: plot all per-gene dN/dS points across HGT cohorts
+        rng = np.random.default_rng(17)
+        by_grp = defaultdict(list)
+        for p in undated_dnds:
+            by_grp[p['group']].append(p)
+        present = [(g, cohort_labels.get(g, g), GROUP_COLORS.get(g, HGT_C), by_grp[g])
+                   for g in ('prohgt', 'eukhgt', 'virhgt', 'hgt') if by_grp.get(g)]
+        for idx_g, (g, lbl, col, pts) in enumerate(present, 1):
+            vals = [p['dnds'] for p in pts]
+            xs = idx_g + rng.normal(0.0, 0.055, len(vals))
+            ax.scatter(xs, vals, s=28, c=col, alpha=0.8, edgecolors='white', linewidths=0.5, zorder=4)
+            for idx_p, (p, xv) in enumerate(zip(pts, xs)):
+                plot_points.append({
+                    'figure': name, 'feature': 'dnds', 'group': lbl, 'point_index': idx_p + 1,
+                    'x': float(xv), 'value': round(p['dnds'], 6), 'sample_id': p['gene_id'],
+                    'unit_id': p['locus'], 'source_group': g, 'aggregation': 'per_gene',
+                    'source_file': os.path.basename(os.path.dirname(gf_path)) + '/' + os.path.basename(gf_path),
+                    'source_rows': [p['rowno']], 'input_record_ids': [p['gene_id']],
+                    'input_values': [p['dnds']], 'associated_queries': [],
+                })
+        ax.set_xticks(range(1, len(present) + 1))
+        ax.set_xticklabels(['%s\n(n=%d)' % (lbl, len(pts)) for _, lbl, _, pts in present], fontsize=8.5)
+        ax.set_ylabel('dN/dS (vs MSMH_OUT homolog)', fontsize=9.5)
+        ax.set_title('Adaptive evolution: per-gene dN/dS (timeHGT unavailable)', fontsize=10.5, fontweight='bold')
+        src_header = ['gene_id', 'cohort', 'timeHGT_Mya', 'dN_dS']
+        src_rows = [[p['gene_id'], cohort_labels.get(p['group'], p['group']), 'NA', round(p['dnds'], 6)] for p in undated_dnds]
+        stat_summary.update(n=0, undated_dnds_genes=len(undated_dnds))
+
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    ax.grid(True, color='#f1f5f9', lw=0.7, zorder=0)
+    ax.tick_params(labelsize=8.5)
+    fig.tight_layout()
+    with open(os.path.join(outdir, name + '.statistics.json'), 'w') as sf:
+        json.dump(stat_summary, sf, indent=2)
+    _write_points(outdir, name, plot_points)
+    svg = _save_fig(fig, outdir, name)
+    return svg, src_header, src_rows
+
+
+def _build_nonintron_compare_plotdata(data, mmsh, feats):
+    out = PlotData()
+    hg = ('prohgt', 'eukhgt', 'virhgt', 'hgt')
+    for k in feats:
+        out[k] = {
+            'HGT': sum((data[k].get(g, []) for g in hg), []),
+            'Pro-HGT': list(data[k].get('prohgt', [])),
+            'Euk-HGT': list(data[k].get('eukhgt', [])),
+            'CORE': list(data[k].get('core', [])),
+            'MSMH_OUT': list(mmsh.get(k, {}).get('MMSH', [])) if mmsh else [],
+        }
+        out.units[k] = {
+            'HGT': sum((data.units.get(k, {}).get(g, []) for g in hg), []),
+            'Pro-HGT': list(data.units.get(k, {}).get('prohgt', [])),
+            'Euk-HGT': list(data.units.get(k, {}).get('eukhgt', [])),
+            'CORE': list(data.units.get(k, {}).get('core', [])),
+            'MSMH_OUT': list(mmsh.units.get(k, {}).get('MMSH', [])) if mmsh else [],
+        }
+        out.points[k] = {
+            'HGT': sum((data.points.get(k, {}).get(g, []) for g in hg), []),
+            'Pro-HGT': list(data.points.get(k, {}).get('prohgt', [])),
+            'Euk-HGT': list(data.points.get(k, {}).get('eukhgt', [])),
+            'CORE': list(data.points.get(k, {}).get('core', [])),
+            'MSMH_OUT': list(mmsh.points.get(k, {}).get('MMSH', [])) if mmsh else [],
+        }
+    return out
+
+
+def _build_euk_intron_compare_plotdata(data, euk_mmsh, feats):
+    out = PlotData()
+    has_euk = any(data.get(k, {}).get('eukhgt') for k in feats)
+    hg = ('prohgt', 'eukhgt', 'virhgt', 'hgt')
+    for k in feats:
+        out[k] = {
+            'Euk-HGT': list(data[k].get('eukhgt', [])),
+            'CORE': list(data[k].get('core', [])),
+            'MSMH_OUT': list(euk_mmsh.get(k, {}).get('MSMH_OUT', [])) if euk_mmsh else [],
+        }
+        out.units[k] = {
+            'Euk-HGT': list(data.units.get(k, {}).get('eukhgt', [])),
+            'CORE': list(data.units.get(k, {}).get('core', [])),
+            'MSMH_OUT': list(euk_mmsh.units.get(k, {}).get('MSMH_OUT', [])) if euk_mmsh else [],
+        }
+        out.points[k] = {
+            'Euk-HGT': list(data.points.get(k, {}).get('eukhgt', [])),
+            'CORE': list(data.points.get(k, {}).get('core', [])),
+            'MSMH_OUT': list(euk_mmsh.points.get(k, {}).get('MSMH_OUT', [])) if euk_mmsh else [],
+        }
+        if not has_euk:
+            out[k]['HGT'] = sum((data[k].get(g, []) for g in hg), [])
+            out.units[k]['HGT'] = sum((data.units.get(k, {}).get(g, []) for g in hg), [])
+            out.points[k]['HGT'] = sum((data.points.get(k, {}).get(g, []) for g in hg), [])
+    return out, has_euk
+
+
+def compare_category_plots(workdir, outdir):
+    gf = _find(workdir, 'compare/gene_features.tsv', 'Compare/gene_features.tsv')
+    if not gf:
+        return []
+    data = _load_compare(gf)
+    if not data:
+        return []
+    mf = _find(workdir, 'compare/mmsh_features.tsv', 'Compare/mmsh_features.tsv')
+    mmsh = _load_mmsh(mf) if mf else PlotData()
+    info_p = _find(workdir, 'HGT_final_info.txt')
+    euk_mmsh = _load_euk_mmsh(mf, info_p) if mf else PlotData()
+    has_dedicated_codon = bool(_find(
+        workdir,
+        'compare/codonusage/Codon_usage_results.txt',
+        'Codon_usage/Codon_usage_results.txt',
+    ))
+    nonintron_groups = [
+        ('HGT', GROUP_COLORS['hgt']),
+        ('Pro-HGT', GROUP_COLORS['prohgt']),
+        ('Euk-HGT', GROUP_COLORS['eukhgt']),
+        ('CORE', CORE_C),
+        ('MSMH_OUT', MMSH_C),
+    ]
+    results = []
+    for name, title, feats in COMPARE_CATEGORIES:
+        if name == 'compare_codon_usage' and has_dedicated_codon:
+            continue
+        if name == 'compare_gene_structure' and 'cds_len' in data and 'cds_len' not in feats:
+            feats = ['cds_len'] + list(feats)
+        feats = [k for k in feats if k in data and any(data[k].values())]
+        if not feats:
+            continue
+        if name == 'compare_intron':
+            intron_pd, has_euk = _build_euk_intron_compare_plotdata(data, euk_mmsh, feats)
+            i_groups = (
+                [('Euk-HGT', GROUP_COLORS['eukhgt']), ('CORE', CORE_C), ('MSMH_OUT', MMSH_C)]
+                if has_euk else
+                [('HGT', GROUP_COLORS['hgt']), ('CORE', CORE_C), ('MSMH_OUT', MMSH_C)]
+            )
+            intron_title = 'Intron features: Euk-HGT vs CORE vs MSMH_OUT'
+            svg, src_header, src_rows = _multi_violin(
+                intron_pd, feats, intron_title, outdir, name, groups=i_groups, style='box'
+            )
+            results.append((name, intron_title, svg, src_header, src_rows))
+        else:
+            cat_pd = _build_nonintron_compare_plotdata(data, mmsh, feats)
+            cat_title = f'{title} (HGT vs CORE vs MSMH_OUT)'
+            svg, src_header, src_rows = _multi_violin(
+                cat_pd, feats, cat_title, outdir, name, groups=nonintron_groups, style='box'
+            )
+            results.append((name, cat_title, svg, src_header, src_rows))
+    adaptive = _adaptive_evolution_scatter(workdir, gf, outdir, 'compare_adaptive_evolution')
+    if adaptive is not None:
+        svg, src_header, src_rows = adaptive
+        results.append(('compare_adaptive_evolution', 'Adaptive evolution (dN/dS vs timeHGT)',
+                        svg, src_header, src_rows))
+    return results
+
+
+def mmsh_comparison_plots(workdir, outdir):
+    """Three-group non-intron comparison: HGT vs CORE vs MSMH_OUT (violin + points)."""
+    gf = _find(workdir, 'compare/gene_features.tsv', 'Compare/gene_features.tsv')
+    mf = _find(workdir, 'compare/mmsh_features.tsv', 'Compare/mmsh_features.tsv')
+    if not gf or not mf:
+        return []
+    data = _load_compare(gf)
+    mmsh = _load_mmsh(mf)
+    if not data or not mmsh:
+        return []
+    common = [k for k in ['prot_len', 'cds_len', 'cds_gc', 'gc_skew', 'cpg', 'tpa',
+                          'rscu_dist', 'pfam_n', 'pfam_types', 'domain_density']
+              if k in data and k in mmsh and mmsh[k]['MMSH']]
+    if not common:
+        return []
+    merged = _three_group(data, mmsh, common)
+    groups = [('HGT', HGT_C), ('CORE', CORE_C), ('MSMH_OUT', MMSH_C)]
+    svg, src_header, src_rows = _multi_violin(
+        merged, common,
+        'Evolutionary feature comparison: HGT vs CORE vs MSMH_OUT',
+        outdir, 'compare_three_group',
+        ncols=3, groups=groups, paired=_matched_features(gf, mf, common, group_label='HGT'),
+    )
+    return [('compare_three_group', 'Evolutionary features: HGT vs CORE vs MSMH_OUT', svg, src_header, src_rows)]
+
+
+def comparison_table(workdir):
+    p = _find(workdir, 'compare/comparison_summary.tsv', 'Compare/comparison_summary.tsv')
+    if not p:
+        return None
+    header, rows = _read_tsv(p)
+    return (header, rows) if rows else None
+
+
+# ---------------------------------------------------------------------------
+# codon usage (Nc separate magnitude)
+# ---------------------------------------------------------------------------
+def _load_codon_raw(workdir):
+    p = _find(workdir, 'compare/codonusage/Codon_usage_results.txt', 'Codon_usage/Codon_usage_results.txt')
+    links = _find(workdir, 'compare/codonusage/Codon_usage.id_links.txt', 'Codon_usage/Codon_usage.id_links.txt')
+    if not p or not links:
+        return {}
+    hgt_ids = set(_read_ids(_find(workdir, 'HGTids.txt'))) if _find(workdir, 'HGTids.txt') else set()
+    core_ids = set(_read_ids(_find(workdir, 'COREids.txt'))) if _find(workdir, 'COREids.txt') else set()
+    if not hgt_ids and not core_ids:
+        return {}
+    p2pid = {}
+    with open(links) as f:
+        for line in f:
+            parts = line.rstrip('\n').split('\t')
+            if len(parts) >= 2 and parts[1]:
+                p2pid[parts[1]] = parts[0]
+    header, rows = _read_tsv(p)
+    if not rows:
+        return {}
+    cols = [h.strip() for h in header]
+    indices = ['Nc', 'CAI', 'CBI', 'Fop', 'GC3s', 'GC', 'Gravy', 'Aromo']
+    idx = {}
+    for ind in indices:
+        for i, c in enumerate(cols):
+            if c == ind:
+                idx[ind] = i
+                break
+    cls = {}
+    for pid in core_ids:
+        cls[pid] = 'core'
+    for pid in hgt_ids:
+        cls[pid] = 'hgt'
+    hgt_info = _find(workdir, 'HGT_final_info.txt')
+    if hgt_info:
+        cls.update(classifications(hgt_info))
+    data = PlotData({ind: {g: [] for g in GROUP_ORDER} for ind in indices if ind in idx});loci=_locus_map(workdir)
+    seen=set()
+    for rowno,r in enumerate(rows,2):
+        m = re.match(r'p_(\d+)_', r[0])
+        if not m:
+            continue
+        pid = p2pid.get('p_' + m.group(1))
+        if not pid or pid in seen:
+            continue
+        seen.add(pid)
+        typ = cls.get(pid)
+        if typ is None:
+            continue
+        for ind, i in idx.items():
+            try:
+                v = float(r[i])
+            except (ValueError, IndexError):
+                continue
+            if not math.isfinite(v):continue
+            data[ind][typ].append(v)
+            data.units.setdefault(ind,{}).setdefault(typ,[]).append(loci.get(pid,pid))
+            _point(data,ind,typ,pid,loci.get(pid,pid),p,[rowno],[v],[r[0]])
+    return data
+
+
+def codon_four_group_plots(workdir, outdir):
+    """Unified codon usage comparison: HGT (Pro-HGT, Euk-HGT), CORE, MSMH_OUT."""
+    raw = _load_codon_raw(workdir)
+    if not raw:
+        return []
+    mf = _find(workdir, 'compare/codonusage/MMSH_codon_features.tsv', 'Codon_usage/MMSH_codon_features.tsv')
+    mmsh = _load_mmsh(mf) if mf else PlotData()
+    indices = [k for k in ['Nc', 'CAI', 'CBI', 'Fop', 'GC3s', 'GC', 'Gravy', 'Aromo'] if k in raw]
+    if not indices:
+        return []
+    four = PlotData()
+    hg = ('prohgt', 'eukhgt', 'virhgt', 'hgt')
+    group_defs = [
+        ('HGT', GROUP_COLORS['hgt']),
+        ('Pro-HGT', GROUP_COLORS['prohgt']),
+        ('Euk-HGT', GROUP_COLORS['eukhgt']),
+        ('CORE', CORE_C),
+        ('MSMH_OUT', MMSH_C),
+    ]
+    map_src = {'Pro-HGT': 'prohgt', 'Euk-HGT': 'eukhgt', 'CORE': 'core'}
+    for ind in indices:
+        four[ind] = {}
+        four.units[ind] = {}
+        four.points[ind] = {}
+        four[ind]['HGT'] = sum((raw[ind].get(g, []) for g in hg), [])
+        four.units[ind]['HGT'] = sum((raw.units.get(ind, {}).get(g, []) for g in hg), [])
+        four.points[ind]['HGT'] = sum((raw.points.get(ind, {}).get(g, []) for g in hg), [])
+        for disp, src_key in map_src.items():
+            four[ind][disp] = list(raw[ind].get(src_key, []))
+            four.units[ind][disp] = list(raw.units.get(ind, {}).get(src_key, []))
+            four.points[ind][disp] = list(raw.points.get(ind, {}).get(src_key, []))
+        four[ind]['MSMH_OUT'] = list(mmsh.get(ind, {}).get('MMSH', []))
+        four.units[ind]['MSMH_OUT'] = list(mmsh.units.get(ind, {}).get('MMSH', []))
+        four.points[ind]['MSMH_OUT'] = list(mmsh.points.get(ind, {}).get('MMSH', []))
+
+    svg, h, rows = _multi_violin(
+        four, indices,
+        'Codon usage comparison: HGT (Pro-HGT / Euk-HGT) vs CORE vs MSMH_OUT',
+        outdir, 'codon_four_group', ncols=4, groups=group_defs,
+    )
+    return [('codon_four_group', 'Codon usage (HGT, Pro-HGT, Euk-HGT, CORE, MSMH_OUT)', svg, h, rows)]
+
+
+def codon_mmsh_comparison_plots(workdir, outdir):
+    return []
+
+
+def codon_usage_plots(workdir, outdir):
+    return codon_four_group_plots(workdir, outdir)
+
+
+# ---------------------------------------------------------------------------
+# intron (violin + Figure 4E splice-site motif sequence logo)
+# ---------------------------------------------------------------------------
+def _find_intron_feature_tsv(workdir):
+    for pat in ('compare/intron/*.intron_feature.tsv', 'Intron/*.intron_feature.tsv'):
+        p = _find_glob(workdir, pat)
+        if p:
+            return p
+    return ''
+
+
+def _load_intron_raw(workdir):
+    p = _find_intron_feature_tsv(workdir)
+    if not p:
+        return {}
+    header, rows = _read_tsv(p)
+    if not rows:
+        return {}
+    cols = [h.strip() for h in header]
+    i_type = None
+    for i, c in enumerate(cols):
+        if c.lower() == 'type':
+            i_type = i
+            break
+    if i_type is None:
+        return {}
+    num_feats = ['gc_content', 'length', 'ppt_score', 'rel_position']
+    idx = {}
+    for f_ in num_feats:
+        for i, c in enumerate(cols):
+            if c == f_:
+                idx[f_] = i
+                break
+    allowed_types = list(GROUP_ORDER) + ['msmh_out']
+    data = PlotData({f_: {g: [] for g in allowed_types} for f_ in num_feats if f_ in idx})
+    loci = _locus_map(workdir)
+    info = _find(workdir, 'HGT_final_info.txt')
+    cls = classifications(info) if info else {}
+    i_protein = cols.index('protein_id') if 'protein_id' in cols else None
+    if i_protein is None:
+        return {}
+    per_gene = defaultdict(lambda: defaultdict(list))
+    types = {}
+    inputs = defaultdict(lambda: defaultdict(list))
+    for rowno, r in enumerate(rows, 2):
+        pid = r[i_protein]
+        raw_t = r[i_type].strip().lower()
+        key = 'msmh_out' if raw_t in ('msmh_out', 'mmsh_out') else cls.get(pid, raw_t)
+        if key not in allowed_types:
+            continue
+        types[pid] = key
+        for f_, i in idx.items():
+            try:
+                v = float(r[i])
+                if math.isfinite(v):
+                    per_gene[pid][f_].append(v)
+                    inputs[pid][f_].append((rowno, r[cols.index("intron_id")] if "intron_id" in cols else pid, v))
+            except (ValueError, IndexError):
+                pass
+    for pid, features in per_gene.items():
+        for k, vals in features.items():
+            data[k][types[pid]].append(sum(vals) / len(vals))
+            data.units.setdefault(k, {}).setdefault(types[pid], []).append(loci.get(pid, pid))
+            records = inputs[pid][k]
+            _point(data, k, types[pid], pid, loci.get(pid, pid), p,
+                   [r[0] for r in records], vals, [r[1] for r in records], aggregation='mean_per_protein')
+
+    # Fallback: if intron_feature.tsv lacked msmh_out rows, pull eukaryotic MSMH_OUT intron means from mmsh_features.tsv
+    mf = _find(workdir, 'compare/mmsh_features.tsv', 'Compare/mmsh_features.tsv')
+    if mf and not any(data.get(f_, {}).get('msmh_out') for f_ in data):
+        euk_mmsh = _load_euk_mmsh(mf, info)
+        map_mf = {'gc_content': ('intron_gc', 100.0), 'length': ('intron_len', 1.0), 'ppt_score': ('intron_ppt', 1.0)}
+        for dst_k, (src_k, scale) in map_mf.items():
+            if dst_k in data and src_k in euk_mmsh and euk_mmsh[src_k].get('MSMH_OUT'):
+                scaled = [v * scale for v in euk_mmsh[src_k]['MSMH_OUT']]
+                data[dst_k]['msmh_out'] = scaled
+                data.units.setdefault(dst_k, {})['msmh_out'] = list(euk_mmsh.units.get(src_k, {}).get('MSMH_OUT', []))
+                pts = []
+                for pt, sv in zip(euk_mmsh.points.get(src_k, {}).get('MSMH_OUT', []), scaled):
+                    pc = dict(pt)
+                    pc['input_values'] = [sv]
+                    pts.append(pc)
+                data.points.setdefault(dst_k, {})['msmh_out'] = pts
+    return data
+
+
+def _intron_splice_motif_plot(workdir, outdir):
+    p = _find_intron_feature_tsv(workdir)
+    if not p:
+        return None
+    header, rows = _read_tsv(p)
+    cols = [h.strip() for h in header]
+    i_pid = _col_idx(cols, 'protein_id')
+    i_typ = _col_idx(cols, 'type')
+    i_f10 = _col_idx(cols, 'first_10bp')
+    i_l10 = _col_idx(cols, 'last_10bp')
+    if None in (i_pid, i_typ, i_f10, i_l10):
+        return None
+    info = _find(workdir, 'HGT_final_info.txt')
+    cls = classifications(info) if info else {}
+    buckets = defaultdict(list)
+    for r in rows:
+        if max(i_pid, i_typ, i_f10, i_l10) >= len(r):
+            continue
+        f10, l10 = r[i_f10].strip(), r[i_l10].strip()
+        if len(f10) < 10 or len(l10) < 10:
+            continue
+        pseudo_seq = f10 + l10
+        raw_t = r[i_typ].strip().lower()
+        grp = 'msmh_out' if raw_t in ('msmh_out', 'mmsh_out') else cls.get(r[i_pid], raw_t)
+        buckets[grp].append(pseudo_seq)
+        if grp in ('prohgt', 'eukhgt', 'virhgt', 'hgt'):
+            buckets['hgt_all'].append(pseudo_seq)
+
+    # Standard Intron splice-site comparison cohorts: Euk-HGT, CORE, MSMH_OUT
+    cohorts = []
+    if buckets['eukhgt']:
+        cohorts.append(('Euk-HGT', buckets['eukhgt']))
+    elif buckets['hgt_all']:
+        cohorts.append(('HGT', buckets['hgt_all']))
+    if buckets['core']:
+        cohorts.append(('CORE', buckets['core']))
+    if buckets['msmh_out']:
+        cohorts.append(('MSMH_OUT', buckets['msmh_out']))
+    if not cohorts:
+        return None
+    from lib.sequence_logo import render_splice_motif_logo
+    svg_out = os.path.join(outdir, 'intron_splice_motif.svg')
+    svg, src_h, src_r = render_splice_motif_logo(
+        cohorts, svg_out,
+        title="Intron splice-site sequence conservation: Euk-HGT vs CORE vs MSMH_OUT",
+        width_bp=10, also_export_pdf_png=True,
+    )
+    return ('intron_splice_motif', 'Intron splice-site motif (Euk-HGT vs CORE vs MSMH_OUT)', svg, src_h, src_r)
+
+
+def _format_intron_three_cohorts(raw_data, feats):
+    pd = PlotData()
+    has_euk = any(raw_data.get(k, {}).get('eukhgt') for k in feats)
+    hg = ('prohgt', 'eukhgt', 'virhgt', 'hgt')
+    for k in feats:
+        pd[k] = {
+            'Euk-HGT': list(raw_data[k].get('eukhgt', [])),
+            'CORE': list(raw_data[k].get('core', [])),
+            'MSMH_OUT': list(raw_data[k].get('msmh_out', [])),
+        }
+        pd.units[k] = {
+            'Euk-HGT': list(raw_data.units.get(k, {}).get('eukhgt', [])),
+            'CORE': list(raw_data.units.get(k, {}).get('core', [])),
+            'MSMH_OUT': list(raw_data.units.get(k, {}).get('msmh_out', [])),
+        }
+        pd.points[k] = {
+            'Euk-HGT': list(raw_data.points.get(k, {}).get('eukhgt', [])),
+            'CORE': list(raw_data.points.get(k, {}).get('core', [])),
+            'MSMH_OUT': list(raw_data.points.get(k, {}).get('msmh_out', [])),
+        }
+        if not has_euk:
+            pd[k]['HGT'] = sum((raw_data[k].get(g, []) for g in hg), [])
+            pd.units[k]['HGT'] = sum((raw_data.units.get(k, {}).get(g, []) for g in hg), [])
+            pd.points[k]['HGT'] = sum((raw_data.points.get(k, {}).get(g, []) for g in hg), [])
+    groups = (
+        [('Euk-HGT', GROUP_COLORS['eukhgt']), ('CORE', CORE_C), ('MSMH_OUT', MMSH_C)]
+        if has_euk else
+        [('HGT', GROUP_COLORS['hgt']), ('CORE', CORE_C), ('MSMH_OUT', MMSH_C)]
+    )
+    return pd, groups
+
+
+def intron_plots(workdir, outdir):
+    data = _load_intron_raw(workdir)
+    results = []
+    if data:
+        prop = [k for k in ['gc_content', 'ppt_score', 'rel_position'] if k in data]
+        if prop:
+            prop_pd, prop_groups = _format_intron_three_cohorts(data, prop)
+            svg, h, rows = _multi_violin(
+                prop_pd, prop, 'Intron proportions & scores: Euk-HGT vs CORE vs MSMH_OUT',
+                outdir, 'intron_proportions', groups=prop_groups,
+            )
+            results.append(('intron_proportions', 'Intron proportions & scores (Euk-HGT vs CORE vs MSMH_OUT)', svg, h, rows))
+        if 'length' in data and any(data['length'].values()):
+            len_pd, len_groups = _format_intron_three_cohorts(data, ['length'])
+            svg, h, rows = _multi_violin(
+                len_pd, ['length'], 'Intron length: Euk-HGT vs CORE vs MSMH_OUT',
+                outdir, 'intron_length', ncols=1, groups=len_groups,
+            )
+            results.append(('intron_length', 'Intron length (Euk-HGT vs CORE vs MSMH_OUT)', svg, h, rows))
+    motif = _intron_splice_motif_plot(workdir, outdir)
+    if motif is not None:
+        results.append(motif)
+    return results
+
+
+def intron_table(workdir):
+    for pat in ('compare/intron/*.intron_summary.tsv', 'Intron/*.intron_summary.tsv'):
+        p = _find_glob(workdir, pat)
+        if p:
+            header, rows = _read_tsv(p)
+            return (header, rows) if rows else None
+    return None
+
+
+# ---------------------------------------------------------------------------
+# glossary
+# ---------------------------------------------------------------------------
+GLOSSARY = [
+    ('HGT', 'Horizontally transferred gene — the query gene detected as transferred.'),
+    ('CORE', 'Core gene set (BUSCO single-copy orthologs) — the host-native reference.'),
+    ('prohgt', 'Prokaryote-associated candidate: MSMH_OUT is bacterial or archaeal, irrespective of unresolved direction.'),
+    ('eukhgt', 'Eukaryote-associated candidate: MSMH_OUT is eukaryotic, irrespective of unresolved direction.'),
+    ('hgt', 'Candidate without an unambiguous MSMH_OUT domain assignment.'),
+    ('NA', 'Unclassified — gene not assigned to any HGT/CORE group.'),
+    ('MSMH_OUT', 'True outside-homolog representative sequence from the foreign donor-side clade (never MSMH_IN).'),
+    ('MSMH_IN', 'Ingroup-side homolog representative within the query/recipient clade.'),
+    ('Donor / Receptor', 'Donor = the lineage that donated the gene; receptor = the lineage that received it when supported by the recorded direction model; age alone does not establish direction.'),
+    ('gc_skew', 'GC skew = (G−C)/(G+C); strand asymmetry / replication-direction signal.'),
+    ('cds_gc', 'CDS GC content (%).'),
+    ('cpg', 'CpG dinucleotide frequency — methylation-suppression signal (host-assimilation trace).'),
+    ('tpa', 'TpA dinucleotide frequency — thermostability signal.'),
+    ('rscu_dist', 'Relative Synonymous Codon Usage (RSCU) distance to the host codon preference.'),
+    ('prot_len', 'Protein length (amino acids).'),
+    ('dnds', 'dN/dS (Ka/Ks) ratio — selection pressure since transfer (<1 purifying, >1 positive).'),
+    ('pfam_n', 'Significant Pfam domain matches (sequence and independent-domain E <= 1e-5, domain GA when available, bias <= score). Overlapping models may count separately.'),
+    ('pfam_types', 'Number of distinct Pfam domain types.'),
+    ('domain_density', 'Significant Pfam domain matches per residue (pfam_n / prot_len); overlapping models may count separately.'),
+    ('exon_n', 'Number of exons.'),
+    ('ss5_score', "5' splice-site consensus score."),
+    ('ss3_score', "3' splice-site consensus score."),
+    ('utr5', "5' UTR length (bp)."),
+    ('utr3', "3' UTR length (bp)."),
+    ('cds_len', 'CDS length (bp).'),
+    ('flanking code', '1=foreign-affiliated flanking gene; 2=native/vertical flanking gene; 3=scaffold boundary; 4=focal HGT candidate; 5=co-localized HGT / shared locus; 6=unclassified / no BLAST hit.'),
+    ('bootstrap/support', 'Branch support value (FastTree local support, 0–1) shown on internal tree nodes.'),
+    # codon usage indices
+    ('Nc', 'Effective Number of Codons (20–61) — codon usage bias; lower = stronger bias.'),
+    ('CAI', 'Codon Adaptation Index (0–1) — similarity to highly expressed gene codon usage.'),
+    ('CBI', 'Codon Bias Index — degree of codon usage bias relative to uniform usage.'),
+    ('Fop', 'Frequency of Optimal codons — proportion of optimal codons used.'),
+    ('GC3s', 'GC content at synonymous third-codon positions.'),
+    ('GC', 'Overall GC content of the CDS.'),
+    ('Gravy', 'Grand Average of Hydropathy — mean hydrophobicity of the protein.'),
+    ('Aromo', 'Aromaticity — frequency of aromatic amino acids (Phe+Tyr+Trp).'),
+    # intron
+    ('gc_content', 'Intron GC content (%).'),
+    ('length', 'Intron length (bp).'),
+    ('ppt_score', "Polypyrimidine tract score — strength of the intron 3' splice signal."),
+    ('rel_position', 'Relative position of the intron within the gene.'),
+    ('Pfam', 'Pfam protein domain database (Pfam-A family).'),
+]
+
+
+def glossary_html():
+    rows = [[a, b] for a, b in GLOSSARY]
+    return _table_html(['Abbreviation', 'Meaning'], rows, first_col_bold=True)
+
+
+# abbreviation table that shows the explanation on mouse hover (space-free abbreviations; phrases with spaces are excluded from tooltip)
+ABBR_MAP = {a: b for a, b in GLOSSARY if ' ' not in a and '/' not in a and a != 'length' and a != 'NA'}
+ABBR_MAP.update({
+    'GOTerm': 'Gene Ontology term (linked to AmiGO).',
+    'KEGGTerm': 'KEGG entry (linked to KEGG).',
+    'PfamTerm': 'Pfam domain (linked to Pfam).',
+    'EGGNOGTerm': 'eggNOG/KOG annotation (linked to NCBI COG).',
+    'PANTHERTerm': 'PANTHER family (linked to PANTHER DB).',
+    'SuperFamilyTerm': 'SCOP superfamily (linked to SUPERFAMILY).',
+    'InterproscanTerm': 'InterPro entry (linked to InterPro).',
+    'KO': 'KEGG Orthology identifier (linked to KEGG).',
+    'OG1157Term': 'Orthologous group (OMA/eggNOG OG).',
+    'DonorNode': 'Candidate donor lineage supported under the stated direction model.',
+    'ReceptorNode': 'Candidate recipient lineage; this does not date the transfer.',
+    'DNtime': 'Exact timeline annotation for the donor taxonomic node (Mya), not the transfer age.',
+    'RNtime': 'Exact timeline annotation for the recipient taxonomic node (Mya), not the transfer age.',
+    'DirectionMethod': 'Method used for direction assessment; native-rooted-nesting-v1 is a conditional nesting interpretation, not a DTL model.',
+    'DirectionScore': 'Fraction of evaluated root scenarios supporting the preferred direction (0–1). Not a posterior probability; inspect RootScenarios and InformativeRoots.',
+    'DirectionPvalue': 'NA: no null-hypothesis significance test has been performed.',
+    'RootMAD': 'Minimum ancestor deviation of the gene tree; lower is a closer clock fit, not a confidence probability.',
+    'RootWindow': 'Relative MAD objective window used for root sensitivity; not a confidence interval.',
+    'DirectionStatus': 'Topology-supported, taxonomy-compatible, or unresolved. Not a posterior probability.',
+    'DirectionReason': 'Reason for the directional assessment or unresolved result.',
+    'ReferenceTree': 'Per-gene NCBI taxonomy backbone, retaining unresolved polytomies.',
+    'GeneTreeSimplified': 'Gene-tree topology after same-taxid branch collapse and support filtering; original copy membership is retained in the evidence JSON.',
+    'OriginalLeafCount': 'Gene-tree leaves before same-taxid simplification.',
+    'SimplifiedLeafCount': 'Gene-tree leaves after collapsing homogeneous same-taxid branches.',
+    'DirectionEvidence': 'JSON audit of alternative rootings, placements, and taxonomic age bounds.',
+    'NodeLevel': 'Candidate nesting level recorded by nestedin13c.',
+    'GeneName': 'Full gene name (taxonomy + protein ID).',
+    'Shortname': 'Short protein ID.',
+    'Role': 'asDonor/asReceptor: topology-supported under the stated model; unresolved: direction not established.',
+    'cds_gc': 'CDS GC content (%).',
+    'rscu_dist': 'Relative Synonymous Codon Usage distance to host preference.',
+    'dN/dS': 'dN/dS (Ka/Ks) ratio — selection pressure since transfer (<1 purifying, >1 positive).',
+})
+
+# for hover over in-plot headers (SVG text) only: HTML abbr table + common words that additionally appear on plots.
+# 'length' is excluded from HTML abbr (too generic, would misfire in body text); explained only in SVG headers.
+SVG_TOOLTIP_MAP = dict(ABBR_MAP)
+SVG_TOOLTIP_MAP['length'] = 'Intron length (bp).'
+SVG_TOOLTIP_MAP['NA'] = 'Unclassified — gene not assigned to any HGT/CORE group.'
+
+
+def _abbrify(text):
+    """On already-escaped HTML text, replace known abbreviations with <abbr title=...>.
+    Single-pass replacement (longest key first) to avoid abbr nesting when one abbreviation's meaning contains another."""
+    items = sorted(ABBR_MAP.items(), key=lambda kv: len(kv[0]), reverse=True)
+    if not items:
+        return text
+    pat = re.compile('|'.join(
+        r'(?<![\w>])' + re.escape(k) + r'(?![\w<])' for k, _ in items))
+    return pat.sub(
+        lambda m: '<abbr title="%s">%s</abbr>' % (
+            _html.escape(ABBR_MAP[m.group(0)], quote=True), m.group(0)),
+        text)
+
+
+# ---------------------------------------------------------------------------
+# HTML
+# ---------------------------------------------------------------------------
+def _table_html(header, rows, first_col_bold=False, scroll=False, raw_cols=None):
+    if not header:
+        return ''
+    raw_cols = raw_cols or set()
+    parts = ['<table class="t">']
+    parts.append('<thead><tr>' + ''.join('<th>%s</th>' % _abbrify(_html.escape(str(h))) for h in header) + '</tr></thead>')
+    parts.append('<tbody>')
+    for r in rows:
+        tds = []
+        for j, c in enumerate(r):
+            if j in raw_cols:
+                cell = str(c)
+            else:
+                cell = _abbrify(_html.escape(str(c)))
+                if first_col_bold and j == 0:
+                    cell = '<b>%s</b>' % cell
+            tds.append('<td>%s</td>' % cell)
+        parts.append('<tr>' + ''.join(tds) + '</tr>')
+    parts.append('</tbody></table>')
+    html = ''.join(parts)
+    if scroll:
+        html = '<div class="scroll">%s</div>' % html
+    return html
+
+
+def _source_block(header, rows, src_fname):
+    table = _table_html(header, rows, first_col_bold=True, scroll=True)
+    link = ('<p class="src"><a href="%s" download>Download source data '
+            '<code>%s</code></a></p>' % (_html.escape(src_fname), _html.escape(src_fname)))
+    return table + link
+
+
+def _figure_block(title, svg, pdf_name, src_header, src_rows, src_fname):
+    esc=_html.escape;svg_html=_svg_inline(svg,tooltip_map=SVG_TOOLTIP_MAP)
+    img_link='<a href="%s" download>%s</a>'%(esc(pdf_name),svg_html)
+    links=['<a href="%s" download>Download PDF</a>'%esc(pdf_name)]
+    points_path=os.path.splitext(svg)[0]+'.points.tsv'
+    if os.path.isfile(points_path):links.append('<a class="plot-data-download" href="%s" download>Download plot data (TSV)</a>'%esc(os.path.basename(points_path)))
+    stats_path=os.path.splitext(svg)[0]+'.statistics.json'
+    if os.path.isfile(stats_path):links.append('<a href="%s" download>Download pairwise tests</a>'%esc(os.path.basename(stats_path)))
+    links.append('<a href="%s" download>Download summary statistics</a>'%esc(src_fname))
+    note='<p>'+esc(STAT_NOTE)+'</p><p>The plot-data TSV contains one row per displayed point, with its protein/reference ID, group, value and source records. Intron points are means per protein; their constituent intron IDs and values are included. Statistical tests may aggregate points by locus; see the pairwise-test file.</p>'
+    return img_link+'<div class="figure-downloads">'+' '.join(links)+'</div><details class="figure-notes"><summary>Notes and summary statistics</summary>'+note+_table_html(src_header,src_rows,first_col_bold=True,scroll=True)+'</details>'
+
+
+def _section(title, body):
+    return ('<section><h2>%s</h2>%s</section>' % (_html.escape(title), body))
+
+
+def _subsection(title, body, anchor=None):
+    aid = (' id="%s"' % _html.escape(anchor, quote=True)) if anchor else ''
+    return ('<div class="sub"%s><h3>%s</h3>%s</div>' % (aid, _abbrify(_html.escape(title)), body))
+
+
+def build_html(workdir, outdir, target, sections):
+    css = '''
+    body { background:#ffffff; color:#1a1a1a; font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;
+           max-width:1200px; margin:0 auto; padding:26px 34px; line-height:1.55; }
+    h1 { border-bottom:3px solid #1d4ed8; padding-bottom:12px; color:#1d4ed8; font-size:27px; }
+    h2 { color:#b8860b; border-left:5px solid #b8860b; padding-left:12px; margin-top:40px; font-size:21px; }
+    h3 { color:#1d4ed8; margin-top:26px; font-size:16px; font-weight:700; }
+    table.t { border-collapse:collapse; margin:14px 0; font-size:13px; width:100%; }
+    table.t th { background:#f0f4ff; color:#1d4ed8; border:1px solid #cbd5e1; padding:9px 12px; text-align:left; white-space:nowrap; }
+    table.t td { border:1px solid #e2e8f0; padding:8px 12px; vertical-align:top; }
+    table.t tbody tr:nth-child(even) { background:#f8fafc; }
+    table.t tbody tr:hover { background:#eef4ff; }
+    .scroll { overflow-x:auto; }
+    img, svg { max-width:100%; height:auto; }
+    .dim { color:#64748b; font-size:12px; }
+    p.src { font-size:12px; color:#64748b; margin:6px 0; }
+    p.src a { color:#1d4ed8; }
+    code { background:#f1f5f9; padding:1px 6px; border-radius:3px; font-size:12px; }
+    .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; color:#fff; }
+    .bd-red { background:#FF0000; }
+    .bd-blue { background:#0099FF; }
+    .arr { margin:0 8px; color:#64748b; font-weight:bold; }
+    .btn { display:inline-block; padding:4px 14px; border-radius:6px; font-size:12px; text-decoration:none; border:1px solid; }
+    .b-outline-primary { color:#1d4ed8; border-color:#1d4ed8; }
+    .b-outline-primary:hover { background:#1d4ed8; color:#fff; }
+    .b-outline-success { color:#047857; border-color:#047857; }
+    .b-outline-success:hover { background:#047857; color:#fff; }
+    .detail-card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px 20px; margin:14px 0; }
+    .detail-card dt { font-weight:bold; color:#1d4ed8; float:left; clear:left; width:200px; font-size:13px; }
+    .detail-card dd { margin:0 0 10px 210px; font-size:13px; word-break:break-word; }
+    .detail-card dd a { color:#1d4ed8; }
+    abbr { border-bottom:1px dotted #94a3b8; cursor:help; text-decoration:none; }
+    .glossary table.t td { font-size:13px; }
+    '''
+    title_esc = _html.escape(target) if target else 'HGT analysis report'
+    parts = ['<!DOCTYPE html><html><head><meta charset="utf-8">',
+             '<title>%s</title><style>%s</style></head><body>' % (title_esc, css),
+             '<h1>%s</h1><p class="dim">Generated on %s | Result directory: %s</p>'
+             % (title_esc, _now(), _html.escape(os.path.abspath(workdir)))]
+    for t, body in sections:
+        if body:
+            parts.append(_section(t, body))
+    parts.append('</body></html>')
+    index = os.path.join(outdir, 'index.html')
+    with open(index, 'w') as f:
+        f.write('\n'.join(parts))
+    return index
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+def _plot_task(task):
+    name,workdir,outdir=task
+    return globals()[name](workdir,outdir)
+
+
+def main():
+    ap = argparse.ArgumentParser(description='visualization - result dir -> figures + HTML report')
+    ap.add_argument('-dir', '--workdir', required=True, help='result directory')
+    ap.add_argument('--jobs',type=int,default=1,help='Independent figure processes, bounded by the allocation')
+    args = ap.parse_args()
+
+    workdir = os.path.abspath(args.workdir)
+    if not os.path.isdir(workdir):
+        print('[visualization] ERR: not a directory: %s' % workdir, file=sys.stderr)
+        sys.exit(2)
+
+    outdir = os.path.join(workdir, 'reportdir')
+    os.makedirs(outdir, exist_ok=True)
+    target = os.path.basename(workdir.rstrip('/')).replace('_dir', '')
+    sections = []
+
+    # 1. HGT Summary (concise + Detail/Tree buttons)
+    hs = hgt_summary(workdir)
+    query_genes = []
+    query_names = []
+    mmsh_in_names = []
+    detail_map = {}
+    if hs:
+        cols, rows = hs
+        s_header, s_rows, detail_map = _summary_rows(cols, rows)
+        query_genes = list(detail_map.keys())
+        i_short = _col_idx(cols, 'Shortname')
+        i_in = _col_idx(cols, 'MSMH_IN')
+        for r in rows:
+            if i_short is not None and i_short < len(r):
+                query_names.append(r[i_short])
+            if i_in is not None and i_in < len(r):
+                for x in r[i_in].split(','):
+                    x = x.strip()
+                    if x and x != '.':
+                        mmsh_in_names.append(x)
+        sections.append(('1. HGT Summary',
+                         _table_html(s_header, s_rows, first_col_bold=True, scroll=True,
+                                     raw_cols={2, 3, 4})))
+
+    # 2. Flanking gene diagram
+    fs = flanking_svg(workdir)
+    if fs:
+        sections.append(('2. Flanking gene diagram', fs))
+
+    # Trees are parsed and rendered lazily by the offline interactive viewer.
+
+    # 4. Compare
+    tasks=['mmsh_comparison_plots','compare_category_plots','codon_usage_plots','codon_mmsh_comparison_plots','intron_plots']
+    if args.jobs>1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=min(args.jobs,len(tasks))) as pool:
+            plotted=dict(zip(tasks,pool.map(_plot_task,[(n,workdir,outdir) for n in tasks])))
+    else:plotted={n:globals()[n](workdir,outdir) for n in tasks}
+    mmsh_plots=plotted['mmsh_comparison_plots'];cat_plots=plotted['compare_category_plots']
+    if mmsh_plots or cat_plots:
+        body_parts = []
+        for name, title, svg, src_header, src_rows in mmsh_plots:
+            fname = _write_source(outdir, name, src_header, src_rows)
+            body_parts.append(_subsection(title, _figure_block(title, svg, name + '.pdf',
+                                                              src_header, src_rows, fname)))
+        for name, title, svg, src_header, src_rows in cat_plots:
+            fname = _write_source(outdir, name, src_header, src_rows)
+            body_parts.append(_subsection(title, _figure_block(title, svg, name + '.pdf',
+                                                              src_header, src_rows, fname)))
+        ct = comparison_table(workdir)
+        if ct:
+            body_parts.append(_subsection('Summary table',
+                                          _table_html(ct[0], ct[1], first_col_bold=True, scroll=True)))
+        sections.append(('4. Evolutionary Feature Comparison (HGT vs CORE vs MSMH_OUT)', ''.join(body_parts)))
+        print('[visualization] compare plots -> %d' % (len(mmsh_plots) + len(cat_plots)))
+
+    # 5. Codon usage
+    cu=plotted['codon_usage_plots']+plotted['codon_mmsh_comparison_plots']
+    if cu:
+        body = ''
+        for name, title, svg, src_header, src_rows in cu:
+            fname = _write_source(outdir, name, src_header, src_rows)
+            body += _subsection(title, _figure_block(title, svg, name + '.pdf',
+                                                     src_header, src_rows, fname))
+        sections.append(('5. Codon Usage (HGT vs CORE vs MSMH_OUT)', body))
+
+    # 6. Intron (Euk-HGT vs CORE vs MSMH_OUT)
+    ip=plotted['intron_plots']
+    itb = intron_table(workdir)
+    if ip or itb:
+        body = ''
+        for name, title, svg, src_header, src_rows in ip:
+            fname = _write_source(outdir, name, src_header, src_rows)
+            body += _subsection(title, _figure_block(title, svg, name + '.pdf',
+                                                     src_header, src_rows, fname))
+        if itb:
+            body += _table_html(itb[0], itb[1], first_col_bold=True, scroll=True)
+        sections.append(('6. Intron Evolution (Euk-HGT vs CORE vs MSMH_OUT)', body))
+
+    # 7. Featured Metabolic Pathways
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib'))
+    from metabolic_pathway_plotter import render_metabolic_pathways
+    pathways_html = render_metabolic_pathways(workdir, outdir)
+    if pathways_html:
+        sections.append(('7. Featured Metabolic Pathways', pathways_html))
+
+    # 8. Functional enrichment
+    from enrichment_plots import render as render_enrichment
+    enrichment=render_enrichment(workdir,outdir)
+    if enrichment:sections.append(('8. Functional Enrichment: HGT Relative to CORE',enrichment))
+
+    # Gene details are built on demand from the authoritative final table.
+
+    # 9. Glossary
+    sections.append(('9. Glossary', glossary_html()))
+
+    if not sections:
+        print('[visualization] WARN: no recognized products in %s' % workdir, file=sys.stderr)
+
+    index = build_html(workdir, outdir, target, sections)
+    # Publish a visible top-level entry; retain the old report URL as a redirect.
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib'))
+    from report_interactive import render as render_interactive
+    final_html = os.path.join(workdir, 'HGT_report.html')
+    report_receipt = render_interactive(workdir, index, final_html)
+    with open(index, 'w', encoding='utf-8') as stream:
+        stream.write('<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../HGT_report.html"><title>HGT results</title><a href="../HGT_report.html">Open HGT report</a></html>')
+    print('[visualization] HTML report -> %s' % final_html)
+
+
+if __name__ == '__main__':
+    main()

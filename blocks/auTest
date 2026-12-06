@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Post-hoc IQ-TREE AU topology test of the vertical H0 for final HGT rows (hgtstart --au-test)."""
+import os
+import sys
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for _p in (BASE_DIR, os.path.join(BASE_DIR, 'lib')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from lib import au_test  # noqa: E402
+
+if __name__ == '__main__':
+    sys.exit(au_test.main())

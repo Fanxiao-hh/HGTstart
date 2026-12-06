@@ -1,0 +1,873 @@
+#!/usr/bin/env python3
+"""Conditional HGT branch dating with native rooted trees and TimeLine anchors.
+
+Exact TimeLine ages calibrate compatible, sampled taxonomic crown clades. They
+are assumptions for molecular-clock fitting, not direct transfer dates. The
+reported interval spans the dated recipient crown and its parent on the native
+best-root tree. It is a branch interval conditional on the selected root,
+calibrations and smoothing, not a statistical confidence interval.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+from functools import lru_cache
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE_DIR))
+from lib.hgt_direction import Taxonomy, atomic_text
+
+
+class DatingError(ValueError):
+    """An event lacks valid inputs or an identifiable dated branch."""
+
+
+def find_tool(name):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool(name, root=BASE_DIR)
+
+
+def _rdbase(dbpath):
+    base = Path(dbpath)
+    return base / 'routinedatabase' if (base / 'routinedatabase').is_dir() else base
+
+
+def parse_newick(text):
+    """Parse native Newick without discarding terminal or internal lengths."""
+    position, nodes = 0, []
+
+    def skip():
+        nonlocal position
+        while position < len(text):
+            if text[position].isspace():
+                position += 1
+            elif text[position] == '[':
+                depth = 1
+                position += 1
+                while position < len(text) and depth:
+                    depth += (text[position] == '[') - (text[position] == ']')
+                    position += 1
+                if depth:
+                    raise DatingError('unclosed Newick comment')
+            else:
+                break
+
+    def label():
+        nonlocal position
+        skip()
+        if position < len(text) and text[position] == "'":
+            position += 1
+            chars = []
+            while position < len(text):
+                char = text[position]
+                position += 1
+                if char == "'":
+                    if position < len(text) and text[position] == "'":
+                        chars.append("'")
+                        position += 1
+                    else:
+                        return ''.join(chars)
+                else:
+                    chars.append(char)
+            raise DatingError('unclosed quoted Newick label')
+        start = position
+        while position < len(text) and text[position] not in ':,();[':
+            position += 1
+        return text[start:position].strip()
+
+    def parse():
+        nonlocal position
+        skip()
+        if position >= len(text):
+            raise DatingError('incomplete Newick tree')
+        children = []
+        if text[position] == '(':
+            position += 1
+            while True:
+                children.append(parse())
+                skip()
+                if position >= len(text) or text[position] not in ',)':
+                    raise DatingError('invalid Newick child separator')
+                separator = text[position]
+                position += 1
+                if separator == ')':
+                    break
+        name = label()
+        skip()
+        length = None
+        if position < len(text) and text[position] == ':':
+            position += 1
+            start = position
+            while position < len(text) and text[position] not in ',();[':
+                position += 1
+            try:
+                length = float(text[start:position].strip())
+            except ValueError as error:
+                raise DatingError('invalid Newick branch length') from error
+            if not math.isfinite(length) or length < 0:
+                raise DatingError('branch lengths must be finite and nonnegative')
+        skip()
+        if not children and not name:
+            raise DatingError('empty Newick tip label')
+        node = {'name': name, 'length': length, 'children': children}
+        nodes.append(node)
+        return node
+
+    root = parse()
+    skip()
+    if position < len(text) and text[position] == ';':
+        position += 1
+    skip()
+    if position != len(text):
+        raise DatingError('unexpected trailing Newick content')
+    names = [node['name'] for node in nodes if not node['children']]
+    if len(names) != len(set(names)):
+        raise DatingError('duplicate tree tip labels')
+    return root, nodes
+
+
+def tree_index(root):
+    """Return descendant tip sets and parent links for each node."""
+    clades, parents, nodes = {}, {}, []
+
+    def visit(node):
+        tips = set()
+        for child in node['children']:
+            parents[id(child)] = node
+            tips.update(visit(child))
+        if not node['children']:
+            tips.add(node['name'])
+        clades[id(node)] = frozenset(tips)
+        nodes.append(node)
+        return tips
+
+    visit(root)
+    return clades, parents, nodes
+
+
+def rooted_newick(root, labels):
+    """Relabel tips safely for treePL; preserve every edge and the native root."""
+    def emit(node, is_root=False):
+        value = '(' + ','.join(emit(c) for c in node['children']) + ')' if node['children'] else labels[node['name']]
+        if not is_root:
+            if node['length'] is None:
+                raise DatingError('native rooted tree has missing branch lengths')
+            value += ':' + format(node['length'], '.17g')
+        return value
+    return emit(root, True) + ';'
+
+
+def load_timeline(path, taxonomy):
+    """Read exact ages, excluding conflicting canonical IDs with a full audit."""
+    groups, records, rejected = {}, {}, []
+    with Path(path).open() as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip() or line.startswith('#'):
+                continue
+            fields = line.rstrip('\n').split('\t')
+            if len(fields) < 4:
+                rejected.append({'line': line_number, 'reason': 'fewer than four columns'})
+                continue
+            if fields[3].strip().upper() in ('NA', 'N/A', '', '.'):
+                continue
+            try:
+                age = float(fields[3])
+                if not math.isfinite(age) or age <= 0:
+                    raise ValueError('age must be finite and positive')
+                raw_taxid = fields[2].strip()
+                taxid = taxonomy.canonical(raw_taxid)
+            except ValueError as error:
+                rejected.append({'line': line_number, 'taxid': fields[2], 'reason': str(error)})
+                continue
+            entry = {'taxid': taxid, 'canonical_taxid': taxid, 'raw_taxid': raw_taxid,
+                     'age_mya': age, 'rank': fields[0],
+                     'name': fields[1], 'source_tag': fields[4] if len(fields) > 4 else '',
+                     'line': line_number, 'raw_line': line.rstrip('\n')}
+            groups.setdefault(taxid, []).append(entry)
+    for taxid, entries in groups.items():
+        if len({entry['age_mya'] for entry in entries}) > 1:
+            rejected.extend(dict(entry, reason='conflicting TimeLine ages for canonical taxid ' + taxid)
+                            for entry in entries)
+        else:
+            # Equal-age aliases are one anchor, with every source retained.
+            records[taxid] = dict(entries[0], source_records=entries)
+    return records, rejected
+
+
+def leaf_taxid(name):
+    match = re.search(r'@@(\d+)$', name)
+    if not match:
+        raise DatingError('tip lacks a taxid: ' + name)
+    return match.group(1)
+
+
+def annotate_taxa(root, taxonomy):
+    clades, parents, nodes = tree_index(root)
+    tips = clades[id(root)]
+    taxids = {name: taxonomy.canonical(leaf_taxid(name)) for name in tips}
+    paths = {name: taxonomy.path(tid) for name, tid in taxids.items()}
+    species = {name: next((tid for tid in reversed(paths[name])
+                           if taxonomy.rank.get(tid) == 'species'), None) for name in tips}
+    return clades, parents, nodes, taxids, paths, species
+
+
+def recipient_branch(root, event, taxonomy, annotated):
+    """Find the pure recipient clade directly nested among donor-lineage tips."""
+    clades, parents, nodes, _, paths, _ = annotated
+    try:
+        donor = taxonomy.canonical(event['DonorTaxid'])
+        recipient = taxonomy.canonical(event['ReceptorTaxid'])
+    except (KeyError, ValueError) as error:
+        raise DatingError('resolved donor and recipient taxids are required') from error
+    if donor in taxonomy.path(recipient) or recipient in taxonomy.path(donor):
+        raise DatingError('donor and recipient taxonomic boundaries overlap')
+    donor_tips = {name for name, path in paths.items() if donor in path}
+    recipient_tips = {name for name, path in paths.items() if recipient in path}
+    if not donor_tips or not recipient_tips:
+        raise DatingError('donor or recipient lineage is absent from rooted tree')
+    query = event.get('GeneName')
+    if query not in paths:
+        raise DatingError('query is absent from native rooted tree')
+    if event['Role'] == 'asDonor' and query not in donor_tips:
+        raise DatingError('query does not belong to the resolved donor lineage')
+    choices = []
+    for node in nodes:
+        tips = clades[id(node)]
+        parent = parents.get(id(node))
+        if parent is None or not tips.issubset(recipient_tips):
+            continue
+        siblings = clades[id(parent)] - tips
+        if not siblings or not siblings.issubset(donor_tips):
+            continue
+        if event['Role'] == 'asReceptor' and event['GeneName'] not in tips:
+            continue
+        choices.append((node, parent))
+    if len(choices) > 1:
+        member_col = 'QueryMembersJSON' if event['Role'] == 'asReceptor' else 'PartnerMembersJSON'
+        raw_members = event.get(member_col, '')
+        if raw_members and raw_members != 'NA':
+            try:
+                target_tips = frozenset(json.loads(raw_members))
+            except (TypeError, ValueError):
+                target_tips = frozenset()
+            if target_tips:
+                exact_choices = [(node, parent) for node, parent in choices if clades[id(node)] == target_tips]
+                if len(exact_choices) == 1:
+                    choices = exact_choices
+    if len(choices) != 1:
+        raise DatingError('recipient stem is not uniquely identifiable (%d eligible branches)' % len(choices))
+    return choices[0], donor_tips, recipient_tips
+
+
+def _inparalog_monophyletic_ok(node, clades, nodes, species):
+    """Allow crown calibrations when node's basal split is a pure speciation event
+    (disjoint species sets across children) and any multi-copy species inside `node`
+    forms a pure species-specific monophyletic cherry/clade."""
+    tips = clades[id(node)]
+    sp_all = {species[name] for name in tips}
+    if len(sp_all) < 2:
+        return False
+    child_sp_sets = [{species[name] for name in clades[id(child)]} for child in node['children']]
+    if sum(len(s) for s in child_sp_sets) != len(sp_all):
+        return False
+    if len(sp_all) == len(tips):
+        return True
+    by_sp = {}
+    for name in tips:
+        by_sp.setdefault(species[name], set()).add(name)
+    clade_sets = {clades[id(d)] for d in nodes if clades[id(d)] <= tips}
+    for sp_id, sp_tips in by_sp.items():
+        if len(sp_tips) > 1 and frozenset(sp_tips) not in clade_sets:
+            return False
+    return True
+
+
+def lineage_age_bounds(raw_tid, taxonomy, timeline):
+    """Return `(crown_mya, stem_mya, formatted_range)` for a taxon from TimeLine."""
+    if not raw_tid or str(raw_tid) in ('', 'NA', '.'):
+        return None, None, 'NA'
+    try:
+        tid = taxonomy.canonical(str(raw_tid))
+        path = taxonomy.path(tid)
+    except ValueError:
+        return None, None, 'NA'
+    crown = timeline[tid]['age_mya'] if tid in timeline else None
+    anc_ages = [timeline[t]['age_mya'] for t in path[:-1] if t in timeline]
+    stem = min(anc_ages) if anc_ages else None
+    desc_ages = []
+    if crown is None:
+        for t, rec in timeline.items():
+            if t == tid:
+                continue
+            try:
+                if tid in taxonomy.path(t):
+                    desc_ages.append(rec['age_mya'])
+            except ValueError:
+                continue
+    lower = crown if crown is not None else (max(desc_ages) if desc_ages else (0.0 if stem is not None else None))
+    if crown is not None and stem is not None and stem > crown:
+        fmt = '%.6g-%.6g' % (crown, stem)
+    elif crown is not None:
+        fmt = '%.6g' % crown
+    elif lower is not None and stem is not None and stem >= lower:
+        fmt = '%.6g-%.6g' % (lower, stem)
+    else:
+        fmt = 'NA'
+    return crown, stem, fmt
+
+
+def calibration_candidates(root, taxonomy, timeline, annotated, donor_tips, recipient_tips):
+    """Use exact, monophyletic speciation clades compatible with NCBI splits."""
+    clades, parents, nodes, taxids, paths, species = annotated
+    all_tips = clades[id(root)]
+    accepted, rejected = [], []
+    for node in nodes:
+        tips = clades[id(node)]
+        if len(tips) < 2 or len(node['children']) < 2:
+            continue
+        taxid = taxonomy.lca([taxids[name] for name in tips])
+        if taxid not in timeline:
+            continue
+        record = dict(timeline[taxid], tips=sorted(tips))
+        reason = ''
+        if tips & donor_tips and tips & recipient_tips:
+            reason = 'mixed donor and recipient clade'
+        elif any(species[name] is None for name in tips):
+            reason = 'species rank unavailable for a sampled tip'
+        elif not _inparalog_monophyletic_ok(node, clades, nodes, species):
+            reason = 'multiple homolog copies from one species'
+        elif {name for name in all_tips if taxid in paths[name]} != set(tips):
+            reason = 'taxonomic clade is not monophyletic in the sampled gene tree'
+        else:
+            # The induced NCBI topology can contain polytomies. Refinements are
+            # allowed; overlapping incompatible resolved splits are not.
+            groups = {}
+            for name in tips:
+                path = paths[name]
+                for tid in path[path.index(taxid):]:
+                    groups.setdefault(tid, set()).add(name)
+            for descendant in nodes:
+                gene_group = clades[id(descendant)]
+                if not gene_group < tips:
+                    continue
+                if any(gene_group & tax_group and not gene_group <= tax_group and not tax_group <= gene_group
+                       for tax_group in groups.values()):
+                    reason = 'gene clade conflicts with the induced NCBI topology'
+                    break
+        if reason:
+            rejected.append(dict(record, reason=reason))
+        else:
+            first, second = node['children'][:2]
+            record['pair'] = [sorted(clades[id(first)])[0], sorted(clades[id(second)])[0]]
+            record['node'] = node
+            accepted.append(record)
+    conflicts = set()
+    for older in accepted:
+        for younger in accepted:
+            if set(younger['tips']) < set(older['tips']) and older['age_mya'] <= younger['age_mya']:
+                conflicts.update((id(older), id(younger)))
+    valid = []
+    for record in accepted:
+        if id(record) in conflicts:
+            rejected.append(dict(record, reason='ancestor calibration is not older than descendant'))
+        else:
+            valid.append(record)
+    return valid, rejected
+
+
+def _alignment_sites(text, expected_tips, aliases, source):
+    """Verify final FASTA or sequential PHYLIP lengths and every tip identity."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    rows = []
+    if lines and lines[0].startswith('>'):
+        for line in lines:
+            if line.startswith('>'):
+                rows.append([line[1:].strip(), ''])
+            elif rows:
+                rows[-1][1] += ''.join(line.split())
+            else:
+                raise DatingError('invalid FASTA alignment: ' + source)
+        sites = len(rows[0][1]) if rows else 0
+        count = len(rows)
+    else:
+        header = lines[0].split() if lines else []
+        if len(header) != 2:
+            raise DatingError('invalid PHYLIP alignment header: ' + source)
+        try:
+            count, sites = map(int, header)
+        except ValueError as error:
+            raise DatingError('invalid alignment dimensions') from error
+        for line in lines[1:]:
+            fields = line.split()
+            rows.append([fields[0], ''.join(fields[1:])])
+    expected = set(expected_tips)
+    if count != len(expected) or count < 2 or sites <= 0 or len(rows) != count:
+        raise DatingError('alignment dimensions disagree with the rooted tree')
+    if any(not name or len(sequence) != sites for name, sequence in rows):
+        raise DatingError('alignment rows do not match the recorded site count')
+    names = []
+    for name, _ in rows:
+        normalized = re.sub(r'--(\d+)$', r'@@\1', name)
+        resolved = aliases.get(normalized, normalized)
+        if resolved not in expected and '.' in resolved and '@@' in resolved:
+            # Handle stripped multi-species synthetic prefix in cleaned <stem>_dir archives
+            head, tax = resolved.rsplit('@@', 1)
+            lin_sp, prot = head.rsplit('.', 1)
+            for exp in expected:
+                if exp.endswith('.' + prot + '@@' + tax) or re.sub(r'\.(?:s\d+__|[A-Za-z]+\d+_)', '.', exp) == resolved:
+                    resolved = exp
+                    break
+        names.append(resolved)
+    if len(set(names)) != len(names) or set(names) != expected:
+        raise DatingError('alignment tip identities disagree with the rooted tree')
+    return sites
+
+
+def read_alignment_sites(path, expected_tips, aliases=None):
+    return _alignment_sites(Path(path).read_text(), expected_tips, aliases or {}, str(path))
+
+
+def _file_signature(path):
+    stat = path.stat()
+    return str(path.resolve()), stat.st_mtime_ns, stat.st_size
+
+
+@lru_cache(maxsize=1)
+def _alignment_id_maps(signatures):
+    """Read the unchanged ID tables once per CLI run, including large DB maps."""
+    aliases, queries = {}, {}
+    for path, _, _ in signatures:
+        is_query = Path(path).name == 'Query_sequences_id.txt'
+        with Path(path).open() as stream:
+            for line in stream:
+                fields = line.rstrip('\n').split('\t')
+                if len(fields) < 2:
+                    continue
+                if fields[0] in aliases and aliases[fields[0]] != fields[1]:
+                    raise DatingError('conflicting alignment ID mapping: ' + fields[0])
+                aliases[fields[0]] = fields[1]
+                if is_query:
+                    for key in set(fields[:2]):
+                        queries.setdefault(key, []).append(fields)
+    return aliases, queries
+
+
+@lru_cache(maxsize=2)
+def _alignment_archive_index(signature):
+    """Cache archive member metadata; sequence bytes stay in the source file."""
+    members = {}
+    with tarfile.open(signature[0], 'r:gz') as tar:
+        for member in tar.getmembers():
+            members.setdefault(member.name.removeprefix('./'), []).append(member)
+    return members
+
+
+def resolve_alignment(workpath, event, expected_tips, override=None, finalpath=None):
+    """Find retained or Step 4 collated alignments without extracting archives."""
+    ids = [event['GeneName']]
+    shortnames = [event.get('Shortname', '')]
+    roots = list(dict.fromkeys([Path(workpath), Path(finalpath or workpath)]))
+    signatures = []
+    for root in roots:
+        for filename in ('Query_sequences_id.txt', 'Database_sequences_id.txt'):
+            idfile = root / filename
+            if idfile.is_file():
+                signatures.append(_file_signature(idfile))
+    aliases, queries = _alignment_id_maps(tuple(signatures))
+    all_q_paths = list(dict.fromkeys(
+        fields[3]
+        for qlist in queries.values()
+        for fields in qlist
+        if len(fields) >= 4 and fields[3] not in ('', 'NA', 'N/A')
+    ))
+    try:
+        from caller_steps import fl_path_to_stem_map
+        q_path_map = fl_path_to_stem_map(all_q_paths)
+    except Exception:
+        q_path_map = {}
+    sp_stems = []
+    for fields in queries.get(event['GeneName'], []):
+        ids.insert(0, fields[0])
+        if len(fields) >= 3:
+            shortnames.append(fields[2])
+            stripped = re.sub(r'^(?:s\d+__|[A-Za-z]+\d+_)', '', fields[2])
+            if stripped and stripped != fields[2]:
+                shortnames.append(stripped)
+        if len(fields) >= 4 and fields[3] not in ('', 'NA', 'N/A'):
+            if fields[3] in q_path_map:
+                sp_stems.append(q_path_map[fields[3]])
+            sp_stems.append(Path(fields[3]).stem)
+    for stem in dict.fromkeys(sp_stems):
+        sp_dir = Path(workpath) / (stem + '_dir')
+        if sp_dir.is_dir() and sp_dir not in roots:
+            roots.append(sp_dir)
+    ids = list(dict.fromkeys(ids))
+    shortnames = list(dict.fromkeys(name for name in shortnames + ids if name not in ('', 'NA')))
+    for root in roots:
+        for sub in ('filesdir', '_run'):
+            for name in ids:
+                path = root / sub / (name + '.phy.txt')
+                if path.is_file():
+                    return read_alignment_sites(path, expected_tips, aliases), str(path.resolve()), 'observed_alignment'
+    for root in reversed(roots):
+        for name in shortnames:
+            path = root / 'alignmentdir' / (name + '.fas')
+            if path.is_file():
+                return read_alignment_sites(path, expected_tips, aliases), str(path.resolve()), 'observed_alignment'
+        archive = root / 'alignmentdir.tar.gz'
+        if archive.is_file():
+            try:
+                index = _alignment_archive_index(_file_signature(archive))
+                with tarfile.open(archive, 'r:gz') as tar:
+                    for name in shortnames:
+                        wanted = 'alignmentdir/' + name + '.fas'
+                        members = index.get(wanted, [])
+                        if not members:
+                            continue
+                        if len(members) != 1 or not members[0].isfile():
+                            raise DatingError('ambiguous or nonregular alignment archive member: ' + wanted)
+                        source = str(archive.resolve()) + '::' + members[0].name
+                        with tar.extractfile(members[0]) as stream:
+                            sites = _alignment_sites(stream.read().decode(), expected_tips, aliases, source)
+                        return sites, source, 'observed_alignment_archive'
+            except (tarfile.TarError, UnicodeError) as error:
+                raise DatingError('invalid alignment archive: ' + str(archive)) from error
+    if override is not None:
+        if override <= 0:
+            raise DatingError('explicit alignment site count must be positive')
+        return override, 'not_available', 'explicit_numsites_override'
+    raise DatingError('final alignment missing; retain filesdir/<query>.phy.txt, alignmentdir/<Shortname>.fas '
+                      'or alignmentdir.tar.gz, or provide -numsites')
+
+
+def node_ages(root):
+    """Require finite clock-consistent ages instead of taking a maximum depth."""
+    ages = {}
+    def visit(node):
+        if not node['children']:
+            ages[id(node)] = 0.0
+            return 0.0
+        depths = []
+        for child in node['children']:
+            if child['length'] is None:
+                raise DatingError('dated tree has missing branch lengths')
+            depths.append(visit(child) + child['length'])
+        age = sum(depths) / len(depths)
+        if max(depths) - min(depths) > max(1e-5, abs(age) * 1e-4):
+            raise DatingError('treePL output is not ultrametric within numeric tolerance')
+        ages[id(node)] = age
+        return age
+    visit(root)
+    return ages
+
+
+def parse_hgt_info(path):
+    with Path(path).open() as stream:
+        reader = csv.DictReader(stream, delimiter='\t')
+        reader.fieldnames = [name.lstrip('#') for name in (reader.fieldnames or [])]
+        return list(reader)
+
+
+def evidence_for(event, workpath):
+    evidence = {}
+    reference = event.get('DirectionEvidence', '')
+    if reference and reference != 'NA':
+        path = Path(reference)
+        if not path.is_absolute():
+            path = Path(workpath) / path
+        if path.is_file():
+            with path.open() as stream:
+                evidence = json.load(stream)
+    # The final table reflects conflict handling and is authoritative.
+    merged = dict(evidence)
+    merged.update({key: value for key, value in event.items() if value not in ('', None, 'NA')})
+    return merged
+
+
+def prepare_event(event, workpath, taxonomy, timeline, numsites=None, finalpath=None):
+    event = evidence_for(event, workpath)
+    if event.get('Role') not in ('asDonor', 'asReceptor'):
+        raise DatingError('direction unresolved')
+    if event.get('CandidateDirectionConflict') == 'yes':
+        raise DatingError('candidate direction conflict')
+    reference = event.get('RootedTree', '')
+    if reference in ('', 'NA'):
+        raise DatingError('native rooted tree missing; DNtime/RNtime are not independent HGT calibrations')
+    path = Path(reference)
+    if not path.is_absolute():
+        path = Path(workpath) / path
+    if not path.is_file():
+        raise DatingError('native rooted tree file missing: ' + str(path))
+    root, nodes = parse_newick(path.read_text())
+    if len([node for node in nodes if not node['children']]) < 3:
+        raise DatingError('at least three tips are required for branch dating')
+    if not sum(node['length'] or 0 for node in nodes):
+        raise DatingError('rooted tree contains no positive evolutionary distance')
+    annotated = annotate_taxa(root, taxonomy)
+    branch, donor_tips, recipient_tips = recipient_branch(root, event, taxonomy, annotated)
+    accepted, rejected = calibration_candidates(root, taxonomy, timeline, annotated, donor_tips, recipient_tips)
+    dn_crown, dn_stem, dn_range = lineage_age_bounds(event.get('DonorTaxid'), taxonomy, timeline)
+    rn_crown, rn_stem, rn_range = lineage_age_bounds(event.get('ReceptorTaxid'), taxonomy, timeline)
+    all_tips = annotated[0][id(root)]
+    root_lca = taxonomy.lca([annotated[3][t] for t in all_tips])
+    r_crown, r_stem, _ = lineage_age_bounds(root_lca, taxonomy, timeline)
+    root_ceiling = r_crown if r_crown is not None else r_stem
+    stem_candidates = [x for x in (dn_stem, rn_stem) if x is not None]
+    transfer_ceiling = min(stem_candidates) if stem_candidates else None
+    labels = {name: 'tip%06d' % index for index, name in enumerate(sorted(all_tips), 1)}
+    tree = rooted_newick(root, labels)
+    sites, alignment, site_source = resolve_alignment(workpath, event, labels, numsites, finalpath)
+    return dict(event=event, tree=tree, labels=labels, root=root, branch=branch, annotated=annotated,
+                accepted=accepted, rejected=rejected, sites=sites, alignment=alignment,
+                site_source=site_source, rooted_source=str(path.resolve()),
+                dn_bounds=(dn_crown, dn_stem, dn_range), rn_bounds=(rn_crown, rn_stem, rn_range),
+                root_ceiling=root_ceiling, transfer_ceiling=transfer_ceiling)
+
+
+def public_calibration(record):
+    return {key: value for key, value in record.items() if key != 'node'}
+
+
+def date_event(prepared, output_dir, treepl, smooth, timeout, timeline_path):
+    event = prepared['event']
+    key = hashlib.sha256((event['GeneName'] + '\t' + event.get('NodeLevel', '')).encode()).hexdigest()[:20]
+    directory = Path(output_dir) / 'timeHGT' / key
+    directory.mkdir(parents=True, exist_ok=True)
+    accepted = prepared['accepted']
+    audit = {'method': 'timeline-calibrated-recipient-stem-v1',
+             'status': 'prepared', 'gene': event['GeneName'], 'role': event['Role'],
+             'rooted_tree': prepared['rooted_source'], 'root_status': event.get('RootStatus', 'NA'),
+             'root_scenarios': event.get('RootScenarios', 'NA'),
+             'timeline': str(Path(timeline_path).resolve()),
+             'alignment': prepared['alignment'], 'numsites': prepared['sites'],
+             'numsites_source': prepared['site_source'], 'smooth': smooth,
+             'accepted_calibrations': [public_calibration(record) for record in accepted],
+             'rejected_calibrations': [public_calibration(record) for record in prepared['rejected']],
+             'assumptions': ['TimeLine point ages are fixed external crown calibrations',
+                             'selected sampled calibration clades follow the NCBI topology',
+                             'single-copy sampled homologs represent lineage divergence',
+                             'one transfer occurred on the identified recipient stem',
+                             'all sampled tips are treated as contemporaneous',
+                             'molecular-clock fit uses the native best root and supplied smoothing'],
+             'interval_scope': 'recipient branch interval; not a confidence interval or posterior',
+             'root_scope': 'conditional on the selected native root, not a root-scenario uncertainty interval'}
+    evidence_path = directory / 'evidence.json'
+    atomic_text(evidence_path, json.dumps(audit, ensure_ascii=False, indent=2) + '\n')
+    if not accepted:
+        audit.update(status='skipped', reason='no compatible TimeLine crown calibrations')
+        atomic_text(evidence_path, json.dumps(audit, ensure_ascii=False, indent=2) + '\n')
+        raise DatingError('no compatible single-copy monophyletic TimeLine crown calibrations; audit: ' + str(evidence_path))
+    atomic_text(directory / 'rooted.tre', prepared['tree'] + '\n')
+    atomic_text(directory / 'tip_labels.tsv', 'SafeID\tOriginalName\n' + ''.join(
+        safe + '\t' + name + '\n' for name, safe in prepared['labels'].items()))
+    config = ['treefile = rooted.tre', 'outfile = dated.tre', 'numsites = %d' % prepared['sites'],
+              'smooth = %.12g' % smooth, 'thorough']
+    calibrated_tip_sets = set()
+    for index, record in enumerate(accepted, 1):
+        name = 'cal%d' % index
+        first, second = [prepared['labels'][tip] for tip in record['pair']]
+        calibrated_tip_sets.add(frozenset(record['tips']))
+        config.extend(['mrca = %s %s %s' % (name, first, second),
+                       'min = %s %.12g' % (name, record['age_mya']),
+                       'max = %s %.12g' % (name, record['age_mya'])])
+    original_clades = prepared['annotated'][0]
+    root_node = prepared['root']
+    root_tips = original_clades[id(root_node)]
+    root_ceiling = prepared.get('root_ceiling')
+    max_fixed_all = max((r['age_mya'] for r in accepted), default=0.0)
+    if (root_ceiling is not None and root_tips not in calibrated_tip_sets
+            and len(root_node['children']) >= 2 and root_ceiling > max_fixed_all):
+        r1 = sorted(original_clades[id(root_node['children'][0])])[0]
+        r2 = sorted(original_clades[id(root_node['children'][1])])[0]
+        config.extend(['mrca = rootbound %s %s' % (prepared['labels'][r1], prepared['labels'][r2]),
+                       'max = rootbound %.12g' % root_ceiling])
+    child_node, parent_node = prepared['branch']
+    parent_tips = original_clades[id(parent_node)]
+    transfer_ceiling = prepared.get('transfer_ceiling')
+    max_fixed_parent = max((r['age_mya'] for r in accepted if frozenset(r['tips']) <= parent_tips), default=0.0)
+    if (transfer_ceiling is not None and parent_tips not in calibrated_tip_sets
+            and len(parent_node['children']) >= 2 and transfer_ceiling > max_fixed_parent):
+        p1 = sorted(original_clades[id(parent_node['children'][0])])[0]
+        p2 = sorted(original_clades[id(parent_node['children'][1])])[0]
+        config.extend(['mrca = stembound %s %s' % (prepared['labels'][p1], prepared['labels'][p2]),
+                       'max = stembound %.12g' % transfer_ceiling])
+    rn_crown = (prepared.get('rn_bounds') or (None, None, 'NA'))[0]
+    child_tips = original_clades[id(child_node)]
+    max_fixed_child = max((r['age_mya'] for r in accepted if frozenset(r['tips']) <= child_tips), default=0.0)
+    if (rn_crown is not None and child_tips not in calibrated_tip_sets
+            and len(child_node['children']) >= 2 and rn_crown >= max_fixed_child
+            and (transfer_ceiling is None or rn_crown <= transfer_ceiling)):
+        c1 = sorted(original_clades[id(child_node['children'][0])])[0]
+        c2 = sorted(original_clades[id(child_node['children'][1])])[0]
+        config.extend(['mrca = recbound %s %s' % (prepared['labels'][c1], prepared['labels'][c2]),
+                       'max = recbound %.12g' % rn_crown])
+    atomic_text(directory / 'treepl.cfg', '\n'.join(config) + '\n')
+    dated_file = directory / 'dated.tre'
+    if dated_file.exists():
+        dated_file.unlink()
+    try:
+        with (directory / 'treepl.log').open('w') as log:
+            result = subprocess.run([str(Path(treepl).resolve()), 'treepl.cfg'], cwd=str(directory),
+                                    stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
+        if result.returncode or not dated_file.is_file():
+            raise DatingError('treePL failed (exit %d); log: %s' % (result.returncode, directory / 'treepl.log'))
+        dated, _ = parse_newick(dated_file.read_text())
+        clades, _, _ = tree_index(dated)
+        by_clade = {tips: node_id for node_id, tips in clades.items()}
+        expected = {frozenset(prepared['labels'][name] for name in tips) for tips in original_clades.values()}
+        if set(by_clade) != expected:
+            raise DatingError('treePL output changed the rooted topology or tip set')
+        ages = node_ages(dated)
+        for record in accepted:
+            group = frozenset(prepared['labels'][tip] for tip in record['tips'])
+            observed = ages[by_clade[group]]
+            if not math.isclose(observed, record['age_mya'], rel_tol=1e-4, abs_tol=1e-5):
+                raise DatingError('treePL output violates fixed calibration taxid ' + record['taxid'])
+        child, parent = prepared['branch']
+        younger, older = [ages[by_clade[frozenset(prepared['labels'][name] for name in original_clades[id(node)])]]
+                          for node in (child, parent)]
+        if not (math.isfinite(younger) and math.isfinite(older) and 0 <= younger <= older):
+            raise DatingError('invalid recipient branch interval')
+        if transfer_ceiling is not None:
+            if younger > transfer_ceiling * (1.0 + 1e-4):
+                raise DatingError('rate distortion outside donor/recipient lineage coexistence window (younger %.6g > ceiling %.6g Mya)'
+                                  % (younger, transfer_ceiling))
+            if older > transfer_ceiling:
+                older = transfer_ceiling
+            if younger > older:
+                younger = older
+        audit.update(status='dated_conditional', younger_mya=younger, older_mya=older,
+                     dn_lineage_range=(prepared.get('dn_bounds') or (None, None, 'NA'))[2],
+                     rn_lineage_range=(prepared.get('rn_bounds') or (None, None, 'NA'))[2],
+                     transfer_ceiling_mya=transfer_ceiling,
+                     recipient_tips=sorted(original_clades[id(child)]),
+                     recipient_parent_tips=sorted(original_clades[id(parent)]))
+        atomic_text(evidence_path, json.dumps(audit, ensure_ascii=False, indent=2) + '\n')
+        return {'GeneName': event['GeneName'], 'Shortname': event.get('Shortname', ''), 'Role': event['Role'],
+                'HGTtime(Mya)': '%.6g-%.6g' % (younger, older),
+                'YoungerBound(Mya)': '%.8g' % younger, 'OlderBound(Mya)': '%.8g' % older,
+                'DatingStatus': 'dated_conditional', 'RootStatus': event.get('RootStatus', 'NA'),
+                'RootScenarios': event.get('RootScenarios', 'NA'),
+                'CalibrationCount': len(accepted), 'CalibrationTaxids': ','.join(record['taxid'] for record in accepted),
+                'AlignmentSites': prepared['sites'], 'AlignmentFile': prepared['alignment'],
+                'TimelineSource': str(Path(timeline_path).resolve()), 'Smoothing': smooth,
+                'IntervalMeaning': 'recipient_stem_conditional_not_confidence_interval',
+                'EvidencePath': str(evidence_path.relative_to(output_dir))}
+    except (DatingError, subprocess.TimeoutExpired, OSError) as error:
+        audit.update(status='failed', reason=str(error))
+        atomic_text(evidence_path, json.dumps(audit, ensure_ascii=False, indent=2) + '\n')
+        raise DatingError(str(error)) from error
+
+
+def _fill_timehgt_column(hgtinfo, results, taxonomy=None, timeline=None):
+    events = parse_hgt_info(hgtinfo)
+    if not events:
+        return
+    fields = list(events[0])
+    if 'timeHGT' not in fields:
+        fields.append('timeHGT')
+    dates = {result['GeneName']: result['HGTtime(Mya)'] for result in results}
+    for event in events:
+        event['timeHGT'] = dates.get(event['GeneName'], 'NA')
+        if taxonomy is not None and timeline is not None and event.get('Role') in ('asDonor', 'asReceptor'):
+            if 'DNtime' in fields and event.get('DonorTaxid') not in (None, '', 'NA', '.'):
+                _, _, dn_fmt = lineage_age_bounds(event['DonorTaxid'], taxonomy, timeline)
+                if dn_fmt != 'NA':
+                    event['DNtime'] = dn_fmt
+            if 'RNtime' in fields and event.get('ReceptorTaxid') not in (None, '', 'NA', '.'):
+                _, _, rn_fmt = lineage_age_bounds(event['ReceptorTaxid'], taxonomy, timeline)
+                if rn_fmt != 'NA':
+                    event['RNtime'] = rn_fmt
+    write_table(hgtinfo, fields, events)
+
+
+def write_table(path, fields, rows):
+    import io
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=fields, delimiter='\t', lineterminator='\n', extrasaction='ignore')
+    writer.writeheader()
+    writer.writerows(rows)
+    atomic_text(path, '#' + buffer.getvalue())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('-dbpath', '--database', required=True)
+    parser.add_argument('-pp', '--primarypath', required=True)
+    parser.add_argument('-fp', '--finalpath')
+    parser.add_argument('-i', '--hgtinfo')
+    parser.add_argument('-tree', '--treedir', help='legacy compatibility; native RootedTree selects the tree')
+    parser.add_argument('-timeline', '--timeline', help='TimeLine table (default: database/routinedatabase/TimeLine.txt)')
+    parser.add_argument('-numsites', type=int, default=None, help='explicit site count only when the retained alignment is unavailable')
+    parser.add_argument('-smooth', type=float, default=100.0)
+    parser.add_argument('-timeout', type=float, default=900.0, help='treePL timeout per event in seconds')
+    parser.add_argument('-treepl', help='explicit treePL executable')
+    args = parser.parse_args()
+    if not math.isfinite(args.smooth) or args.smooth <= 0 or not math.isfinite(args.timeout) or args.timeout <= 0:
+        parser.error('smoothing and timeout must be finite positive values')
+    if args.numsites is not None and args.numsites <= 0:
+        parser.error('-numsites must be positive')
+    workpath = Path(args.primarypath).resolve()
+    output = Path(args.finalpath).resolve() if args.finalpath else workpath
+    info = Path(args.hgtinfo) if args.hgtinfo else output / 'HGT_final_info.txt'
+    timeline_path = Path(args.timeline) if args.timeline else _rdbase(args.database) / 'TimeLine.txt'
+    if not info.is_file():
+        print('[timeHGT] HGT_final_info.txt missing: ' + str(info), file=sys.stderr)
+        return 2
+    events = parse_hgt_info(info)
+    results, skipped = [], []
+    taxonomy = timeline = treepl = None
+    for event in events:
+        gene = event.get('GeneName', '')
+        try:
+            resolved = evidence_for(event, workpath)
+            if resolved.get('Role') not in ('asDonor', 'asReceptor'):
+                raise DatingError('direction unresolved')
+            if resolved.get('RootedTree', '') in ('', 'NA'):
+                raise DatingError('native rooted tree missing; DNtime/RNtime are not independent HGT calibrations')
+            if taxonomy is None:
+                loaded_taxonomy = Taxonomy.load(args.database)
+                loaded_timeline, rejected = load_timeline(timeline_path, loaded_taxonomy)
+                taxonomy, timeline = loaded_taxonomy, loaded_timeline
+                atomic_text(output / 'HGT_timeline_audit.json', json.dumps({
+                    'source': str(timeline_path.resolve()), 'accepted_records': len(timeline),
+                    'rejected_records': rejected}, ensure_ascii=False, indent=2) + '\n')
+            prepared = prepare_event(resolved, workpath, taxonomy, timeline, args.numsites, output)
+            if treepl is None and prepared['accepted']:
+                treepl = find_tool(args.treepl or 'treePL')
+            result = date_event(prepared, output, treepl, args.smooth, args.timeout, timeline_path)
+            results.append(result)
+            print('[timeHGT] %s: %s Mya (conditional recipient-stem interval)' % (gene, result['HGTtime(Mya)']))
+        except (DatingError, ValueError, OSError, KeyError) as error:
+            skipped.append({'GeneName': gene, 'Reason': str(error)})
+            print('[timeHGT] skip %s: %s' % (gene, error), file=sys.stderr)
+    fields = ['GeneName', 'Shortname', 'Role', 'HGTtime(Mya)', 'YoungerBound(Mya)', 'OlderBound(Mya)',
+              'DatingStatus', 'RootStatus', 'RootScenarios', 'CalibrationCount', 'CalibrationTaxids',
+              'AlignmentSites', 'AlignmentFile', 'TimelineSource', 'Smoothing', 'IntervalMeaning', 'EvidencePath']
+    write_table(output / 'HGT_time_info.txt', fields, results)
+    write_table(output / 'HGT_time_skipped.tsv', ['GeneName', 'Reason'], skipped)
+    if taxonomy is None and events and timeline_path.is_file():
+        try:
+            loaded_taxonomy = Taxonomy.load(args.database)
+            loaded_timeline, _ = load_timeline(timeline_path, loaded_taxonomy)
+            taxonomy, timeline = loaded_taxonomy, loaded_timeline
+        except Exception:
+            pass
+    _fill_timehgt_column(info, results, taxonomy=taxonomy, timeline=timeline)
+    print('[timeHGT] dated %d / %d events; details: %s' % (len(results), len(events), output / 'HGT_time_info.txt'))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

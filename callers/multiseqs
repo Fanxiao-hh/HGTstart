@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""multiseqs - multi-gene subset HGT pipeline (core carrier of greedy clustering).
+
+Steps 0-4 use the shared cross-species orchestration in lib/caller_steps.py.
+Parameters identical to top-level hgtstart (-mode already stripped).
+
+Input rules (Fan Laoshi 2026-08-22):
+  -id -gnm -gff -fl are all comma-separated lists, positionally paired
+  (same position = same species).
+  -target genes are matched against each species' -fl pep (not in order);
+  missing targets raise an error.
+  Results are distributed per species into <fl_stem>_dir (the run folder
+  multiseqs_work is separate from the result folders).
+"""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib'))
+import caller_steps as cs
+import family_flow
+import case_commands
+
+
+def step_on(steps, n):
+    if steps == 'all':
+        return True
+    # Accept "123" (concatenated), "1,2,3", and "1 2 3" — all mean the same set.
+    toks = steps.replace(',', ' ').split()
+    expanded = []
+    for t in toks:
+        if t.isdigit() and len(t) > 1:
+            expanded.extend(list(t))  # "123" -> ["1", "2", "3"]
+        else:
+            expanded.append(t)
+    return str(n) in expanded
+
+
+def parse_args(argv):
+    argv = cs.normalize_argv(argv)
+    ap = argparse.ArgumentParser(prog='multiseqs', add_help=True,
+                                 description='Targeted multi-sequence HGT detection pipeline (normally invoked via `hgtstart -mode multiseqs`).')
+    ap.add_argument('-mode', '--mode')
+    ap.add_argument('-fl', '--fl', required=True)
+    ap.add_argument('-target', '--target')
+    ap.add_argument('-db', '--db', required=True)
+    ap.add_argument('-id', '--id', required=True)
+    ap.add_argument('-gnm', '--gnm')
+    ap.add_argument('-gff3', '--gff3')
+    ap.add_argument('-gtf', '--gtf')
+    ap.add_argument('-gff', '--gff')
+    ap.add_argument('-th', '--th', type=int, default=1)  # -1 = auto-detect node cores
+    ap.add_argument('-pj', '--pj', type=int, default=1)
+    ap.add_argument('-sst', '--sst', default=None, help='query search engine (new run: mmseqs; resume: saved engine)')
+    ap.add_argument('-tbt', '--tbt', default='FastTree')
+    ap.add_argument('-timeHGT', '--timeHGT', '-timehgt', '--timehgt', dest='timehgt', action='store_true',
+                    help='date HGT events with treePL')
+    ap.add_argument('-align', '--align', default='auto')
+    ap.add_argument('-tt', '--tt', type=int, default=None)
+    ap.add_argument('-py', '--py', type=int, default=100)
+    ap.add_argument('-cs', '--cs', type=int, default=50)
+    ap.add_argument('-sf', '--sf', type=int, default=10)
+    ap.add_argument('-clust', '--clust', choices=('hog+revolutionhtl', 'hog+mmseqs', 'hog', 'mmseqs', 'none'))
+    ap.add_argument('-mmseqs-threshold', '--mmseqs-threshold', type=float, default=0.9)
+    ap.add_argument('-step', '--step', default='all')
+    ap.add_argument('-resume', '--resume', action='store_true')
+    ap.add_argument('-force', '--force', action='store_true')
+    ap.add_argument('-quiet', '--quiet', action='store_true')
+    ap.add_argument('-fat', '--fat', action='store_true')
+    ap.add_argument('-sss', '--sss', '-savestoragespace', '--savestoragespace', dest='savestoragespace',
+                    action='store_true',
+                    help='delete processed intermediate files to save storage space')
+    ap.add_argument('--finalize', action='store_true',
+                    help='deep cleanup after Step 2 collation: remove _run/ archive and .round1_ex_batches caches, and mark .finalized')
+    ap.add_argument('--wait-previous', type=int, default=0,
+                    help='max seconds to wait for prior step receipts (polls every 30s; 0=no wait, default)')
+    ap.add_argument('--force-prepare', action='store_true',
+                    help='re-prepare case_commands/manifest.json even if present (backs up previous directory)')
+    ap.add_argument('--add-missing-steps', action='store_true',
+                    help='incrementally generate missing step command scripts and update manifest')
+    ap.add_argument('-omamer-db', '--omamer-db')
+    ap.add_argument('-pfam-db', '--pfam-db')
+    ap.add_argument("-prefilter", "--prefilter", default="off",
+                    help="on|off: enable two-round prefilter gating (default: off)")
+    ap.add_argument('--skip-species', nargs='+', default=[],
+                    help=argparse.SUPPRESS)
+    ap.add_argument('-pfhu', '-phu', '--phu', '--pfhu', '-pfHU', '--pfHU', dest='pfhu', type=float, default=60,
+                    help='prefilter hU candidate threshold (default: 60; -1 disables)')
+    ap.add_argument('-pfai', '--pfai', '-pfAI', '--pfAI', type=float, default=10,
+                    help='prefilter AI candidate threshold (default: 10; -1 disables)')
+    ap.add_argument('-pfchs', '--pfchs', '-pfCHS', '--pfCHS', type=float, default=80,
+                    help='prefilter CHS candidate threshold (default: 80; -1 disables)')
+    ap.add_argument('-pfrank', '--pfrank', default='superkingdom',
+                    help=argparse.SUPPRESS)
+    ap.add_argument('-pfminrank', '--pfminrank', default=None,
+                    help=argparse.SUPPRESS)
+    ap.add_argument("-pft", "--pft", default="0", help="direct prefilter boundary taxid (default: 0)")
+    ap.add_argument("-pfskip", "--pfskip", type=int, default=-1,
+                    help="taxid subtree skipped by prefilter (-1=auto from -id; 0=none)")
+    ap.add_argument('-workdir', '--workdir', default=None,
+                    help='working directory (created if missing); defaults per mode')
+    # HGT inference options (forwarded to inferHGT)
+    ap.add_argument('-don', '--don', '-donor', '--donor', dest='donor', default=None)
+    ap.add_argument('-opt', '--opt', '-optional', '--optional', dest='optional', default=None)
+    ap.add_argument('-cut', '--cut', '-cutoff', '--cutoff', dest='cutoff', type=float, default=0.0,
+                    help='Support cutoff 0-100; use 70 for 70%%; legacy 0<x<=1 is a fraction (default 0)')
+    ap.add_argument('-ign', '--ign', '-ignore', '--ignore', dest='ignore', default='')
+    ap.add_argument('--root-method', choices=['mad', 'outgroup', 'none'], default='mad')
+    ap.add_argument('--root-outgroup', default=None)
+    ap.add_argument('--root-window', type=float, default=0.05)
+    ap.add_argument('--gtdb-tip-taxa', default=None)
+    ap.add_argument('--timetree-dir', default=None)
+    ap.add_argument('--direction-outgroup-assist', action='store_true', default=False,
+                    help='allow unanimous external monophyletic outgroup clades to resolve 0:0 MAD rooting ties')
+    ap.add_argument('--direction-local-dtl', action='store_true', default=False,
+                    help=argparse.SUPPRESS)
+    ap.add_argument('-ssn', '--ssn', '-ssnode', '--ssnode', dest='ssnode', type=int, default=2)
+    ap.add_argument('-asn', '--asn', '-asnode', '--asnode', dest='asnode', type=int, default=2)
+    ap.add_argument('-ogs', '--ogs', '-outgroupsize', '--outgroupsize', dest='outgroupsize', type=int, default=3)
+    ap.add_argument('-mrn', '--mrn', '-minimalReceptorNumber', '--minimalReceptorNumber', dest='minimalReceptorNumber', type=int, default=2)
+    ap.add_argument('-mdn', '--mdn', '-minimalDonorNumber', '--minimalDonorNumber', dest='minimalDonorNumber', type=int, default=2)
+    ap.add_argument('-minAI', '--minAI', type=cs.nonnegative_threshold, default=0.0,
+                    help='AI must be >= this finite cutoff >=0; zero is active (default 0)')
+    ap.add_argument('-minHU', '--minHU', type=cs.nonnegative_threshold, default=0.0,
+                    help='hU must be >= this finite cutoff >=0; zero is active (default 0)')
+    ap.add_argument('-minHBL', '--minHBL', type=cs.nonnegative_threshold, default=0.0,
+                    help='hBL must be >= this finite cutoff >=0; zero is active (default 0)')
+    ap.add_argument('-minCH', '--minCH', type=cs.percentage_threshold, default=0.0,
+                    help='min(CHE, CHS) must be >= cutoff [0,100]; CHBL is diagnostic only (default 0)')
+    ap.add_argument('-txr', '--txr', '-taxonresolution', '--taxonresolution', dest='taxonresolution', type=int, default=3)
+    ap.add_argument('-flank-n', '--flank-n', '-flank_n', '--flank_n', dest='flank_n',
+                    type=cs.positive_flank_n, default=1,
+                    help='required physical genes on each side of a contiguous HGT block (positive integer; default 1)')
+    ap.add_argument('-case', '--case', type=int, default=0,
+                    help='number of cases: integer >=0; 0 = no split (default)')
+    ap.add_argument('-case-id', '--case-id', type=int, default=0,
+                    help='process case X of --case (1..N); used with --case')
+    ap.add_argument('--step0-part', metavar='plan|inputs|NUMBER|merge', default=argparse.SUPPRESS,
+                    help='distributed Step 0: list commands, prepare shared IDs, annotate one assembly (1-based), or merge')
+    cs.orphan_and_au_options(ap)
+    family_flow.storage_options(ap)
+    args = ap.parse_args(argv)
+    return args
+
+
+def main():
+    args = parse_args(sys.argv[1:])
+    cs.expand_list_files(args)  # peplist/fnalist/gfflist/taxlist 列表文件展开 (2026-11-17)
+    import step0_assemblies
+    step0_assemblies.normalize(args, 'multiseqs')
+    if getattr(args, 'th', 1) == -1:
+        args.th = max(1, cs.auto_cores())
+
+    # List parsing: -id -gnm -gff -fl are comma-separated, positionally paired; lengths must match
+    args.fls = [f for f in args.fl.split(',') if f]
+    args.ids = [i for i in args.id.split(',') if i]
+    args.gnms = [g for g in args.gnm.split(',') if g] if args.gnm else []
+    args.gff_flag = None
+    args.gffs = []
+    for _flag in ('gff3', 'gtf', 'gff'):
+        _v = getattr(args, _flag)
+        if _v:
+            args.gff_flag = _flag
+            args.gffs = [g for g in _v.split(',') if g]
+            break
+    if len(args.fls) != len(args.ids):
+        print('[ERR] -fl and -id count mismatch: %d vs %d'
+              % (len(args.fls), len(args.ids)), file=sys.stderr)
+        sys.exit(2)
+    if args.gnms and len(args.gnms) != len(args.fls):
+        print('[ERR] -gnm and -fl count mismatch: %d vs %d'
+              % (len(args.gnms), len(args.fls)), file=sys.stderr)
+        sys.exit(2)
+    if args.gffs and len(args.gffs) != len(args.fls):
+        print('[ERR] -%s and -fl count mismatch: %d vs %d'
+              % (args.gff_flag, len(args.gffs), len(args.fls)), file=sys.stderr)
+        sys.exit(2)
+
+    # Run folder (cross-species clustering, separate from result folders)
+    args.workdir = (os.path.abspath(args.workdir) if args.workdir
+                    else os.path.abspath('multiseqs_work'))
+    args.qid_file = os.path.join(args.workdir, 'Query_sequences_id.txt')
+    args.target_resolved = ''
+    args.groups_tsv = os.path.join(args.workdir, 'groups', 'groups.tsv')
+    args.singleseq_mode = False
+    args.hid_species = {}
+    args.mode_tag = 'multiseqs'
+
+    os.makedirs(args.workdir, exist_ok=True)
+    cs.setup_quiet(args)
+    family_flow.run(args, 'multiseqs', lambda a: cs.step0_split_multi(a, 'MULTISEQS'))
+
+
+if __name__ == '__main__':
+    main()

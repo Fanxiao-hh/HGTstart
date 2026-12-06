@@ -1,0 +1,2571 @@
+#!/usr/bin/env python3
+"""buildtree — species-first taxonomy sampling followed by the full trimming chain.
+
+block contract (atomic, stateless, single-input single-output):
+  input: representative sequence FASTA (query) + scandb (search_db.faa.dmnd output by buildhog)
+  output: outdir/<3-term defn>.treefile
+
+Search, sample, align, and build a tree:
+  diamond(search scandb) → 11-column hit records → apply_sort8iden → identity cut
+  → Pick(species rounds; bitscore/e-value; strict rank caps) → extract → merge query
+  → full trimming chain (7× Remove_orphan + 2× trimal -gt + 2× filterbylen)
+  → phylip → FastTree → short-to-long replacement
+
+Usage:
+  buildtree -q <rep.faa> -db <search_db.faa.dmnd> -o <outdir>
+            [-th 1] [-align auto|muscle|mafft|famsa] [-tbt FastTree|iqtree]
+            [-tt <int>] [-py 100] [-cs 50] [-sf 10] [-ev 1e-5] [-k 20000]
+            [-taxdump <dir>]
+  Omit -tt for auto = max(250, 2 x phylum bucket count).
+"""
+import argparse
+import errno
+import fcntl
+import hashlib
+import heapq
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+import threading
+from collections import OrderedDict
+from contextlib import ExitStack, contextmanager
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(BASE_DIR, 'lib'))
+import blast_safe
+import ex_families
+import ex_batch
+
+
+def find_tool(name):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool(name, root=BASE_DIR)
+
+
+def run(cmd, allow_fail=False):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0 and not allow_fail:
+        raise RuntimeError('command failed (exit %d): %s\n%s'
+                           % (r.returncode, ' '.join(cmd), r.stderr.strip()))
+    return r
+
+
+def count_seqs(fasta):
+    n = 0
+    with open(fasta) as f:
+        for line in f:
+            if line.startswith('>'):
+                n += 1
+    return n
+
+
+def looks_like_number(s):
+    return bool(re.match(r'^-?[\d.]+$', s or ''))
+
+
+# ---------- taxonomy (replicate hgtstart2 load_taxonomy + lineage_split2signle) ----------
+def load_taxonomy(taxdir):
+    parent, rank, names = {}, {}, {}
+    nodes = os.path.join(taxdir, 'nodes.dmp')
+    namesf = os.path.join(taxdir, 'names.dmp')
+    merged = os.path.join(taxdir, 'merged.dmp')
+    if os.path.isfile(nodes):
+        with open(nodes) as f:
+            for line in f:
+                m = re.match(r'(\d+)\s*\|\s*(\d+)\s*\|\s*([^|]+)\s*\|', line)
+                if m:
+                    tid, pid, r = m.group(1), m.group(2), m.group(3).strip()
+                    if tid != pid:
+                        parent[tid] = pid
+                        rank[tid] = r
+    if os.path.isfile(namesf):
+        with open(namesf) as f:
+            for line in f:
+                m = re.match(r'(\d+)\s*\|\s*([^|]+)\s*\|\s*[^|]*\s*\|\s*scientific name', line)
+                if m:
+                    names[m.group(1)] = m.group(2).strip()
+    if os.path.isfile(merged):
+        with open(merged) as f:
+            for line in f:
+                m = re.match(r'(\d+)\s*\|\s*(\d+)\s*\|', line)
+                if m:
+                    parent[m.group(1)] = m.group(2)
+    return parent, rank, names
+
+
+_CHROMALVEOLATE = {
+    '33630': ('Chromalveolate', 'Alveolata'),
+    '543769': ('Chromalveolate', 'Rhizaria'),
+    '33634': ('Chromalveolate', 'Stramenopiles'),
+    '3027': ('Chromalveolate', 'Cryptophyta'),
+    '2830': ('Chromalveolate', 'Haptophyta'),
+}
+_BASAL_EUK_KINGDOM = {
+    '38254': ('Glaucophyta', 'Glaucophyta'),       # Glaucocystophyceae (e.g. Cyanophora paradoxa 2762)
+    '3027285': ('Glaucophyta', 'Glaucophyta'),     # Glaucophyta phylum/clade
+    '554915': ('Amoebozoa', None),                 # Amoebozoa
+    '2611352': ('Excavata', None),                 # Discoba
+    '2611341': ('Excavata', None),                 # Metamonada
+    '172820': ('Apusozoa', None),                  # Apusozoa
+}
+_MODERN_KINGDOM_TO_DOMAIN = {
+    'Methanobacteriati': 'Archaea',
+    'Thermoproteati': 'Archaea',
+    'Promethearchaeati': 'Archaea',
+    'Nanobdellati': 'Archaea',
+    'Bacillati': 'Bacteria',
+    'Pseudomonadati': 'Bacteria',
+    'Thermotogati': 'Bacteria',
+    'Fusobacteriati': 'Bacteria',
+    'Abadenavirae': 'Viruses',
+    'Bamfordvirae': 'Viruses',
+    'Helvetiavirae': 'Viruses',
+    'Heunggongvirae': 'Viruses',
+    'Loebvirae': 'Viruses',
+    'Orthornavirae': 'Viruses',
+    'Pararnavirae': 'Viruses',
+    'Sangervirae': 'Viruses',
+    'Shotokuvirae': 'Viruses',
+    'Trapavirae': 'Viruses',
+    'Zilligvirae': 'Viruses',
+    'Monodnaviria': 'Viruses',
+    'Riboviria': 'Viruses',
+    'Varidnaviria': 'Viruses',
+    'Duplodnaviria': 'Viruses',
+    'Adnaviria': 'Viruses',
+    'Ribozyviria': 'Viruses',
+}
+
+
+def lineage_split(taxid, parent, rank, names):
+    """taxid → (kingdom, phylum, class, species), synced 1:1 with caller_steps.lineage_3term."""
+    species = genus = class_ = phylum = kingdom = superkingdom = 'NA'
+    cur = str(taxid)
+    loop = 0
+    springid = None
+    while loop < 100:
+        if cur in _CHROMALVEOLATE:
+            kingdom, phylum = _CHROMALVEOLATE[cur]
+            break
+        if cur in _BASAL_EUK_KINGDOM:
+            k_override, p_override = _BASAL_EUK_KINGDOM[cur]
+            kingdom = k_override
+            if p_override and phylum == 'NA':
+                phylum = p_override
+            break
+        name = names.get(cur, '')
+        name = name.replace('.', '')
+        rankn = rank.get(cur, '')
+        if name == 'Opisthokonta':
+            kingdom = 'Opisthokonta.' + (names.get(springid, '') if springid else '')
+            break
+        if rankn == 'species':
+            species = name.replace(' ', '_')
+        elif rankn == 'genus':
+            genus = name
+        elif rankn == 'class':
+            class_ = name
+        elif rankn == 'phylum':
+            phylum = name
+        elif rankn == 'kingdom':
+            kingdom = name
+        elif rankn in ('superkingdom', 'domain'):
+            superkingdom = name
+            break
+        springid = cur
+        p = parent.get(cur)
+        if not p or p == cur:
+            break
+        cur = p
+        loop += 1
+    if kingdom in _MODERN_KINGDOM_TO_DOMAIN:
+        kingdom = _MODERN_KINGDOM_TO_DOMAIN[kingdom]
+    if superkingdom in _MODERN_KINGDOM_TO_DOMAIN:
+        superkingdom = _MODERN_KINGDOM_TO_DOMAIN[superkingdom]
+    if superkingdom in ('Bacteria', 'Archaea', 'Viruses'):
+        kingdom = superkingdom
+    if kingdom == 'NA' and superkingdom != 'NA':
+        kingdom = superkingdom
+    if phylum == 'Rhodophyta':
+        kingdom = phylum
+    elif phylum in ('Glaucophyta', 'Glaucocystophyceae'):
+        kingdom = 'Glaucophyta'
+        phylum = 'Glaucophyta'
+    if species == 'NA':
+        species = genus
+    if class_ == 'NA':
+        class_ = phylum
+    return (kingdom, phylum, class_, species)
+
+
+def lineage_3term(taxid, parent, rank, names):
+    k, p, _c, s = lineage_split(taxid, parent, rank, names)
+    return '%s--%s--%s' % (k, p, s)
+
+
+def parse_taxon_fields(id_str, parent, rank, names):
+    """Replicate hgtstart2 parse_taxon_fields: header → kingdom/phylum/classs/species."""
+    r = {'taxid': '', 'kingdom': '', 'phylum': '', 'classs': 'NA', 'species': 'xx'}
+    if not id_str:
+        return r
+    m = re.search(r'@@(\d+)\s*$', id_str)
+    if m:
+        r['taxid'] = m.group(1)
+    prefix = id_str.split('@@', 1)[0]
+    parts = prefix.split('--')
+    s0 = s1 = s2 = ''
+    if len(parts) >= 3:
+        s0 = parts[0]
+        s1 = parts[1]
+        p2 = parts[2].strip()
+        if p2:
+            s2 = p2.split('.', 1)[0]
+    elif len(parts) == 2:
+        s0 = parts[0]
+        s1 = parts[1]
+    elif len(parts) == 1:
+        s0 = parts[0]
+
+    internal_n_id = (len(parts) == 1 and bool(re.match(r'^n_+\d+$', parts[0] or '')))
+
+    tcl = 'NA'  # Class comes from taxonomy; the kingdom--phylum--species prefix omits it.
+    if r['taxid'] and parent:
+        tk, tph, tcl, tsp = lineage_split(r['taxid'], parent, rank, names)
+        need_fill = (internal_n_id or s0 == '' or s1 == '' or s2 == ''
+                     or s2 == 'xx' or re.match(r'^NA$', s1 or '', re.I))
+        if need_fill:
+            if internal_n_id:
+                s0 = tk
+                s1 = tph
+                if tsp:
+                    s2 = tsp
+            else:
+                if s0 == '':
+                    s0 = tk
+                if s1 == '' or re.match(r'^NA$', s1 or '', re.I):
+                    s1 = tph
+                if s2 == '' or s2 == 'xx':
+                    if tsp and not re.match(r'^NA$', tsp, re.I):
+                        s2 = tsp
+
+    if s0 == '':
+        m2 = re.match(r'^([^-]+)--(.*)--([a-z]+_[a-z]+)', id_str, re.I)
+        if m2:
+            s0 = m2.group(1)
+            if s1 == '':
+                s1 = m2.group(2)
+            if s2 == '' or s2 == 'xx':
+                s2 = m2.group(3)
+        else:
+            m3 = re.match(r'^([^-]+)-([a-z]+)', id_str, re.I)
+            if m3:
+                s0 = m3.group(1)
+                if s1 == '':
+                    s1 = m3.group(2)
+
+    if (s2 == '' or s2 == 'xx' or re.match(r'^NA$', s2 or '', re.I)) \
+            and s1 and not re.match(r'^NA$', s1, re.I):
+        s2 = s1
+    if (s1 == '' or re.match(r'^NA$', s1 or '', re.I)) \
+            and s0 and not re.match(r'^NA$', s0, re.I):
+        s1 = s0
+    if s2 == '' or s2 == 'xx' or re.match(r'^NA$', s2 or '', re.I):
+        if s0 and not re.match(r'^NA$', s0, re.I):
+            s2 = s0
+
+    r['kingdom'] = s0
+    r['phylum'] = s1
+    r['classs'] = tcl if tcl != 'NA' else s1
+    r['species'] = s2
+
+    if not re.search(r'\w', r['classs']):
+        r['classs'] = 'NA'
+    if r['phylum'] == '':
+        r['phylum'] = 'NA'
+    if r['species'] == '':
+        r['species'] = 'xx'
+
+    return r
+
+
+def diamond_makedb(faa, dmnd, threads):
+    """Build a diamond DB (.dmnd) from a FASTA (cheap; lets us clean .dmnd to save disk and rebuild on demand).
+
+    diamond v2 的 makedb 内部写 <d>.tmp 再 rename (自身原子), 外部不再包一层。
+    实测: 传 .dmnd.tmp.N 时 diamond 输出路径不一致导致 os.replace 失败。
+    """
+    diamond = find_tool('diamond')
+    run([diamond, 'makedb', '--in', faa, '-d', dmnd, '--threads', str(threads)])
+
+
+# ---------- diamond search → 11-column hit records (replicate parse_blast_to_info, single HSP) ----------
+def run_diamond(query, db, out, threads, max_hits, evalue):
+    diamond = find_tool('diamond')
+    cmd = [diamond, 'blastp', '--evalue', str(evalue), '-k', str(max_hits),
+           '-p', str(threads), '--sensitive',
+           '--query', query, '--db', db, '--out', out,
+           '--outfmt', '6', 'qseqid', 'qlen', 'sseqid', 'slen',
+           'pident', 'length', 'evalue', 'bitscore']
+    try:
+        run(cmd)
+    except SystemExit:
+        # 自愈: 数据库不完整 (中断残留的半成品 .dmnd) -> 原子重建后重试一次
+        faa = db[:-5] if db.endswith('.dmnd') else ''
+        if faa and os.path.isfile(faa):
+            print('[buildtree] DB unusable (%s), rebuilding atomically and retrying once'
+                  % db, file=sys.stderr)
+            diamond_makedb(faa, db, threads)
+            run(cmd)
+        else:
+            raise
+
+
+def run_diamond_merged_subdb(query, db, out, threads, evalue):
+    """Single-pass DIAMOND search over merged subdb with exact Karlin-Altschul bitscore floor."""
+    diamond = find_tool('diamond')
+    ev_f = float(evalue)
+    if 0.0 < ev_f < 0.5:
+        min_sc = max(14.0, -math.log2(ev_f) - 2.0)
+        filt_args = ['--min-score', '%.2f' % min_sc]
+    else:
+        filt_args = ['--evalue', str(evalue)]
+    cmd = [diamond, 'blastp', *filt_args, '-k', '0',
+           '-p', str(max(1, int(threads or 1))), '--sensitive',
+           '--query', query, '--db', db, '--out', out,
+           '--outfmt', '6', 'qseqid', 'qlen', 'sseqid', 'slen',
+           'pident', 'length', 'evalue', 'bitscore']
+    try:
+        run(cmd)
+    except SystemExit:
+        faa = db[:-5] if db.endswith('.dmnd') else ''
+        if faa and os.path.isfile(faa):
+            diamond_makedb(faa, db, threads)
+            run(cmd)
+        else:
+            raise
+
+
+def diamond_tab_to_text(tsv, out_text):
+    """Build the score-only BLAST text consumed by nestedIn13 from one DIAMOND tab pass.
+
+    The downstream parser uses only each subject header and its bit score/e-value;
+    alignment blocks are never read. Reuse the eight-column tabular search instead
+    of launching a second, identical DIAMOND search in outfmt 0.
+    """
+    with open(tsv) as f, open(out_text, 'w') as o:
+        for line in f:
+            fld = line.rstrip('\n').split('\t')
+            if len(fld) < 8:
+                continue
+            subject, evalue, bitscore = fld[2], fld[6].replace('E', 'e'), fld[7]
+            o.write('>%s\n Score = %s bits (1),  Expect = %s,\n' %
+                    (subject, bitscore, evalue))
+
+
+# ---------- blastp engine (slowest, most precise; final confirmation) ----------
+def run_blastp(query, db, out, threads, max_hits, evalue):
+    """blastp --outfmt 6 (8 cols) → tab for .info."""
+    blastp = find_tool('blastp')
+    cmd = [blastp, '-query', query, '-db', blast_safe.blast_db_prefix(db), '-out', out,
+           '-evalue', str(evalue), '-max_target_seqs', str(max_hits),
+           '-num_threads', str(threads),
+           '-outfmt', '6 qseqid qlen sseqid slen pident length evalue bitscore']
+    run(cmd)
+
+
+# ---------- mmseqs engine (fastest; large exclude DB) ----------
+def mmseqs_target_is_db(base):
+    return os.path.exists(base + '.idx') or os.path.exists(base + '.dbtype')
+
+
+@contextmanager
+def bucket_query_database(query, parent):
+    """Build a read-only query DB on the first MMseqs bucket claimed by this process."""
+    with ExitStack() as scratch:
+        lock = threading.Lock()
+        qdb = None
+
+        def get_qdb(threads):
+            nonlocal qdb
+            with lock:
+                if qdb is None:
+                    tmp = scratch.enter_context(tempfile.TemporaryDirectory(dir=parent, prefix='.mmseqs-query-'))
+                    prefix = os.path.join(tmp, 'qry')
+                    run([find_tool('mmseqs'), 'createdb', query, prefix])
+                    qdb = prefix
+                return qdb
+
+        yield get_qdb
+
+
+def family_mmseqs_target(source, threads):
+    """Publish one native target per immutable FASTA in the current family scratch."""
+    st = os.stat(source)
+    key = '%x-%x-%x-%x' % (st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    folder = os.path.join(os.path.dirname(source), '.mmseqs-round2-' + key)
+    target = os.path.join(folder, 'target')
+    with open(folder + '.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not os.path.isdir(folder):
+            with tempfile.TemporaryDirectory(dir=os.path.dirname(source)) as tmp:
+                staging = os.path.join(tmp, 'db')
+                os.mkdir(staging)
+                prefix = os.path.join(staging, 'target')
+                run([find_tool('mmseqs'), 'createdb', source, prefix])
+                for suffix in ('', '.dbtype', '.index'):
+                    if not os.path.isfile(prefix + suffix):
+                        raise RuntimeError('Incomplete MMseqs target: ' + prefix + suffix)
+                os.rename(staging, folder)
+    return target
+
+
+def vog_mmseqs_index(source, threads):
+    """Cache the VOG MMseqs database once per immutable reference and MMseqs executable."""
+    mm = source + '.mmseqs'
+    if mmseqs_target_is_db(mm):
+        return mm
+    try:
+        exe = os.path.realpath(find_tool('mmseqs'))
+        real_src = os.path.realpath(source)
+        st_s = os.stat(real_src)
+        st_e = os.stat(exe)
+        sig = json.dumps([[real_src, st_s.st_size, st_s.st_mtime_ns],
+                          [exe, st_e.st_size, st_e.st_mtime_ns]])
+        key = hashlib.sha256(sig.encode()).hexdigest()
+        cache_base = os.environ.get('XDG_CACHE_HOME') or os.path.join(os.path.expanduser('~'), '.cache')
+        cache_dir = os.path.join(cache_base, 'hgtstart', 'vog_mmseqs')
+        os.makedirs(cache_dir, exist_ok=True)
+        dest = os.path.join(cache_dir, key)
+        if os.path.isfile(os.path.join(dest, 'ready')):
+            return os.path.join(dest, 'vog')
+        with open(os.path.join(cache_dir, key + '.lock'), 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not os.path.isfile(os.path.join(dest, 'ready')):
+                with tempfile.TemporaryDirectory(dir=cache_dir) as staging:
+                    target_dir = os.path.join(staging, 'database')
+                    os.mkdir(target_dir)
+                    prefix = os.path.join(target_dir, 'vog')
+                    run([exe, 'createdb', real_src, prefix])
+                    for suffix in ('', '.dbtype', '.index'):
+                        if not os.path.isfile(prefix + suffix):
+                            raise RuntimeError('Incomplete VOG MMseqs target: ' + prefix + suffix)
+                    with open(os.path.join(target_dir, 'ready'), 'w') as rf:
+                        rf.write(sig)
+                    os.rename(target_dir, dest)
+        return os.path.join(dest, 'vog')
+    except OSError:
+        return source
+
+
+def run_mmseqs(query, db, out, tmp_root, threads, max_hits, evalue, query_db=None):
+    """mmseqs createdb + search + convertalis (--format-mode 2, 14 cols) → BLAST-tab."""
+    mmseqs = find_tool('mmseqs')
+    shutil.rmtree(tmp_root, ignore_errors=True)
+    os.makedirs(tmp_root, exist_ok=True)
+    res = os.path.join(tmp_root, 'res')
+    search_tmp = os.path.join(tmp_root, 'search_work')
+    os.makedirs(search_tmp, exist_ok=True)
+    qdb = query_db
+    if qdb is None:
+        qdb = os.path.join(tmp_root, 'qry')
+        run([mmseqs, 'createdb', query, qdb])
+    if mmseqs_target_is_db(db):
+        tdb = db
+    else:
+        tdb = os.path.join(tmp_root, 'tgt')
+        run([mmseqs, 'createdb', db, tdb])
+    # --prefilter-mode 1 (ungapped): skip the k-mer index build and ungapped-align
+    # directly. Measured ~62% faster on a 51MB bucket and 7.4x faster on the 607MB
+    # Pseudomonadota bucket vs the default k-mer prefilter, with identical hits.
+    # -s barely moves runtime once ungapped prefilter is on, so keep default 5.7.
+    run([mmseqs, 'search', qdb, tdb, res, search_tmp,
+         '-e', str(evalue), '--max-seqs', str(max_hits), '-a', '1',
+         '-s', '5.7', '--prefilter-mode', '1',
+         '--threads', str(threads)])
+    run([mmseqs, 'convertalis', qdb, tdb, res, out,
+         '--format-mode', '2', '--threads', str(threads)])
+
+
+def mmseqs_tab_to_info(tsv):
+    """mmseqs convertalis --format-mode 2 (14 cols) → 11-column hit records (replicate hgtstart2 _mmseqs_tab_to_info)."""
+    lines = []
+    with open(tsv) as f:
+        for line in f:
+            fld = line.rstrip('\n').split('\t')
+            if len(fld) < 14:
+                continue
+            q, s, raw_id, alnlen = fld[0], fld[1], fld[2], fld[3]
+            qlen, tlen = fld[12], fld[13]
+            try:
+                raw_id_f = float(raw_id)
+                alnlen_i = int(alnlen)
+                qlen_i = int(qlen)
+                tlen_i = int(tlen)
+            except ValueError:
+                continue
+            if not qlen_i or not tlen_i or not alnlen_i:
+                continue
+            # fident (0..1) vs pident (0..100) tolerance (replicate hgtstart2)
+            if raw_id_f <= 1.0 + 1e-9:
+                iden = raw_id_f
+                idnAA = int(round(raw_id_f * alnlen_i))
+            else:
+                iden = raw_id_f / 100.0
+                idnAA = int(round(raw_id_f * alnlen_i / 100.0))
+            hit_cov = str(alnlen_i / tlen_i)[:4] if tlen_i else '0'
+            qry_cov = str(alnlen_i / qlen_i)[:4] if qlen_i else '0'
+            lines.append('%s\t%d\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s' % (
+                s, tlen_i, q, qlen_i, idnAA, alnlen_i, iden, hit_cov, qry_cov, fld[10], fld[11]))
+    return lines
+
+
+def mmseqs_tab_to_text(tsv, out_text):
+    """mmseqs convertalis tab → fake BLASTP text, so nestedIn13 can parse Score/Expect unchanged.
+
+    nestedIn13's load_blast only reads the '>target' line (seq abbreviation) and the
+    ' Score = <bits> bits (...),  Expect = <evalue>,' line; it does not care which engine
+    produced the file. convertalis --format-mode 2 cols: 11 = evalue, 12 = bitscore.
+    """
+    with open(tsv) as f, open(out_text, 'w') as o:
+        for line in f:
+            fld = line.rstrip('\n').split('\t')
+            if len(fld) < 12:
+                continue
+            s = fld[1]
+            evalue = fld[10].replace('E', 'e')
+            bitscore = fld[11]
+            o.write('>%s\n' % s)
+            o.write(' Score = %s bits (1),  Expect = %s,\n' % (bitscore, evalue))
+
+
+def bucket_hit_limit(engine, size, all_hits):
+    if all_hits:
+        return 0 if engine == 'diamond' else max(1, size)
+    return min(max(50, size // 10), 10000)
+
+
+def batch_bucket_complete(batch_dir, safe, query_ids=None, query_token=None, all_hits=False):
+    if os.path.isdir(os.path.join(batch_dir, ex_batch.RESULTS)):
+        return ex_batch.complete(batch_dir, safe, query_ids, query_token, all_hits=all_hits)
+    if all_hits:
+        return False
+    """A marker certifies every split file, including completed empty results."""
+    try:
+        with open(os.path.join(batch_dir, '.bucket_done', safe)) as f:
+            marker = json.load(f)
+        sizes = marker['query_sizes']
+        if marker.get('schema') != 1 or not isinstance(sizes, dict):
+            return False
+        if query_ids is not None and set(sizes) != set(query_ids):
+            return False
+        if query_token is not None:
+            sizes = {query_token: sizes[query_token]}
+        return all(os.path.getsize(os.path.join(batch_dir, token, safe + '.tsv')) == size
+                   for token, size in sizes.items())
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def search_multi_subdb_batch(query, subdb_dir, batch_dir, engine, threads, evalue,
+                             shared=False, all_hits=False):
+    """Search a multi-query FASTA once per bucket and split results by query ID.
+
+    The caller supplies stable, whitespace-free query tokens in the FASTA headers.
+    Output is <batch_dir>/<token>/<bucket>.tsv, in the native tabular format of
+    the selected engine, so each buildtree worker can consume its own hits without
+    rescanning exdb. The main library and exdb still use the same selected engine.
+    """
+    os.makedirs(batch_dir, exist_ok=True)
+    threads = max(1, int(threads or 1))
+    query_ids = set()
+    with open(query) as f:
+        for line in f:
+            if line.startswith('>'):
+                token = line[1:].split()[0]
+                if token in query_ids:
+                    raise ValueError('duplicate batch query token: %s' % token)
+                query_ids.add(token)
+
+    subdb_list = os.path.join(subdb_dir, 'subdb_list.txt')
+    buckets = []
+    with open(subdb_list) as f:
+        for line in f:
+            cols = line.rstrip('\n').split('\t')
+            if len(cols) >= 2:
+                buckets.append((cols[0], int(cols[1])))
+    buckets.sort(key=lambda row: (-row[1], row[0]))
+    if not query_ids or not buckets:
+        raise ValueError('EX batch requires nonempty queries and bucket list')
+
+    # 并行修复 (Fan Laoshi 2026-11): shared 模式也必须并行——桶级锁已经保证跨进程
+    # 认领去重, 每进程再按线程数并行认领多个桶 (原实现 shared 强制 workers=1,
+    # 导致 32 个 case 只有一个 diamond 在跑, 批搜索成为整条管线的瓶颈).
+    if shared:
+        workers = max(1, min(len(buckets), int(threads)))
+        bucket_threads = 1
+    else:
+        workers = max(1, min(len(buckets), threads // min(8, threads)))
+        bucket_threads = max(1, threads // workers)
+
+    lock_dir = os.path.join(batch_dir, '.bucket_locks')
+    os.makedirs(lock_dir, exist_ok=True)
+    results_dir = os.path.join(batch_dir, ex_batch.RESULTS)
+    os.makedirs(results_dir, exist_ok=True)
+    for token in query_ids:
+        ex_batch.component(token)
+    for safe, _ in buckets:
+        ex_batch.component(safe)
+
+    def bucket_complete(safe):
+        return batch_bucket_complete(batch_dir, safe, query_ids, all_hits=all_hits)
+
+    def search_bucket(safe, n):
+        # A killed worker may leave a hidden attempt. Never read or remove another
+        # attempt, nor use PID alone (different hosts can have the same PID).
+        attempt = tempfile.mkdtemp(prefix='.' + safe + '.', dir=results_dir)
+        try:
+            search_attempt(safe, n, attempt)
+        finally:
+            if os.path.isdir(attempt):
+                shutil.rmtree(attempt)
+
+    def search_attempt(safe, n, attempt):
+        k = bucket_hit_limit(engine, n, all_hits)
+        sub_faa = os.path.join(subdb_dir, 'sub_%s.faa' % safe)
+        raw = os.path.join(attempt, 'raw.tsv')
+        if engine == 'diamond':
+            sub_dmnd = sub_faa + '.dmnd'
+            if not os.path.isfile(sub_dmnd):
+                raise FileNotFoundError('Missing target index: ' + sub_dmnd)
+            run_diamond(query, sub_dmnd, raw, bucket_threads, k, evalue)
+        elif engine == 'blastp':
+            if not blast_safe.blast_index_exists(sub_faa, 'prot'):
+                run(blast_safe.prepare_makeblastdb(find_tool('makeblastdb'), sub_faa, sub_faa, 'prot'))
+            run_blastp(query, sub_faa, raw, bucket_threads, k, evalue)
+        elif engine == 'mmseqs':
+            mm_db = sub_faa + '.mmseqs'
+            if not mmseqs_target_is_db(mm_db):
+                mm_db = sub_faa
+            run_mmseqs(query, mm_db, raw,
+                       os.path.join(attempt, 'mmseqs_tmp'),
+                       bucket_threads, k, evalue, query_db=get_qdb(bucket_threads))
+        else:
+            raise ValueError('unsupported batch search engine: %s' % engine)
+
+        if not os.path.isfile(raw):
+            raise FileNotFoundError('Search succeeded without its tabular output: ' + raw)
+        handles = OrderedDict()
+        temp_paths = {}
+        hashes = {token: hashlib.sha256() for token in query_ids}
+        os.mkdir(os.path.join(attempt, 'hits'))
+        try:
+            for token in sorted(query_ids):
+                path = os.path.join(attempt, 'hits', token + '.tsv')
+                temp_paths[token] = path
+                with open(path, 'wb'):
+                    pass
+            with open(raw, 'rb') as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    token = line.split(b'\t', 1)[0].decode()
+                    if token not in temp_paths:
+                        raise ValueError('Unexpected query token in EX result: ' + token)
+                    if token not in handles:
+                        if len(handles) >= 32:
+                            _old, handle = handles.popitem(last=False)
+                            handle.close()
+                        handles[token] = open(temp_paths[token], 'ab')
+                    handles.move_to_end(token)
+                    handles[token].write(line)
+                    hashes[token].update(line)
+            for handle in handles.values():
+                handle.close()
+            with open(os.path.join(attempt, 'complete.json'), 'w') as marker:
+                json.dump({'schema': ex_batch.SCHEMA, 'all_bucket_hits': all_hits,
+                           'query_sizes': {q: os.path.getsize(p) for q, p in temp_paths.items()},
+                           'query_sha256': {q: h.hexdigest() for q, h in hashes.items()}},
+                          marker, sort_keys=True)
+                marker.write('\n')
+            os.remove(raw)
+            mmseqs_tmp = os.path.join(attempt, 'mmseqs_tmp')
+            if os.path.isdir(mmseqs_tmp):
+                shutil.rmtree(mmseqs_tmp)
+            ex_batch.publish(attempt, batch_dir, safe, query_ids, all_hits=all_hits)
+        finally:
+            for handle in handles.values():
+                if not handle.closed:
+                    handle.close()
+
+    if not shared:
+        with bucket_query_database(query, batch_dir) as get_qdb, ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(search_bucket, safe, n) for safe, n in buckets]
+            for future in futures:
+                future.result()
+        return
+
+    # POSIX record locks coordinate across cluster nodes; immutable atomic
+    # publication remains safe even on a filesystem with ineffective locks.
+    # 并行修复 (Fan Laoshi 2026-11): 认领循环本身线程池并行——每进程 workers 个线程
+    # 各自非阻塞抢桶锁, 跨进程/跨线程由桶级 fcntl 锁去重; 原实现串行逐个桶搜索,
+    # 32 个 case 进程合计也只有 1 个 diamond 在跑.
+    remaining = list(buckets)
+    claim_mu = threading.Lock()
+    in_progress = set()
+
+    def claimer():
+        while True:
+            # lockf locks belong to the process, not its threads. Reserve a
+            # bucket locally before opening its lock file; otherwise sibling
+            # threads can all acquire the same process lock and duplicate work.
+            with claim_mu:
+                remaining[:] = [(safe, n) for safe, n in remaining
+                                if not bucket_complete(safe)]
+                available = [(safe, n) for safe, n in remaining
+                             if safe not in in_progress]
+                if not available:
+                    return
+                safe, n = available[0]
+                in_progress.add(safe)
+                # Rotate busy buckets so another process holding one large
+                # bucket does not block this process from searching others.
+                remaining.remove((safe, n))
+                remaining.append((safe, n))
+            try:
+                lock_path = os.path.join(lock_dir, safe + '.lock')
+                with open(lock_path, 'a') as lock_stream:
+                    try:
+                        fcntl.lockf(lock_stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except OSError as exc:
+                        if exc.errno in (errno.EAGAIN, errno.EACCES):
+                            time.sleep(0.1)
+                            continue
+                        raise
+                    try:
+                        if bucket_complete(safe):
+                            continue
+                        if ex_batch.bucket_path(batch_dir, safe).exists():
+                            raise RuntimeError('Damaged committed EX bucket: %s; '
+                                               'use a fresh cache' % safe)
+                        search_bucket(safe, n)
+                    finally:
+                        fcntl.lockf(lock_stream, fcntl.LOCK_UN)
+            finally:
+                with claim_mu:
+                    in_progress.remove(safe)
+
+    with bucket_query_database(query, batch_dir) as get_qdb, ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(claimer) for _ in range(workers)]
+        for future in futures:
+            future.result()
+
+
+def load_multi_subdb_batch(batch_dir, query_token, subdb_dir, base, engine, text_out,
+                          require_complete=False, all_hits=False):
+    """Load one query's split bucket hits and synthesize its standard EX outputs."""
+    info_lines = []
+    nid2bucket = {}
+    text_files = []
+    subdb_list = os.path.join(subdb_dir, 'subdb_list.txt')
+    with open(subdb_list) as f:
+        buckets = [line.rstrip('\n').split('\t')[0] for line in f
+                   if line.strip() and len(line.rstrip('\n').split('\t')) >= 2]
+    qdir = os.path.join(batch_dir, query_token)
+    for safe in buckets:
+        atomic = os.path.isdir(os.path.join(batch_dir, ex_batch.RESULTS))
+        tsv = (str(ex_batch.query_path(batch_dir, safe, query_token)) if atomic
+               else os.path.join(qdir, safe + '.tsv'))
+        if not os.path.isfile(tsv):
+            raise FileNotFoundError('Incomplete EX batch: ' + tsv)
+        if ((all_hits or atomic or require_complete or os.path.isdir(os.path.join(batch_dir, '.bucket_done')))
+                and not batch_bucket_complete(batch_dir, safe, query_token=query_token, all_hits=all_hits)):
+            raise RuntimeError('EX bucket has incomplete results: ' + safe)
+        text_file = base + '.text.%s' % safe
+        if engine == 'mmseqs':
+            bucket_lines = mmseqs_tab_to_info(tsv)
+            mmseqs_tab_to_text(tsv, text_file)
+        else:
+            bucket_lines = diamond_to_info(tsv)
+            diamond_tab_to_text(tsv, text_file)
+        normalized = []
+        for line in bucket_lines:
+            fields = line.split('\t')
+            if not fields:
+                continue
+            fields[0] = extract_nid(fields[0])
+            normalized.append('\t'.join(fields))
+        info_lines.extend(normalized)
+        for line in normalized:
+            fields = line.split('\t')
+            if fields:
+                nid2bucket[fields[0]] = safe
+        text_files.append(text_file)
+
+    with open(text_out, 'w') as o:
+        for text_file in text_files:
+            if os.path.isfile(text_file):
+                with open(text_file) as f:
+                    shutil.copyfileobj(f, o)
+    return info_lines, nid2bucket
+
+
+def resolve_engine(sst, db):
+    """Resolve -sst (diamond|blastp|mmseqs|auto) to a concrete engine."""
+    sst = (sst or 'diamond').lower()
+    if sst in ('diamond', 'blastp', 'mmseqs'):
+        return sst
+    # auto: prefer diamond when a .dmnd exists, else blastp (replicate hgtstart2)
+    if db.endswith('.dmnd') and os.path.isfile(db):
+        return 'diamond'
+    if os.path.isfile(db + '.dmnd'):
+        return 'diamond'
+    return 'blastp'
+
+
+def resolve_db_for_engine(db, engine):
+    """Resolve a .dmnd/.faa path to the index/base path the given engine needs.
+
+    diamond → the .dmnd (build from the .faa source on the fly when missing);
+    blastp → makeblastdb prefix; mmseqs → <base>.mmseqs if pre-built, else FASTA.
+    """
+    base = db[:-5] if db.endswith('.dmnd') else db
+    if engine == 'diamond':
+        return db if db.endswith('.dmnd') else (db + '.dmnd')
+    if engine == 'blastp':
+        return base
+    if engine == 'mmseqs':
+        mm = base + '.mmseqs'
+        if mmseqs_target_is_db(mm):
+            return mm
+        return base
+    return db
+
+
+def search_multi_subdb(query, subdb_dir, base, engine, threads, evalue, text_out=None, all_hits=False, precomputed_merged_tsv=''):
+    """Search query against each phylum sub-db, per-db -k = max(50, N/10), cat results.
+
+    Each phylum is searched independently so a distant phylum's top hits are never
+    crowded out by a near phylum's score dominance. The per-db -k is capped at 50
+    and scaled to 1/10 of the (post-dedup) sub-db size. Returns (info_lines,
+    nid2bucket): info_lines are the concatenated 11-column hit records lines with the hit
+    NID normalized to the bare `n_XXX@@taxid` form, and nid2bucket maps each hit
+    NID to its `sub_<safe>` bucket name. The BLASTP-text results are cat'd to
+    text_out (default <base>_2refseq_hmm; EX search passes <base>_2refseq_ex)
+    which nestedIn13 reads for score/eValue → AI/hU.
+    """
+    merged_meta_p = os.path.join(subdb_dir, 'merged_subdb.json')
+    nid_map_p = os.path.join(subdb_dir, 'nid_to_bucket.tsv')
+    if engine == 'diamond' and os.path.isfile(merged_meta_p) and os.path.isfile(nid_map_p):
+        with open(merged_meta_p) as mf:
+            m_meta = json.load(mf)
+        total_letters = max(1, int(m_meta.get('total_letters', 1)))
+        bucket_order = [(b[0], int(b[1]), max(1, int(b[2]))) for b in m_meta.get('buckets', ())]
+        blet_map = {safe: blet for safe, _, blet in bucket_order}
+        nid2b = {}
+        with open(nid_map_p) as nf:
+            for raw_ln in nf:
+                k_nid, _, v_safe = raw_ln.rstrip('\n').partition('\t')
+                if k_nid and v_safe:
+                    nid2b[k_nid] = v_safe
+        real_sub = os.path.realpath(subdb_dir)
+        cand1 = os.path.join(os.path.dirname(real_sub), 'search_db.faa.dmnd')
+        cand2 = os.path.join(os.path.dirname(os.path.abspath(subdb_dir)), 'search_db.faa.dmnd')
+        merged_dmnd = cand1 if os.path.isfile(cand1) else cand2
+        owns_raw = False
+        if precomputed_merged_tsv and os.path.isfile(precomputed_merged_tsv):
+            raw_tsv = precomputed_merged_tsv
+        else:
+            if not os.path.isfile(merged_dmnd):
+                faa_src = merged_dmnd[:-5]
+                if os.path.isfile(faa_src):
+                    diamond_makedb(faa_src, merged_dmnd, max(1, int(threads or 1)))
+                else:
+                    raise FileNotFoundError('Missing merged target index: ' + merged_dmnd)
+            raw_tsv = base + '.merged_subdb.search.tsv'
+            owns_raw = True
+            run_diamond_merged_subdb(query, merged_dmnd, raw_tsv, max(1, int(threads or 1)), evalue)
+        by_bucket = {safe: [] for safe, _, _ in bucket_order}
+        ev_cut = float(evalue)
+        if os.path.isfile(raw_tsv):
+            with open(raw_tsv) as rf:
+                for raw_ln in rf:
+                    fld = raw_ln.rstrip('\n').split('\t')
+                    if len(fld) < 8:
+                        continue
+                    snid = extract_nid(fld[2])
+                    safe = nid2b.get(snid) or nid2b.get(fld[2])
+                    if not safe or safe not in blet_map:
+                        continue
+                    try:
+                        qlen_i = int(fld[1])
+                        slen_i = int(fld[3])
+                        pident_f = float(fld[4])
+                        length_i = int(fld[5])
+                        ev_m = float(fld[6])
+                    except ValueError:
+                        continue
+                    if not qlen_i or not slen_i or not length_i:
+                        continue
+                    ev_b = ev_m * (blet_map[safe] / total_letters)
+                    if ev_b > ev_cut:
+                        continue
+                    ev_str = ('%.2e' % ev_b)
+                    iden = pident_f / 100.0
+                    idn_aa = int(round(iden * length_i))
+                    hit_cov = str(length_i / slen_i)[:4]
+                    qry_cov = str(length_i / qlen_i)[:4]
+                    info_row = '%s\t%d\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s' % (
+                        snid, slen_i, fld[0], qlen_i, idn_aa, length_i, iden, hit_cov, qry_cov, ev_str, fld[7]
+                    )
+                    by_bucket[safe].append((snid, fld[2], ev_str, fld[7], info_row))
+        if owns_raw and os.path.isfile(raw_tsv):
+            try:
+                os.unlink(raw_tsv)
+            except OSError:
+                pass
+        info_lines = []
+        nid2bucket = {}
+        hmm_path = text_out or (base + '_2refseq_hmm')
+        with open(hmm_path, 'w') as o:
+            for safe, n_b, _blet in bucket_order:
+                k_cap = bucket_hit_limit('diamond', n_b, all_hits)
+                rows_b = by_bucket[safe][:k_cap] if k_cap > 0 else by_bucket[safe]
+                for snid, raw_subj, ev_str, bit_str, info_row in rows_b:
+                    o.write('>%s\n Score = %s bits (1),  Expect = %s,\n' % (raw_subj, bit_str, ev_str))
+                    info_lines.append(info_row)
+                    nid2bucket[snid] = safe
+        return info_lines, nid2bucket
+
+    subdb_list = os.path.join(subdb_dir, 'subdb_list.txt')
+    # Collect buckets first, then search them ACROSS buckets in parallel — one
+    # single-threaded search per bucket, many buckets concurrently. A single-query
+    # search can't use multiple threads inside one diamond, so the old per-bucket
+    # -p <threads> serial loop wasted every core but one; parallel buckets are the
+    # real speedup (same shape as buildhog makedb_parallel / bgzip recompression).
+    buckets = []
+    with open(subdb_list) as f:
+        for line in f:
+            cols = line.rstrip('\n').split('\t')
+            if len(cols) < 2:
+                continue
+            safe, n = cols[0], int(cols[1])
+            buckets.append((safe, n))
+
+    def _search_one(safe, n):
+        k = bucket_hit_limit(engine, n, all_hits)
+        sub_faa = os.path.join(subdb_dir, 'sub_%s.faa' % safe)
+        sub_dmnd = sub_faa + '.dmnd'
+        dout = base + '.search.%s.tsv' % safe
+        text_file = base + '.text.%s' % safe
+        if engine == 'diamond':
+            if not os.path.isfile(sub_dmnd):
+                raise FileNotFoundError('Missing target index: ' + sub_dmnd)
+            run_diamond(query, sub_dmnd, dout, 1, k, evalue)
+            diamond_tab_to_text(dout, text_file)
+            bucket_lines = diamond_to_info(dout)
+        elif engine == 'blastp':
+            if not blast_safe.blast_index_exists(sub_faa, 'prot'):
+                run(blast_safe.prepare_makeblastdb(find_tool('makeblastdb'), sub_faa, sub_faa, 'prot'))
+            run_blastp(query, sub_faa, dout, 1, k, evalue)
+            diamond_tab_to_text(dout, text_file)
+            bucket_lines = diamond_to_info(dout)
+        elif engine == 'mmseqs':
+            # Prefer a pre-built <faa>.mmseqs index (same naming as
+            # resolve_db_for_engine's single-file mmseqs path); fall back to the
+            # FASTA so run_mmseqs creates the DB on the fly.
+            mm_db = sub_faa + '.mmseqs'
+            if not mmseqs_target_is_db(mm_db):
+                mm_db = sub_faa
+            run_mmseqs(query, mm_db, dout, base + '.mmseqs_tmp.%s' % safe,
+                       1, k, evalue, query_db=get_qdb(1))
+            mmseqs_tab_to_text(dout, text_file)
+            bucket_lines = mmseqs_tab_to_info(dout)
+        else:
+            bucket_lines = []
+        # Normalize each hit's NID to the bare `n_XXX@@taxid` form; the caller
+        # records which bucket it came from so extraction reads just that bucket.
+        normalized = []
+        for ln in bucket_lines:
+            a = ln.split('\t')
+            if not a:
+                continue
+            a[0] = extract_nid(a[0])
+            normalized.append('\t'.join(a))
+        return normalized, safe, text_file
+
+    with bucket_query_database(query, os.path.dirname(base) or '.') as get_qdb:
+        if len(buckets) <= 1 or threads <= 1:
+            results = [_search_one(safe, n) for safe, n in buckets]
+        else:
+            results = [None] * len(buckets)
+            with ThreadPoolExecutor(max_workers=min(threads, len(buckets))) as ex:
+                futs = {ex.submit(_search_one, safe, n): i
+                        for i, (safe, n) in enumerate(buckets)}
+                for fut in futs:
+                    results[futs[fut]] = fut.result()
+
+    info_lines = []
+    nid2bucket = {}
+    text_files = []
+    for bucket_lines, safe, text_file in results:
+        info_lines.extend(bucket_lines)
+        for ln in bucket_lines:
+            a = ln.split('\t')
+            if a:
+                nid2bucket[a[0]] = safe
+        if text_file:
+            text_files.append(text_file)
+    hmm_path = text_out or (base + '_2refseq_hmm')
+    with open(hmm_path, 'w') as o:
+        for tf in text_files:
+            if os.path.isfile(tf):
+                with open(tf) as ti:
+                    shutil.copyfileobj(ti, o)
+    return info_lines, nid2bucket
+
+
+def diamond_to_info(tsv):
+    """Search TSV -> legacy nine fields + e-value + bitscore (eleven fields)."""
+    lines = []
+    with open(tsv) as f:
+        for line in f:
+            fld = line.rstrip('\n').split('\t')
+            if len(fld) < 8:
+                continue
+            qseqid, qlen, sseqid, slen, pident, length = fld[0], fld[1], fld[2], fld[3], fld[4], fld[5]
+            try:
+                qlen_i = int(qlen)
+                slen_i = int(slen)
+                pident_f = float(pident)
+                length_i = int(length)
+            except ValueError:
+                continue
+            iden = pident_f / 100.0
+            idnAA = int(round(pident_f / 100.0 * length_i))
+            hsp = length_i
+            hit_cov = str(hsp / slen_i)[:4] if slen_i else '0'
+            qry_cov = str(hsp / qlen_i)[:4] if qlen_i else '0'
+            lines.append('%s\t%d\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s' % (
+                sseqid, slen_i, qseqid, qlen_i, idnAA, hsp, iden, hit_cov, qry_cov, fld[6], fld[7]))
+    return lines
+
+
+# ---------- apply_sort8iden (replicate hgtstart2) ----------
+def apply_sort8iden(len_cut, lines):
+    all_lines = {}
+    idn = {}
+    nb = 0
+    for line in lines:
+        nb += 1
+        line = line.rstrip('\n')
+        if not re.match(r'^\S+\t\d+\t\S+\t\d+\t', line):
+            continue
+        all_lines[nb] = line
+        a = line.split('\t')
+        if len(a) < 7:
+            continue
+        if not (looks_like_number(a[5]) and looks_like_number(a[6])):
+            continue
+        iden = float(a[6])
+        hspl = float(a[5])
+        if hspl >= len_cut:
+            idn[line] = iden
+    sorted_lines = iter(sorted(idn, key=lambda line: -idn[line]))
+    out = []
+    for k in sorted(all_lines.keys()):
+        line = all_lines[k]
+        a = line.split('\t')
+        hspl = float(a[5]) if len(a) > 5 and looks_like_number(a[5]) else 0
+        if hspl >= len_cut:
+            out.append(next(sorted_lines, line))
+        else:
+            out.append(line)
+    return out
+
+
+def hit_quality(line, *, cross_database=False):
+    """Bitscore descending, e-value ascending, then stable sequence ID.
+
+    The first nine legacy columns are unchanged; columns 10/11 retain the
+    search engine's e-value/bitscore. Never substitute identity for a score.
+    """
+    fields = line.rstrip('\n').split('\t')
+    if len(fields) < 11:
+        raise ValueError('homolog sampling requires e-value and bitscore columns')
+    try:
+        evalue, score = float(fields[9]), float(fields[10])
+    except ValueError as exc:
+        raise ValueError('invalid search score for %s' % fields[0]) from exc
+    if not all(math.isfinite(x) and x >= 0 for x in (evalue, score)):
+        raise ValueError('non-finite or negative search score for %s' % fields[0])
+    # E-values depend on search space; never use them to rank different buckets.
+    return (-score, 0.0 if cross_database else evalue, fields[0], line.rstrip('\n'))
+
+
+def dedup_by_nid(lines, *, cross_database=False):
+    """Keep the best scoring HSP per sequence, including main/EX duplicates."""
+    best = {}
+    for line in lines:
+        key = hit_quality(line, cross_database=cross_database)
+        nid = line.split('\t', 1)[0]
+        if nid not in best or key < best[nid][0]:
+            best[nid] = (key, line.rstrip('\n'))
+    return [entry[1] for entry in sorted(best.values())]
+
+
+# ---------- Species-first, breadth-aware homolog sampling ----------
+def sampling_budget(requested_total=None, subdb_dir=None, additional_subdb_dirs=()):
+    """Resolve the automatic cap, preserving an explicit user's cap exactly."""
+    if requested_total is not None:
+        return requested_total
+    buckets = set()
+    for directory in (subdb_dir, *additional_subdb_dirs):
+        bucket_list = os.path.join(directory, 'subdb_list.txt') if directory else ''
+        if bucket_list and os.path.isfile(bucket_list):
+            with open(bucket_list) as handle:
+                buckets.update(line.split('\t', 1)[0] for line in handle
+                               if line.strip() and not line.lstrip().startswith('#')
+                               and len(line.rstrip('\n').split('\t')) >= 2)
+    return max(250, 2 * len(buckets))
+
+
+def sampling_taxa(nid, parent, rank, names):
+    """Use actual NCBI rank IDs; missing ranks never become fake NA taxa.
+
+    A missing class skips the class cap. The upper cap follows phylum ->
+    kingdom -> superkingdom/domain. Strains below one species share sf.
+    When rank information is unavailable, header labels are a fallback;
+    a completely unknown sequence still obeys the species and total caps.
+    """
+    match = re.search(r'@@(\d+)$', nid)
+    taxid = match.group(1) if match else None
+    ancestors = {}
+    seen = set()
+    cur = taxid
+    canonical = None
+    top = None
+    while cur and cur not in seen:
+        seen.add(cur)
+        r = rank.get(cur, '')
+        if canonical is None and (r or cur in names):
+            canonical = cur
+        if cur != '1':
+            top = cur
+        if r and r not in ancestors:
+            ancestors[r] = cur
+        cur = parent.get(cur)
+    species = ('species', ancestors['species']) if 'species' in ancestors else None
+    class_key = ('class', ancestors['class']) if 'class' in ancestors else None
+    upper = None
+    for r in ('phylum', 'kingdom', 'superkingdom', 'domain'):
+        if r in ancestors:
+            upper = (r, ancestors[r])
+            break
+    # A known lineage with missing ranks must not inherit synthesized ranks
+    # from lineage_split (which intentionally fills display-only labels).
+    if not ancestors and not (taxid and taxid in parent):
+        prefix = nid.split('@@', 1)[0].split('--')
+        def known(label):
+            return bool(label and label.lower() not in ('na', 'n/a', 'xx', 'unknown'))
+        if len(prefix) >= 3:
+            kingdom, phylum = prefix[:2]
+            if known(phylum):
+                upper = ('header-phylum', kingdom, phylum)
+            elif known(kingdom):
+                upper = ('header-kingdom', kingdom)
+            label = prefix[2].split('.', 1)[0]
+            if known(label):
+                species = ('header-species', kingdom, phylum, label)
+    if species is None:
+        species = ('taxid', canonical or taxid) if taxid else ('sequence', nid)
+    breadth = upper or (('unranked', top) if top else species)
+    return {'species': species, 'class': class_key, 'upper': upper,
+            'breadth': breadth}
+
+
+def pick(lines, mx, ps, cs, sf, parent, rank, names, *, cross_database=False):
+    """One best hit per species per round, respecting every cap at each pick.
+
+    Prefer uncovered upper groups, then uncovered real classes globally,
+    then balance represented groups. Quality orders candidates within each
+    species and breaks ties between equally represented groups. A saturated
+    class/upper group stops only itself; other groups can continue.
+    """
+    mx = sampling_budget() if mx is None else mx
+    ps = 100 if ps is None else ps
+    cs = 50 if cs is None else cs
+    sf = 10 if sf is None else sf
+    if mx <= 0 or sf <= 0 or not lines:
+        return []
+
+    species_hits = {}
+    tax_cache = {}
+    for line in dedup_by_nid(lines, cross_database=cross_database):
+        nid = line.split('\t', 1)[0]
+        # Thousands of homologs often share one taxid; walk its lineage once.
+        match = re.search(r'@@(\d+)$', nid)
+        cache_key = match.group(1) if match and match.group(1) in parent else nid
+        if cache_key not in tax_cache:
+            tax_cache[cache_key] = sampling_taxa(nid, parent, rank, names)
+        taxa = tax_cache[cache_key]
+        species_hits.setdefault(taxa['species'], []).append((hit_quality(line, cross_database=cross_database), line, taxa))
+    for hits in species_hits.values():
+        hits.sort(key=lambda hit: hit[0])
+
+    upper_counts, class_counts, breadth_counts, balance_counts = {}, {}, {}, {}
+    result = []
+    # Build round heaps once, then update only the selected class and upper
+    # group: O(hits log hits + selected log groups), not a full scan per pick.
+    rounds = min(sf, max(len(hits) for hits in species_hits.values()))
+    for round_index in range(rounds):
+        groups = {}
+        for species, hits in species_hits.items():
+            if round_index >= len(hits):
+                continue
+            quality, line, taxa = hits[round_index]
+            upper, cls, breadth = taxa['upper'], taxa['class'], taxa['breadth']
+            if upper is not None and upper_counts.get(upper, 0) >= ps:
+                continue
+            if cls is not None and class_counts.get(cls, 0) >= cs:
+                continue
+            balance = cls or ('unranked-class', breadth)
+            groups.setdefault(breadth, {}).setdefault(balance, []).append(
+                (quality, species, line, taxa))
+        if not groups:
+            break
+
+        def class_priority(balance, hit):
+            taxa = hit[3]
+            unseen = taxa['class'] is not None and class_counts.get(taxa['class'], 0) == 0
+            return (0 if unseen else 1, balance_counts.get(balance, 0), hit[0], balance)
+
+        def upper_priority(breadth, class_head):
+            unseen_class, class_count, quality, balance = class_head
+            count = breadth_counts.get(breadth, 0)
+            return (0 if count == 0 else 1, unseen_class, count,
+                    class_count, quality, breadth)
+
+        class_heaps = {}
+        upper_heap = []
+        for breadth, classes in groups.items():
+            heads = []
+            for balance, hits in classes.items():
+                heapq.heapify(hits)
+                heads.append(class_priority(balance, hits[0]))
+            heapq.heapify(heads)
+            class_heaps[breadth] = heads
+            upper_heap.append(upper_priority(breadth, heads[0]))
+        heapq.heapify(upper_heap)
+
+        while upper_heap and len(result) < mx:
+            *_, breadth = heapq.heappop(upper_heap)
+            heads = class_heaps[breadth]
+            *_, balance = heapq.heappop(heads)
+            hits = groups[breadth][balance]
+            quality, species, line, taxa = heapq.heappop(hits)
+            upper, cls = taxa['upper'], taxa['class']
+            result.append(line)
+            breadth_counts[breadth] = breadth_counts.get(breadth, 0) + 1
+            balance_counts[balance] = balance_counts.get(balance, 0) + 1
+            if upper is not None:
+                upper_counts[upper] = upper_counts.get(upper, 0) + 1
+            if cls is not None:
+                class_counts[cls] = class_counts.get(cls, 0) + 1
+            if hits and (cls is None or class_counts[cls] < cs):
+                heapq.heappush(heads, class_priority(balance, hits[0]))
+            if heads and (upper is None or upper_counts[upper] < ps):
+                heapq.heappush(upper_heap, upper_priority(breadth, heads[0]))
+        if len(result) >= mx:
+            break
+    return result
+
+
+# ---------- extract + merge ----------
+def extract_seqs(source_faa, sseqids):
+    """Extract sseqids from the source FASTA, returning them in sseqids (Pick output) order.
+
+    Replicates hgtstart2 esl-sfetch output in keyfile order (rather than scandb order),
+    since order affects the mafft alignment result.
+    """
+    want = set(sseqids)
+    idx = {}
+    cur = None
+    buf = []
+    with open(source_faa) as f:
+        for line in f:
+            if line.startswith('>'):
+                if cur is not None and cur in want:
+                    idx[cur] = ''.join(buf)
+                cur = line[1:].split()[0]
+                buf = []
+            else:
+                if cur is not None:
+                    buf.append(line.strip())
+        if cur is not None and cur in want:
+            idx[cur] = ''.join(buf)
+    got = {}
+    for nid in sseqids:
+        if nid in idx:
+            got[nid] = idx[nid]
+    return got
+
+
+def is_valid_pep(pep):
+    """Reject missing/placeholder peptide sequences (e.g. 'NA'/'N/A') and too-short peptides."""
+    if not pep:
+        return False
+    p = pep.strip().upper()
+    if p in ('NA', 'N/A', 'NONE', 'NULL', '-', '.', 'X', 'X.'):
+        return False
+    return len(p) >= 10
+
+
+def extract_nid(header):
+    """Extract the pure NID (n_XXX@@taxid) from a FASTA header.
+
+    exclude/subdb .faa headers are either the long form
+    'kingdom--phylum--species.n_XXX@@taxid' (75 buckets) or the bare NID
+    'n_XXX@@taxid' (47 buckets, defn lost). Everything downstream keys on the
+    NID, so normalize both forms to the bare NID here.
+    """
+    m = re.search(r'(n_\d+@@\d+)', header or '')
+    return m.group(1) if m else header
+
+
+def extract_from_exsubdb(nids, nid2bucket, ex_subdb):
+    """Extract orphan (EX) sequences from exclude/subdb .faa buckets.
+
+    Uses the nid→bucket mapping from the EX search to read only the handful of
+    buckets that actually produced hits, instead of scanning all 122 buckets.
+    Returns (got, defn): got maps NID → pep and defn maps NID → long name (from
+    the FASTA header). 47 buckets carry only the bare NID, so their defn stays
+    empty and downstream resolves the lineage from the NID's @@taxid.
+    """
+    got = {}
+    defn = {}
+    want = set(nids)
+    bucket_nids = {}
+    for nid in nids:
+        b = nid2bucket.get(nid)
+        if b:
+            bucket_nids.setdefault(b, set()).add(nid)
+    for b, want_b in bucket_nids.items():
+        indexed = ex_families.extract_indexed(ex_subdb, b, want_b)
+        if indexed is not None:
+            got.update(indexed[0]); defn.update(indexed[1])
+            continue
+        faa = os.path.join(ex_subdb, 'sub_%s.faa' % b)
+        if not os.path.isfile(faa):
+            continue
+        cur_nid = None
+        cur_defn = None
+        buf = []
+        with open(faa) as f:
+            for line in f:
+                if line.startswith('>'):
+                    if cur_nid is not None and cur_nid in want_b:
+                        pep = ''.join(buf)
+                        if is_valid_pep(pep):
+                            got[cur_nid] = pep
+                            if cur_defn and cur_defn != cur_nid:
+                                defn[cur_nid] = cur_defn
+                    header = line[1:].strip()
+                    cur_nid = extract_nid(header)
+                    cur_defn = header
+                    buf = []
+                else:
+                    buf.append(line.strip())
+            if cur_nid is not None and cur_nid in want_b:
+                pep = ''.join(buf)
+                if is_valid_pep(pep):
+                    got[cur_nid] = pep
+                    if cur_defn and cur_defn != cur_nid:
+                        defn[cur_nid] = cur_defn
+    return got, defn
+
+
+def load_main_geneid(pepdb, nids):
+    """Batch-lookup nid -> gene_id (pep bucket col5) from the main subdb.
+
+    pepdb is the pre-bucketed main subdb dir (fat_final/subdb): it holds
+    nid2bucket.sqlite (nid -> bucket) plus sub_<bucket>.pep.gz (8 columns:
+    col1=nid@@taxid, col5=gene_id). EX hits whose nid is absent from the main
+    subdb (orphans) simply get no mapping and keep the nid fallback leaf name.
+    """
+    import sqlite3
+    import gzip
+    geneid = {}
+    if not pepdb:
+        return geneid
+    sqlite_path = os.path.join(pepdb, 'nid2bucket.sqlite')
+    if not os.path.isfile(sqlite_path):
+        return geneid
+    bucket_nids = {}
+    try:
+        con = sqlite3.connect(sqlite_path)
+        cur = con.cursor()
+        for nid in nids:
+            r = cur.execute('SELECT bucket FROM nid2bucket WHERE nid=?', (nid,)).fetchone()
+            if r:
+                bucket_nids.setdefault(r[0], set()).add(nid)
+        con.close()
+    except Exception:
+        return geneid
+    for bucket, want in bucket_nids.items():
+        fn = os.path.join(pepdb, 'sub_%s.pep.gz' % bucket)
+        if not os.path.isfile(fn):
+            continue
+        try:
+            with gzip.open(fn, 'rt') as fh:
+                for line in fh:
+                    cols = line.rstrip('\n').split('\t')
+                    if len(cols) >= 5 and cols[0] in want:
+                        geneid[cols[0]] = cols[4]
+        except Exception:
+            continue
+    return geneid
+
+
+def merge_fasta(query_faa, homologs, out):
+    # Replicate hgtstart2: homologs first, query appended last (order affects mafft alignment)
+    n = 0
+    with open(out, 'w') as o:
+        for sseqid, seq in homologs.items():
+            o.write('>' + sseqid + '\n')
+            o.write(seq + '\n')
+            n += 1
+        with open(query_faa) as f:
+            for line in f:
+                line = line.rstrip('\n')
+                if line.startswith('>'):
+                    o.write('>' + line[1:].split()[0] + '\n')
+                    n += 1
+                else:
+                    o.write(line + '\n')
+    return n
+
+
+# ---------- full trimming chain (replicate hgtstart2 run_step2_alignment) ----------
+def remove_orphan(gapsize1, aminoacids, gapsize2, line):
+    """Replicate hgtstart2 Remove_orphan: turn short amino-acid stretches surrounded by gaps into gaps too."""
+    assert aminoacids >= 1
+    for i in range(1, aminoacids + 1):
+        gap1 = '-' * gapsize1
+        amin = '[A-Za-z0-9_]{%d}' % i
+        gap2 = '-' * gapsize2
+        pattern = gap1 + amin + gap2
+        if gapsize1 < 2:
+            pattern = '^' + pattern
+        if gapsize2 < 2:
+            pattern = pattern + '$'
+        segm = '-' * (gapsize1 + i + gapsize2)
+        line = re.sub(pattern, segm, line)
+    return line
+
+
+def fst_filterbylen(in_fa, frac, out_fa):
+    if not os.path.isfile(in_fa):
+        return False
+    if frac is None or frac == '':
+        frac = 0.1
+    seqs = {}
+    cur = ''
+    with open(in_fa) as fin:
+        for line in fin:
+            line = line.rstrip('\n')
+            m = re.match(r'^(>\S+)', line)
+            if m:
+                cur = m.group(1)
+                seqs[cur] = ''
+            else:
+                if cur:
+                    seqs[cur] += re.sub(r'\s+', '', line)
+    max_len = max((len(s) for s in seqs.values()), default=0)
+    min_len = int(max_len * frac)
+    if min_len < 1:
+        min_len = 1
+    with open(out_fa, 'w') as fout:
+        for k in sorted(seqs.keys()):
+            if len(seqs[k]) < min_len:
+                continue
+            fout.write(k + '\n' + seqs[k] + '\n')
+    return os.path.getsize(out_fa) > 0
+
+
+def fst_filterbylen_abs(in_fa, min_len, out_fa):
+    if not os.path.isfile(in_fa):
+        return False
+    if min_len is None or min_len == '':
+        min_len = 50
+    seqs = {}
+    cur = ''
+    with open(in_fa) as fin:
+        for line in fin:
+            line = line.rstrip('\n')
+            m = re.match(r'^(>\S+)', line)
+            if m:
+                cur = m.group(1)
+                seqs[cur] = ''
+            else:
+                if cur:
+                    seqs[cur] += re.sub(r'\s+', '', line)
+    with open(out_fa, 'w') as fout:
+        for k in sorted(seqs.keys()):
+            s = seqs[k]
+            ungap = s.replace('-', '')
+            if len(ungap) < min_len:
+                continue
+            fout.write(k + '\n' + s + '\n')
+    return os.path.getsize(out_fa) > 0
+
+
+def fasta2relaxedPhylip(in_fa):
+    if not os.path.isfile(in_fa):
+        return None
+    out = in_fa + '.phylip'
+    ids = []
+    seqs = []
+    cur_id = ''
+    cur_seq = ''
+    with open(in_fa) as fin:
+        for line in fin:
+            line = line.rstrip('\n')
+            m = re.match(r'^>(\S+)', line)
+            if m:
+                if cur_id:
+                    ids.append(cur_id)
+                    seqs.append(cur_seq)
+                cur_id = m.group(1)
+                cur_seq = ''
+            else:
+                if cur_id:
+                    cur_seq += re.sub(r'\s+', '', line)
+    if cur_id:
+        ids.append(cur_id)
+        seqs.append(cur_seq)
+    if not ids:
+        return None
+    L = len(seqs[0])
+    with open(out, 'w') as fout:
+        fout.write('%d %d\n' % (len(ids), L))
+        for i in range(len(ids)):
+            fout.write(ids[i] + ' ' + seqs[i] + '\n')
+    return out if os.path.getsize(out) > 0 else None
+
+
+def run_trimal(in_fa, out_fa, *extra):
+    trimal = find_tool('trimal')
+    r = run([trimal, '-in', in_fa, '-out', out_fa] + list(extra), allow_fail=True)
+    if r.returncode != 0 or not os.path.isfile(out_fa):
+        shutil.copy(in_fa, out_fa)
+    return os.path.isfile(out_fa)
+
+
+def clean_alignment_headers(in_fa, out_fa):
+    """Replicate hgtstart2 header-cleaning logic (strip |xxx, ._, _str/_subsp, collapse to single line)."""
+    with open(in_fa) as fin, open(out_fa, 'w') as fout:
+        for lineno, line in enumerate(fin, 1):
+            line = re.sub(r'\|\S+', '', line)
+            line = re.sub(r'\._', '_', line)
+            line = re.sub(r'_str|_subsp', '', line)
+            m = re.match(r'^(>\S+)', line)
+            if m:
+                if lineno != 1:
+                    fout.write('\n' + m.group(1) + '\n')
+                else:
+                    fout.write(m.group(1) + '\n')
+            else:
+                if lineno != 1:
+                    fout.write(line.rstrip('\n'))
+        fout.write('\n')
+
+
+def run_alignment_chain(fa, base, aligner, threads):
+    """Full trimming chain, returns the final phylip file path."""
+    # 0. Resolve the aligner before dropping: the overlong-seq drop exists
+    #    because muscle segfaults on multi-thousand-aa seqs (pairwise-alignment
+    #    memory grows with the product of lengths). mafft/famsa are progressive
+    #    aligners that handle long seqs fine, so the drop only applies to muscle
+    #    (synthetic simulated proteins are e.g. 3100 aa and must survive mafft).
+    nseq_in = count_seqs(fa)
+    if aligner == 'auto':
+        aligner = 'muscle' if nseq_in < 100 else ('mafft' if nseq_in < 500 else 'famsa')
+    MAX_ALIGN_SEQ = 3000 if aligner == 'muscle' else 100000
+
+    # 1. Clean fasta: --\S+-- → -, remove *; drop overly-long sequences
+    #    (muscle only, see above).
+    clean_fa = base + '.clean.fa'
+    dropped = []
+    nkept = 0
+    with open(fa) as fin, open(clean_fa, 'w') as fout:
+        hdr = None
+        seq_parts = []
+
+        def flush():
+            nonlocal hdr, seq_parts, nkept
+            if hdr is None:
+                return
+            seq = ''.join(seq_parts)
+            if len(seq) > MAX_ALIGN_SEQ:
+                dropped.append((hdr, len(seq)))
+            else:
+                fout.write(hdr + '\n')
+                for p in seq_parts:
+                    fout.write(re.sub(r'--\S+--', '-', p).replace('*', '') + '\n')
+                nkept += 1
+            hdr = None
+            seq_parts = []
+
+        for line in fin:
+            line = line.rstrip('\n')
+            if line.startswith('>'):
+                flush()
+                hdr = re.sub(r'--\S+--', '-', line).replace('*', '')
+                seq_parts = []
+            else:
+                seq_parts.append(line)
+        flush()
+
+    if dropped:
+        print('[buildtree] WARN: dropped %d seq(s) > %d aa (muscle would segfault): %s'
+              % (len(dropped), MAX_ALIGN_SEQ,
+                 ', '.join('%s(%d)' % (h, n) for h, n in dropped[:8])),
+              file=sys.stderr)
+    if nkept < 3:
+        print('[buildtree] WARN: only %d seq(s) left after dropping overlong (< 3), skip alignment'
+              % nkept, file=sys.stderr)
+        return None
+
+    # 2. alignment → mft0
+    mft0 = base + '.mft0'
+    if aligner == 'muscle':
+        run([find_tool('muscle'), '-in', clean_fa, '-out', mft0])
+    elif aligner == 'mafft':
+        with open(mft0, 'w') as o:
+            # --anysymbol: protein DBs legitimately contain U (selenocysteine) and
+            # O (pyrrolysine). Both are standard IUPAC amino acids, but mafft rejects
+            # them by default with "Illegal character U" and exits 1, which used to
+            # kill the whole --case worker. --anysymbol is mafft's own switch for this
+            # (it keeps the residues instead of dropping or rewriting them).
+            # Explicit protein mode also protects G/N-rich proteins from being
+            # misclassified as nucleotide sequences by automatic detection.
+            r = run([find_tool('mafft'), '--amino', '--thread', str(threads), '--anysymbol',
+                     '--quiet', clean_fa])
+            o.write(r.stdout)
+    elif aligner == 'famsa':
+        run([find_tool('famsa'), '-t', str(threads), clean_fa, mft0])
+    else:
+        raise ValueError('unknown aligner: %s' % aligner)
+
+    # 3. trimal -gt 0.2 → mft
+    mft = base + '.mft'
+    run_trimal(mft0, mft, '-gt', '0.2')
+
+    # 4. trimal -keepheader → mft-gb.txt
+    gb = base + '.mft-gb.txt'
+    run_trimal(mft, gb, '-keepheader')
+    if not os.path.isfile(gb):
+        return None
+
+    # 5. clean headers → mft-gb2.txt
+    gb2 = base + '.mft-gb2.txt'
+    clean_alignment_headers(gb, gb2)
+
+    # 6. Remove_orphan × 7 → mft-gb2.txt8
+    gb2_8 = base + '.mft-gb2.txt8'
+    orphan_args = [(2, 6, 2), (3, 10, 0), (0, 10, 3), (1, 10, 3),
+                   (3, 10, 1), (3, 15, 3), (5, 20, 5)]
+    with open(gb2) as fin, open(gb2_8, 'w') as fout:
+        for line in fin:
+            if line.startswith('>'):
+                fout.write(line)
+                continue
+            ln = line.rstrip('\n')
+            for (g1, aa, g2) in orphan_args:
+                ln = remove_orphan(g1, aa, g2, ln)
+            fout.write(ln + '\n')
+
+    # 7. fst_filterbylen(0.1) → mft-gb3.txt
+    gb3 = base + '.mft-gb3.txt'
+    fst_filterbylen(gb2_8, 0.1, gb3)
+
+    # 8. cp → tcoffee
+    tcoffee = base + '.mft-gb3.txt.tcoffee'
+    shutil.copy(gb3, tcoffee)
+
+    # 9. trimal -gt 0.7 → tcoffee2
+    tcoffee2 = base + '.mft-gb3.txt.tcoffee2'
+    run_trimal(tcoffee, tcoffee2, '-gt', '0.7')
+
+    # 10. fst_filterbylen_abs(50) → tcoffee3
+    tcoffee3 = base + '.mft-gb3.txt.tcoffee3'
+    fst_filterbylen_abs(tcoffee2, 50, tcoffee3)
+
+    # 11. fasta2relaxedPhylip → phylip
+    phylip = fasta2relaxedPhylip(tcoffee3)
+    if not phylip:
+        return None
+
+    # 12. cp → sortbydef.txt
+    sortbydef = phylip + '.sortbydef.txt'
+    shutil.copy(phylip, sortbydef)
+
+    # 13. cp → phy.txt
+    phy = base + '.phy.txt'
+    shutil.copy(sortbydef, phy)
+
+    # 14. @@ → --
+    with open(phy) as f:
+        content = f.read()
+    content = content.replace('@@', '--')
+    with open(phy, 'w') as f:
+        f.write(content)
+
+    return phy
+
+
+# ---------- tree building ----------
+def phy_nseq(phy_file):
+    """Sequence count from a relaxed-phylip header (first token = N)."""
+    with open(phy_file) as f:
+        tok = f.readline().split()
+    return int(tok[0]) if tok else 0
+
+
+def phy_has_query(phy_file, query_nid):
+    """Check the trimmed alignment's exact query identifier."""
+    expected = query_nid.replace('@@', '--')
+    with open(phy_file) as stream:
+        next(stream, None)
+        return any(line.split() and line.split()[0] == expected for line in stream)
+
+
+def run_tree(phy_file, out, tool, threads):
+    # iqtree -b 100 (bootstrap) requires >= 4 sequences; a tree with < 4 leaves
+    # crashes iqtree ("It makes no sense to perform bootstrap with less than 4
+    # sequences"). Check the phylip header and skip before building -- FastTree
+    # has no such constraint, so the check applies to iqtree only.
+    if tool == 'iqtree':
+        n = phy_nseq(phy_file)
+        if n < 4:
+            print('[buildtree] WARN: %d sequences (< 4), iqtree bootstrap needs >= 4; skipping tree'
+                  % n, file=sys.stderr)
+            return None
+    if tool == 'iqtree':
+        iqtree = find_tool('iqtree')
+        # ML topology + 100 standard bootstrap (LG model, -fast). nestedIn13
+        # reads branch support for its -ssn/-asn monophyly test, so a bootstrap
+        # value is REQUIRED: without it (-m LG -fast alone) every internal node
+        # has empty support -> Parser_xfurcation writes "-1" -> AllBipartitions
+        # flags every node non-supporting -> nbStrongMonophyleticNodes=0 < -ssn
+        # and every candidate is dropped. -b 100 keeps support populated (~
+        # SH-aLRT-like 0-100 value) at a fraction of Ufboot's cost.
+        run([iqtree, '-s', phy_file, '-nt', str(threads), '-quiet',
+             '-m', 'LG', '-fast', '-b', '100', '-redo'])
+        src = phy_file + '.treefile'
+        if os.path.exists(src):
+            shutil.move(src, out)
+    else:
+        fasttree = find_tool('FastTree')
+        # -slownni intentionally omitted: slow NNI is ~200x slower on >100-seq
+        # trees (27 min vs 7.6 s for 249 seqs) for only marginal topology
+        # refinement; -spr 4 already does the main SPR topology search that
+        # nestedIn13's clade placement needs.
+        run([fasttree, '-quiet', '-nopr', '-lg', '-spr', '4', '-mlacc', '2',
+             '-out', out, phy_file])
+    # @@ → -- (tree file; Java relies on @@ to identify taxid)
+    with open(out) as f:
+        content = f.read()
+    content = content.replace('--', '@@')
+    with open(out, 'w') as f:
+        f.write(content.rstrip() + '\n')
+    return out
+
+
+def newick_leaf_label(label):
+    """Keep taxonomy punctuation inside a leaf name, not Newick syntax."""
+    if re.search(r"[\s():,;\[\]'\"]", label):
+        return "'" + label.replace("'", "''") + "'"
+    return label
+
+
+def short_to_long(treefile, short2long, query_nid=None):
+    from tree_labels import render_unique
+    with open(treefile) as stream:
+        source = stream.read().strip()
+    rendered, provenance = render_unique(source, short2long, query_nid)
+    with open(treefile, 'w') as stream:
+        stream.write(rendered + '\n')
+    with open(str(treefile) + '.labels.json', 'w') as stream:
+        json.dump(provenance, stream, indent=2)
+    return provenance
+
+
+def _cleanup_search_intermediates(base, subdb_dir, ex_subdb):
+    """-sss: remove per-bucket search .tsv and .text intermediates.
+
+    Equivalent of routinetree SAVESPACE's `_scan_db` removal. Each `.tsv` is
+    parsed into info_lines and each `.text` is concatenated into `_2refseq_*`
+    inside search_multi_subdb, so neither is re-read after the search. The
+    per-bucket files dominate the per-tree file count (a fat-DB tree keeps
+    ~360 files, mostly empty .tsv); dropping them leaves only the tree plus
+    the `_2refseq_*` text nestedIn13 still reads.
+    """
+
+    def _rm(p):
+        if p and os.path.isfile(p):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+
+    def _rmdir(p):
+        if p and os.path.isdir(p):
+            shutil.rmtree(p, ignore_errors=True)
+
+    # single-file search mode (no -subdb buckets)
+    _rm(base + '.search.tsv')
+    _rmdir(base + '.mmseqs_tmp')
+
+    # main scandb buckets (tag '') and EX exclude buckets (tag '.ex')
+    for subdir, tag in ((subdb_dir, ''), (ex_subdb, '.ex')):
+        if not subdir:
+            continue
+        lst = os.path.join(subdir, 'subdb_list.txt')
+        if not os.path.isfile(lst):
+            continue
+        with open(lst) as f:
+            for line in f:
+                cols = line.rstrip('\n').split('\t')
+                if not cols:
+                    continue
+                safe = cols[0]
+                _rm(base + tag + '.search.%s.tsv' % safe)
+                _rm(base + tag + '.text.%s' % safe)
+                _rmdir(base + tag + '.mmseqs_tmp.%s' % safe)
+
+
+
+def _round1_emit(args, base, qname, main_lines, main_nid2bucket, ex_lines,
+                 ex_nid2bucket, parent, rank, names):
+    """第一轮 (两轮门禁管线): 三管线 (HOG/EX/VOG) 各自 10x Pick,
+    输出选中 NID 清单 + 桶来源, 供 caller 提取序列、去重、建统一库。
+
+    返回 0; 任何一条管线失败只告警 (池子可以缺一条管线的贡献)。
+    """
+    def _pick10(lines, tag, bucket_map):
+        if not lines:
+            return []
+        reordered = apply_sort8iden(200, lines)
+        filtered = []
+        for row in reordered:
+            a = row.split('\t')
+            if len(a) <= 6:
+                continue
+            iden = float(a[6]) if looks_like_number(a[6]) else 0.0
+            if iden <= 0:
+                continue
+            if not (re.match(r'^\d+$', a[1]) and re.match(r'^\d+$', a[3])):
+                continue
+            filtered.append(row)
+        total = sampling_budget(args.total, args.subdb if getattr(args, 'subdb', '') else None,
+                                (getattr(args, 'exdb', '') or None,))
+        sel = pick(filtered, total, args.phylum * 10, args.class_n * 10, args.self_n * 10,
+                   parent, rank, names, cross_database=True)
+        nids, seen = [], set()
+        for ln in sel:
+            nid = ln.split('\t')[0]
+            if nid and nid not in seen:
+                seen.add(nid)
+                nids.append(nid)
+        if args.round1_out:
+            os.makedirs(args.round1_out, exist_ok=True)
+            stem = os.path.join(args.round1_out, os.path.basename(base) + '.round1.' + tag)
+            with open(stem + '.nids', 'w') as o:
+                for n in nids:
+                    o.write(n + '\n')
+            with open(stem + '.buckets.tsv', 'w') as o:
+                for n in nids:
+                    o.write('%s\t%s\n' % (n, bucket_map.get(n, '')))
+        return nids
+
+    main_nids = _pick10(main_lines, 'hmm', main_nid2bucket)
+    ex_nids = _pick10(ex_lines, 'ex', ex_nid2bucket)
+
+    vog_nids = []
+    if getattr(args, 'vog_faa', ''):
+        vog_dmnd = args.vog_faa + '.dmnd'
+        mm = getattr(args,'seqsearchtool',None) == 'mmseqs'
+        if os.path.isfile(args.vog_faa) and (mm or os.path.isfile(vog_dmnd)):
+            vog_tsv = base + '.vog.search.tsv'
+            try:
+                threads = max(1, int(args.threads or 1))
+                vog_batch_tsv = getattr(args, 'vog_batch_tsv', '')
+                if vog_batch_tsv and os.path.isfile(vog_batch_tsv):
+                    shutil.copy2(vog_batch_tsv, vog_tsv)
+                    vog_lines = mmseqs_tab_to_info(vog_tsv) if mm else diamond_to_info(vog_tsv)
+                elif mm:
+                    target = vog_mmseqs_index(args.vog_faa, threads)
+                    run_mmseqs(args.query, target, vog_tsv, base+'.vog.mmseqs_tmp', threads, 10000, args.evalue)
+                    vog_lines = mmseqs_tab_to_info(vog_tsv)
+                else:
+                    run_diamond(args.query, vog_dmnd, vog_tsv, threads, 10000, args.evalue)
+                    vog_lines = diamond_to_info(vog_tsv)
+                vog_nids = _pick10(vog_lines, 'vog', {})
+            except (SystemExit, OSError, ValueError) as exc:
+                print('[buildtree] WARN: VOG search failed for %s: %s' % (qname, exc),
+                      file=sys.stderr)
+        else:
+            print('[buildtree] WARN: VOG library missing (%s[.dmnd]), skip VOG pipeline'
+                  % args.vog_faa, file=sys.stderr)
+
+    print('[buildtree round1] %s: hmm=%d ex=%d vog=%d'
+          % (qname, len(main_nids), len(ex_nids), len(vog_nids)))
+    return 0
+
+
+# ---------- main ----------
+def run_prefilter_one(args, base, qname, query_taxid):
+    """prefilter 挂钩: EX 分桶搜索完成、Pick/比对建树开始前, 调 lib/prefilter --one
+    就地计算 hU/AI/CHS (消费 <base>.ex.search.<bucket>.tsv)。失败只告警, 不阻断建树。"""
+    import glob
+    libdir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib')
+    pf = os.path.join(libdir, 'prefilter')
+    if not os.path.isfile(pf):
+        print('[prefilter] WARN: lib/prefilter not found, skip (%s)' % qname, file=sys.stderr)
+        return True
+    m8dir = os.path.dirname(base)
+    pat = os.path.basename(base) + '.ex.text.*'
+    if not glob.glob(os.path.join(m8dir, pat)):
+        pat = os.path.basename(base) + '.ex.search.*.tsv'
+    if not glob.glob(os.path.join(m8dir, pat)):
+        print('[prefilter] no per-bucket EX evidence for %s, skip' % qname, file=sys.stderr)
+        return True
+    taxid = query_taxid or getattr(args, 'pf_id', '') or ''
+    if not taxid:
+        print('[prefilter] WARN: no query taxid for %s, skip' % qname, file=sys.stderr)
+        return True
+    dbroot = getattr(args, 'pf_db', '') or ''
+    if not dbroot or not os.path.isdir(dbroot):
+        print('[prefilter] WARN: cannot locate db root for taxdump, skip', file=sys.stderr)
+        return True
+    cmd = [sys.executable, pf, '--one', '--gate',
+           '-m8dir', m8dir, '-m8pat', pat, '-query', qname,
+           '-db', dbroot, '-id', taxid,
+           '-w', args.pf_workdir, '-prefix', args.pf_prefix,
+           '-hu', str(args.pfhu), '-ai', str(args.pfai), '-chs', str(args.pfchs),
+           '-rank', args.pfrank, '-skip', str(args.pfskip)]
+    if str(getattr(args, 'pft', '0')) not in ('0', ''):
+        cmd += ['-t', str(args.pft)]
+    if getattr(args, 'pf_msize', '') and os.path.isfile(args.pf_msize):
+        cmd += ['-msize', args.pf_msize]
+    try:
+        rc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+                            timeout=600)
+        if rc.returncode == 3:
+            print('[prefilter] GATE skip: no tree for %s' % qname)
+            return False
+        if rc.returncode != 0:
+            print('[prefilter] WARN: prefilter --one failed for %s (rc=%d)'
+                  % (qname, rc.returncode), file=sys.stderr)
+        else:
+            print('[prefilter] %s done (hU/AI/CHS appended)' % qname)
+    except Exception as e:  # noqa: BLE001 - 预筛失败绝不能阻断建树
+        print('[prefilter] WARN: prefilter --one exception for %s: %s' % (qname, e),
+              file=sys.stderr)
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Sequence + scandb -> ML gene tree')
+    ap.add_argument('--all-bucket-hits', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--early-gate-config', help=argparse.SUPPRESS)
+    ap.add_argument('-q', '--query', required=True, help='query FASTA (representative sequence)')
+    ap.add_argument('--joint-queries', help=argparse.SUPPRESS)
+    ap.add_argument('-db', '--db', required=True, help='scandb source FASTA (search_db.faa); searched via -subdb buckets, or makedb on the fly when -subdb absent')
+    ap.add_argument('-o', '--outdir', required=True, help='output dir')
+    ap.add_argument('-seq', '--source', help='source FASTA (default: <db>.faa)')
+    ap.add_argument('-exdb', help='exclude/subdb phylum bucket directory')
+    ap.add_argument('-pepdb', help=argparse.SUPPRESS)
+    ap.add_argument('-th', '--threads', type=int, default=1)
+    ap.add_argument('--share-round2-target', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--bucket-workers', type=int, help=argparse.SUPPRESS)
+    ap.add_argument('-sst', '--seqsearchtool', default='diamond',
+                    choices=['diamond', 'blastp', 'mmseqs', 'auto'],
+                    help='homolog search engine: diamond | blastp | mmseqs | auto')
+    ap.add_argument('-align', '--aligner', default='auto',
+                    choices=['auto', 'muscle', 'mafft', 'famsa'])
+    ap.add_argument('-tbt', '--treebuildtool', default='FastTree',
+                    choices=['FastTree', 'iqtree'])
+    ap.add_argument('-k', '--maxhits', type=int, default=20000)
+    ap.add_argument('-subdb', help='phylum sub-db directory (buildhog output)')
+    ap.add_argument('-ev', '--evalue', type=float, default=1e-5)
+    ap.add_argument('-tt', '--total', type=int, default=None,
+                    help='max homologs in tree (default: auto = max(250, 2 x phylum bucket count); explicit values are preserved)')
+    ap.add_argument('-py', '--phylum', type=int, default=100)
+    ap.add_argument('-cs', '--class', dest='class_n', type=int, default=50)
+    ap.add_argument('-sf', '--self', dest='self_n', type=int, default=10)
+    ap.add_argument('-taxdump', help='taxdump dir (nodes.dmp + names.dmp + merged.dmp)')
+    ap.add_argument('-sss', '--savestoragespace', action='store_true',
+                    help='delete alignment intermediates after tree build to save space')
+    ap.add_argument('--search-only', action='store_true',
+                    help='stop after homolog search and write _2refseq hits only (used by flanking-gene screening)')
+    ap.add_argument('--batch-exdb-only', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--batch-exdb-shared', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--batch-exdb-dir', help=argparse.SUPPRESS)
+    ap.add_argument('--ex-batch-query', help=argparse.SUPPRESS)
+    ap.add_argument('--ex-batch-target', help=argparse.SUPPRESS)
+    ap.add_argument('--batch-subdb-dir', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--subdb-batch-query', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--subdb-batch-target', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--merged-subdb-tsv', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--ex-family-db', help=argparse.SUPPRESS)
+    ap.add_argument('-pf-workdir', help=argparse.SUPPRESS)
+    ap.add_argument('-pf-prefix', default='prefilter', help=argparse.SUPPRESS)
+    ap.add_argument('-pf-db', default='', help=argparse.SUPPRESS)
+    ap.add_argument('-pf-msize', default='', help=argparse.SUPPRESS)
+    ap.add_argument('-pf-id', default='', help=argparse.SUPPRESS)
+    ap.add_argument('-pfhu', type=float, default=30, help=argparse.SUPPRESS)
+    ap.add_argument('-pfai', type=float, default=10, help=argparse.SUPPRESS)
+    ap.add_argument('-pfchs', type=float, default=90, help=argparse.SUPPRESS)
+    ap.add_argument('-pfrank', default='kingdom', help=argparse.SUPPRESS)
+    ap.add_argument('-pft', default='0', help=argparse.SUPPRESS)
+    ap.add_argument('-pfskip', type=int, default=-1, help=argparse.SUPPRESS)
+    ap.add_argument('--round1', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--vog-faa', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--vog-batch-tsv', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--round1-out', default='', help=argparse.SUPPRESS)
+    ap.add_argument('-round2-db', default='', help=argparse.SUPPRESS)
+    ap.add_argument('-round2-faa', default='', help=argparse.SUPPRESS)
+    args = ap.parse_args()
+    all_hits = bool(args.all_bucket_hits or args.early_gate_config or args.pf_workdir)
+
+    if not os.path.isfile(args.query):
+        print('[ERR] query not found: %s' % args.query, file=sys.stderr)
+        return 2
+    skip_searches = bool(getattr(args, 'round2_db', ''))
+    if skip_searches:
+        multi_subdb = False
+    else:
+        multi_subdb = bool(args.subdb and os.path.isfile(os.path.join(args.subdb, 'subdb_list.txt')))
+    # -db now points at the scandb source FASTA (search_db.faa); extract scandb hits from here.
+    if not skip_searches:
+        source = args.source or args.db
+        if not os.path.isfile(source):
+            print('[ERR] source FASTA not found (pass -seq, or set -db to search_db.faa): %s'
+                  % source, file=sys.stderr)
+            return 2
+    if not skip_searches and args.batch_exdb_only:
+        if not args.exdb or not os.path.isfile(os.path.join(args.exdb, 'subdb_list.txt')):
+            print('[ERR] --batch-exdb-only requires a bucketed -exdb directory', file=sys.stderr)
+            return 2
+        if not args.batch_exdb_dir:
+            print('[ERR] --batch-exdb-only requires --batch-exdb-dir', file=sys.stderr)
+            return 2
+        batch_engine = resolve_engine(args.seqsearchtool, args.db)
+        search_multi_subdb_batch(args.query, args.exdb, args.batch_exdb_dir,
+                                 batch_engine, args.threads, args.evalue,
+                                 shared=args.batch_exdb_shared, all_hits=all_hits)
+        print('[buildtree] EX batch search complete: %d queries, engine=%s' %
+              (count_seqs(args.query), batch_engine))
+        return 0
+    # Single-file search fallback (no -subdb buckets): diamond needs a .dmnd — build it
+    # from the source FASTA on the fly.
+    if not skip_searches and not multi_subdb:
+        _e0 = resolve_engine(args.seqsearchtool, args.db)
+        _db0 = resolve_db_for_engine(args.db, _e0)
+        if _e0 == 'diamond' and not os.path.isfile(_db0):
+            print('[buildtree] diamond DB missing, rebuilding from %s' % source, file=sys.stderr)
+            diamond_makedb(source, _db0, args.threads)
+
+    os.makedirs(args.outdir, exist_ok=True)
+    qname = os.path.basename(args.query).split()[0].lstrip('>')
+    base = os.path.join(args.outdir, qname)
+
+    # 第二轮模式 (两轮门禁管线): 单库 diamond 取代 MAIN/EX 两条搜索
+    if getattr(args, 'round2_db', ''):
+        if not os.path.isfile(args.round2_db):
+            print('[ERR] round2 db not found: %s' % args.round2_db, file=sys.stderr)
+            return 2
+        source = args.round2_faa or (args.round2_db[:-5] if args.round2_db.endswith('.dmnd') else '')
+        if not source or not os.path.isfile(source):
+            print('[ERR] round2 source FASTA not found: %s' % source, file=sys.stderr)
+            return 2
+        engine = resolve_engine(args.seqsearchtool, source)
+        dout = base + '.round2.search.tsv'
+        if engine == 'diamond':
+            run_diamond(args.query, args.round2_db, dout, args.threads,
+                        args.maxhits, args.evalue)
+            diamond_tab_to_text(dout, base + '.ex.text.round2')
+            info_lines = diamond_to_info(dout)
+        elif engine == 'mmseqs':
+            target = family_mmseqs_target(source, args.threads) if args.share_round2_target else source
+            run_mmseqs(args.query, target, dout, base + '.round2.mmseqs_tmp',
+                       args.threads, args.maxhits, args.evalue)
+            mmseqs_tab_to_text(dout, base + '.ex.text.round2')
+            info_lines = mmseqs_tab_to_info(dout)
+        else:
+            blastdb = base + '.round2_blast_db'
+            run(blast_safe.prepare_makeblastdb(find_tool('makeblastdb'), source, blastdb, 'prot'))
+            run_blastp(args.query, blastdb, dout, args.threads, args.maxhits, args.evalue)
+            diamond_tab_to_text(dout, base + '.ex.text.round2')
+            info_lines = diamond_to_info(dout)
+        info_lines = dedup_by_nid(info_lines)
+        shutil.copyfile(base + '.ex.text.round2', base + '_2refseq_merged')
+        main_nid2bucket = {}
+        ex_nid2bucket = {}
+        print('[buildtree round2] %s: %d hits vs %s'
+              % (qname, len(info_lines), args.round2_db))
+
+    # read query nid + taxid
+    query_nid = query_orig = query_taxid = None
+    with open(args.query) as f:
+        first = f.readline().strip()
+        if first.startswith('>'):
+            toks = first[1:].split()
+            query_nid = toks[0] if toks else None
+            query_orig = toks[1] if len(toks) > 1 else None
+            m = re.search(r'@@(\d+)', query_nid or '')
+            if m:
+                query_taxid = m.group(1)
+    if query_orig is None:
+        # representative sequence header has only nid (e.g. n__152@@2850); strip @@taxid to get orig_id
+        query_orig = query_nid.split('@@')[0] if query_nid else query_nid
+
+    # taxonomy (needed by both Pick and the 3-term defn)
+    parent, rank, names = {}, {}, {}
+    if args.taxdump and os.path.isdir(args.taxdump):
+        if args.early_gate_config:
+            import early_prefilter as gate
+            config = json.loads(args.early_gate_config)
+            parent, rank, names = gate.taxonomy(config['db'], config['cache'])
+        else:
+            parent, rank, names = load_taxonomy(args.taxdump)
+
+    # 1. homolog search scandb → 11-column hit records (engine from -sst: diamond|blastp|mmseqs)
+    main_nid2bucket = {}
+    if not skip_searches and args.subdb and os.path.isfile(os.path.join(args.subdb, 'subdb_list.txt')):
+        # phylum-bucketed sub-dbs: search each independently (per-db -k = max(50, N/10)),
+        # cat results. auto → diamond (sub-dbs are diamond .dmnd).
+        engine = resolve_engine(args.seqsearchtool, args.db)
+        if (args.seqsearchtool or '').lower() == 'auto':
+            engine = 'diamond'
+        print('[buildtree] search engine = %s (multi-subdb)' % engine)
+        cached_target = args.ex_batch_target or (ex_families.search_dir(args.ex_family_db)
+                                                   if args.ex_family_db else None)
+        if args.batch_subdb_dir and args.subdb_batch_query:
+            if (args.subdb_batch_target
+                    and os.path.realpath(args.subdb) != os.path.realpath(args.subdb_batch_target)):
+                raise ValueError('MAIN subdb batch target differs from the requested subdb directory')
+            info_lines, main_nid2bucket = load_multi_subdb_batch(
+                args.batch_subdb_dir, args.subdb_batch_query, args.subdb, base,
+                engine, base + '_2refseq_hmm', require_complete=True, all_hits=all_hits)
+        elif (cached_target and args.batch_exdb_dir and args.ex_batch_query
+                and os.path.realpath(args.subdb) == os.path.realpath(cached_target)):
+            info_lines, main_nid2bucket = load_multi_subdb_batch(
+                args.batch_exdb_dir, args.ex_batch_query, args.subdb, base,
+                engine, base + '_2refseq_hmm', require_complete=bool(args.ex_batch_target), all_hits=all_hits)
+        else:
+            info_lines, main_nid2bucket = search_multi_subdb(
+                args.query, args.subdb, base, engine,
+                args.bucket_workers or args.threads, args.evalue, all_hits=all_hits,
+                precomputed_merged_tsv=getattr(args, 'merged_subdb_tsv', ''))
+        info_lines = dedup_by_nid(info_lines)
+    elif not skip_searches:
+        engine = resolve_engine(args.seqsearchtool, args.db)
+        scan_db = resolve_db_for_engine(args.db, engine)
+        if engine == 'blastp' and not blast_safe.blast_index_exists(scan_db, 'prot'):
+            faa = scan_db if scan_db.endswith('.faa') else scan_db + '.faa'
+            run(blast_safe.prepare_makeblastdb(find_tool('makeblastdb'), faa, scan_db, 'prot'))
+        print('[buildtree] search engine = %s' % engine)
+
+        dout = base + '.search.tsv'
+        if engine == 'diamond':
+            run_diamond(args.query, scan_db, dout, args.threads, args.maxhits, args.evalue)
+            diamond_tab_to_text(dout, base + '_2refseq_hmm')
+            info_lines = diamond_to_info(dout)
+        elif engine == 'blastp':
+            run_blastp(args.query, scan_db, dout, args.threads, args.maxhits, args.evalue)
+            diamond_tab_to_text(dout, base + '_2refseq_hmm')
+            info_lines = diamond_to_info(dout)
+        elif engine == 'mmseqs':
+            run_mmseqs(args.query, scan_db, dout, base + '.mmseqs_tmp',
+                       args.threads, args.maxhits, args.evalue)
+            mmseqs_tab_to_text(dout, base + '_2refseq_hmm')
+            info_lines = mmseqs_tab_to_info(dout)
+        else:
+            print('[buildtree] unknown engine %s' % engine, file=sys.stderr)
+            return 2
+
+    # 1b. EX database search: phylum-bucketed excluded sub-dbs ONLY. The single
+    # large excluded.dmnd fallback was removed — diamond OOMs loading a 6.9M-seq
+    # DB with -k 20000, and every database is now built with ex-subdb buckets.
+    ex_subdb = args.exdb if args.exdb else ''
+    ex_nid2bucket = {}
+    ex_lines = []
+    main_info_lines = list(info_lines)   # 第一轮: MAIN-only 副本
+    if not skip_searches and ex_subdb and os.path.isfile(os.path.join(ex_subdb, 'subdb_list.txt')):
+        if (args.ex_batch_target and os.path.realpath(ex_subdb)
+                != os.path.realpath(args.ex_batch_target)):
+            raise ValueError('EX batch target differs from the requested EX database')
+        # phylum-bucketed excluded sub-dbs: search each independently (per-db -k=max(50,N/10))
+        if args.batch_exdb_dir and args.ex_batch_query:
+            ex_lines, ex_nid2bucket = load_multi_subdb_batch(
+                args.batch_exdb_dir, args.ex_batch_query, ex_subdb, base + '.ex',
+                engine, base + '_2refseq_ex', require_complete=bool(args.ex_batch_target), all_hits=all_hits)
+        else:
+            ex_lines, ex_nid2bucket = search_multi_subdb(args.query, ex_subdb, base + '.ex', engine,
+                                                         args.bucket_workers or args.threads, args.evalue, text_out=base + '_2refseq_ex', all_hits=all_hits)
+        if ex_lines:
+            info_lines += ex_lines
+            info_lines = dedup_by_nid(info_lines)
+            print('[buildtree] EX db (multi-subdb): %d hits' % len(ex_lines))
+
+    # prefilter 挂钩 (v4 门禁): EX 搜索结果已落盘、Pick/比对建树尚未开始;
+    # 非候选 -> 跳过建树与后续 inferHGT (预筛决定要不要往下走)
+    pf_proceed = True
+    if getattr(args, 'pf_workdir', None):
+        pf_proceed = run_prefilter_one(args, base, qname, query_taxid)
+
+    if args.round1 and args.early_gate_config:
+        import early_prefilter as gate
+        config = json.loads(args.early_gate_config)
+        sources = [base + '_2refseq_hmm']
+        if ex_subdb and os.path.isfile(os.path.join(ex_subdb, 'subdb_list.txt')):
+            sources.append(base + '_2refseq_ex')
+        elif not config['main_is_ex']:
+            sources.append(base + '_2refseq_ex')  # missing evidence remains unresolved
+        decision = gate.evaluate(qname, sources, query_taxid,
+                                 gate.taxonomy(config['db'],config['cache']),
+                                 config['thresholds'],config['rank'],config['boundary'],config['skip'],
+                                 (config['delta_n'],config['delta']) if config.get('delta') is not None else None,
+                                 min_rank=config.get('min_rank'))
+        decision['all_bucket_hits'] = all_hits
+        gate.write(base + '.gate.json', decision)
+        if decision['decision'] == 'reject' and config['sole']:
+            return 0
+
+    # Retain the exact formal hits for audits, including source-record family IDs.
+    with open(base + '.hits.tsv', 'w') as hit_out:
+        for hit in info_lines:
+            hit_out.write(hit.rstrip('\n') + '\n')
+    if args.ex_family_db:
+        by_bucket = {}
+        namespace = 'n_' + ex_families.manifest(args.ex_family_db)['nid_namespace']
+        for nid, bucket in dict(main_nid2bucket, **ex_nid2bucket).items():
+            if nid.startswith(namespace):
+                by_bucket.setdefault(bucket, set()).add(nid)
+        with open(base + '.ex_families.tsv', 'w') as out:
+            out.write('nid\tfamily\ttaxid\tsequence_sha256\toriginal_header\n')
+            for bucket, nids in sorted(by_bucket.items()):
+                for nid, record in ex_families.lookup(args.ex_family_db, bucket, nids).items():
+                    family, taxid, original, digest, _offset, _length = record
+                    out.write('%s\t%s\t%s\t%s\t%s\n' % (nid, 'EXF%09d' % family if family else 'NA', taxid, digest, original))
+
+    # --search-only: the _2refseq_hmm / _2refseq_ex best-hit text is already
+    # written; stop before Pick, sequence extraction, alignment and tree build.
+    if args.search_only:
+        print('[buildtree] --search-only: best-hit search done for %s' % qname)
+        # Flanking screening runs one search per flanking gene (hundreds per
+        # multiseqs run) and only the _2refseq_* text is consumed downstream; the
+        # per-bucket .search/.text/.mmseqs_tmp intermediates are never re-read, so
+        # drop them unconditionally (same set -sss removes on the tree path).
+        _cleanup_search_intermediates(base, args.subdb, args.exdb)
+        return 0
+
+    if not info_lines:
+        print('[buildtree] no homologs for %s' % qname)
+        return 0
+
+    # 1.5 第一轮模式 (两轮门禁管线): 三管线各自 10x Pick, 输出 NID 清单后返回
+    if args.round1:
+        rc = _round1_emit(args, base, qname, main_info_lines, main_nid2bucket,
+                          ex_lines, ex_nid2bucket, parent, rank, names)
+        return rc
+
+    # 2. prefilter 门禁: 非候选基因不再 Pick/比对/建树 (Fan Laoshi 2026-11)
+    if not pf_proceed:
+        with open(base + '.prefilter.skip', 'w') as f:
+            f.write('prefilter gate skip\n')
+        return 0
+
+    # 2. apply_sort8iden + identity cut (replicate write_blast_info)
+    reordered = apply_sort8iden(200, info_lines)
+    filtered = []
+    for row in reordered:
+        a = row.split('\t')
+        if len(a) <= 6:
+            continue
+        iden = float(a[6]) if looks_like_number(a[6]) else 0.0
+        if iden <= 0:
+            continue
+        if not (re.match(r'^\d+$', a[1]) and re.match(r'^\d+$', a[3])):
+            continue
+        filtered.append(row)
+
+    # Automatic capacity covers two sequences per phylum bucket, with a 250
+    # floor. An explicitly supplied -tt stays unchanged.
+    total = sampling_budget(args.total, args.subdb if multi_subdb else None,
+                            (ex_subdb,))
+
+    # 3. Pick (taxonomy-aware sampling, single query)
+    selected = pick(filtered, total, args.phylum, args.class_n, args.self_n,
+                    parent, rank, names, cross_database=bool(not skip_searches and (multi_subdb or ex_subdb)))
+    sseqids = []
+    seen = set()
+    for ln in selected:
+        nid = ln.split('\t')[0]
+        if nid and nid not in seen:
+            seen.add(nid)
+            sseqids.append(nid)
+    if not sseqids:
+        print('[buildtree] Pick selected 0 sequences for %s' % qname)
+        return 0
+    selected_taxa = [sampling_taxa(nid, parent, rank, names) for nid in sseqids]
+    species_count = len({t['species'] for t in selected_taxa})
+    class_count = len({t['class'] for t in selected_taxa if t['class'] is not None})
+    upper_count = len({t['upper'] for t in selected_taxa if t['upper'] is not None})
+    print('[buildtree] search=%d hits, Pick=%d homologs; species=%d, classes=%d, '
+          'phylum/upper groups=%d for %s'
+          % (len(info_lines), len(sseqids), species_count, class_count, upper_count, qname))
+
+    # short-to-long mapping (Database_sequences_id.txt, written by buildhog)
+    short2long = {}
+    dbseq_id = os.path.join(os.path.dirname(args.db), 'Database_sequences_id.txt')
+    if os.path.isfile(dbseq_id):
+        with open(dbseq_id) as f:
+            for line in f:
+                cols = line.rstrip('\n').split('\t')
+                if len(cols) >= 2 and cols[1]:
+                    short2long[cols[0]] = cols[1]
+
+    # 3-term defn for query
+    if query_taxid and parent:
+        lin = lineage_3term(query_taxid, parent, rank, names)
+        short2long[query_nid] = '%s.%s@@%s' % (lin, query_orig, query_taxid)
+
+    # 4. extract + merge: scandb (main-library) hits → source (search_db.faa); hits
+    # outside scandb → exclude/subdb .faa (EX search, or the orphan symlink fallback).
+    homologs = extract_seqs(source, sseqids)
+    missing = set(sseqids) - set(homologs.keys())
+    # Orphan group: the main library had 0 hit (query has no Pfam/HOG, so pfidx/hogidx
+    # matched nothing), so buildhog symlinked -subdb → exclude/subdb and left
+    # search_db.faa empty. The hits live in exclude/subdb, reached via the -subdb
+    # symlink; extract them through main_nid2bucket.
+    if missing and main_nid2bucket and args.subdb:
+        main_homologs, main_defn = extract_from_exsubdb(missing, main_nid2bucket, args.subdb)
+        homologs.update(main_homologs)
+        short2long.update(main_defn)
+        # Buckets may carry only the bare NID in their .faa header (defn lost); rebuild
+        # the 3-term long name from the NID's @@taxid for nestedIn13 lineage.
+        if parent:
+            for nid in main_homologs:
+                if nid in short2long:
+                    continue
+                m = re.search(r'@@(\d+)$', nid)
+                if m:
+                    lin = lineage_3term(m.group(1), parent, rank, names)
+                    short2long[nid] = '%s.%s@@%s' % (lin, nid.split('@@')[0], m.group(1))
+        missing = set(sseqids) - set(homologs.keys())
+    if missing and ex_nid2bucket and ex_subdb:
+        ex_homologs, ex_defn = extract_from_exsubdb(missing, ex_nid2bucket, ex_subdb)
+        homologs.update(ex_homologs)
+        short2long.update(ex_defn)
+        # EX headers encode the NID as their gene identifier. Replace that
+        # display field with the main database's real gene ID (column 5).
+        # Update only this tree's name map: extraction still needs the original
+        # NID in the unchanged EX FASTA headers.
+        if ex_homologs and args.pepdb:
+            _main_gid = load_main_geneid(args.pepdb, list(ex_homologs.keys()))
+            for _nid, _gid in _main_gid.items():
+                if not _gid or _gid.startswith('n_') or _gid in ('N/A', 'NA'):
+                    continue
+                _cur = short2long.get(_nid)
+                if not _cur:
+                    continue
+                _m = re.search(r'\.(n_\d+)@@(\d+)$', _cur)
+                if _m:
+                    short2long[_nid] = _cur[:_m.start(1)] + _gid + _cur[_m.end(1):]
+        # 47 exclude buckets carry only the bare NID in their .faa header (defn lost),
+        # so their short2long entry is missing. Rebuild the 3-term long name from the
+        # NID's @@taxid so nestedIn13 still gets a lineage for every leaf.
+        if parent:
+            for nid in ex_homologs:
+                if nid in short2long:
+                    continue
+                m = re.search(r'@@(\d+)$', nid)
+                if m:
+                    lin = lineage_3term(m.group(1), parent, rank, names)
+                    short2long[nid] = '%s.%s@@%s' % (lin, nid.split('@@')[0], m.group(1))
+        missing = set(sseqids) - set(homologs.keys())
+    if missing:
+        print('[buildtree] WARN: %d/%d hits not found in source/exclude-subdb'
+              % (len(missing), len(sseqids)), file=sys.stderr)
+    # Ensure every extracted homolog (including bare n_\d+@@taxid headers read
+    # directly from search_db.faa) receives a 3-term taxonomic label for nestedin13c.
+    if homologs and not parent and args.db:
+        from tree_labels import load_taxdump_maps
+        for _cand_db in (args.db, os.path.dirname(args.db), os.path.dirname(os.path.dirname(args.db))):
+            parent, rank, names = load_taxdump_maps(_cand_db)
+            if parent:
+                break
+    if parent:
+        for nid in homologs:
+            cur = short2long.get(nid, '')
+            if cur and '--' in cur:
+                continue
+            m = re.fullmatch(r'(n_+\d+)@@(\d+)', nid)
+            if m:
+                lin = lineage_3term(m.group(2), parent, rank, names)
+                short2long[nid] = '%s.%s@@%s' % (lin, m.group(1), m.group(2))
+    fa = base + '.fa.txt'
+    joint = None
+    if args.joint_queries:
+        with open(args.joint_queries) as src:
+            joint = json.load(src)
+        tips = joint['tips']
+        if not 2 <= len(tips) <= 3 or list(tips)[0] != query_nid or set(tips) & set(homologs):
+            raise ValueError('Invalid joint tree query identifiers')
+        if len(homologs) < 2:
+            print('[buildtree] fewer than two external homologs for joint tree')
+            return 0
+        joint_fa = base + '.joint.faa'
+        with open(joint_fa, 'w') as out:
+            for nid, data in tips.items():
+                with open(data['file']) as src:
+                    if next(src).split()[0] != '>' + nid:
+                        raise ValueError('Joint tree FASTA header mismatch: ' + nid)
+                    out.write('>' + nid + '\n' + ''.join(line.strip() for line in src) + '\n')
+                short2long[nid] = data['label']
+        nseq = merge_fasta(joint_fa, homologs, fa)
+        os.remove(joint_fa)
+    else:
+        nseq = merge_fasta(args.query, homologs, fa)
+    if nseq < 3:
+        print('[buildtree] too few sequences (%d < 3) for %s' % (nseq, qname))
+        return 0
+
+    # 5. full trimming chain → phylip
+    phy = run_alignment_chain(fa, base, args.aligner, args.threads)
+    if not phy:
+        print('[buildtree] WARN: trimming/alignment failed for %s (skipped)' % qname, file=sys.stderr)
+        return 0
+    surviving = [n for n in joint['tips'] if phy_has_query(phy, n)] if joint else []
+    if joint and phy_nseq(phy) - len(surviving) < 2:
+        print('[buildtree] fewer than two external tips survived trimming')
+        return 0
+    if not (surviving if joint else phy_has_query(phy, query_nid)):
+        with open(base + '.tree_status.json', 'w') as status:
+            json.dump(dict(status='unavailable', reason='query_removed_by_trimming',
+                           query=query_nid, alignment=phy), status, indent=2)
+        print('[buildtree] WARN: query %s was removed by trimming; no query tree '
+              'can be inferred (not an HGT-negative result)' % query_nid, file=sys.stderr)
+        return 0
+
+    # 6. build tree
+    treefile = base + '.treefile'
+    if run_tree(phy, treefile, args.treebuildtool, args.threads) is None:
+        return 0
+
+    # 7. short-to-long replacement + 3-term naming of treefile
+    if joint:
+        from member_artifacts import joint_views
+        has_clade = joint_views(treefile, phy, short2long, surviving, joint['member_labels'])
+        with open(os.path.join(args.outdir, 'joint-status.json'), 'w') as out:
+            json.dump({'observed': surviving, 'projection_allowed': has_clade and len(surviving) == len(tips)}, out)
+    if short2long:
+        if not joint:
+            short_to_long(treefile, short2long, query_nid)
+        out_name = short2long.get(query_nid, qname)
+        new_tree = os.path.join(args.outdir, out_name + '.treefile')
+        if new_tree != treefile:
+            os.rename(treefile, new_tree)
+            treefile = new_tree
+
+    # --savestoragespace: drop intermediates now that the tree exists. Alignment
+    # Keep .phy.txt as a final alignment for the caller and Step 4. Other
+    # chain files are pure per-tree intermediates; the per-bucket search .tsv/.text
+    # were parsed/cat'd before this point and are never re-read.
+    if args.savestoragespace:
+        for _suffix in ('.fa.txt', '.clean.fa', '.mft0', '.mft', '.mft-gb.txt',
+                        '.mft-gb2.txt', '.mft-gb2.txt8', '.mft-gb3.txt',
+                        '.mft-gb3.txt.tcoffee', '.mft-gb3.txt.tcoffee2',
+                        '.mft-gb3.txt.tcoffee3',
+                        '.mft-gb3.txt.tcoffee3.phylip',
+                        '.mft-gb3.txt.tcoffee3.phylip.sortbydef.txt'):
+            _p = base + _suffix
+            if os.path.isfile(_p):
+                try:
+                    os.remove(_p)
+                except OSError:
+                    pass
+        _cleanup_search_intermediates(base, args.subdb, args.exdb)
+
+    # Output the short-to-long mapping (including defn for EX hits and ALL bare n_\d+@@taxid
+    # entries in _2refseq_merged / _2refseq_hmm / _2refseq_ex, even those not picked onto the
+    # 150-leaf tree), so the caller merges them into Database_sequences_id.txt and nestedin13c's
+    # load_blast resolves 100% of BLAST pool subjects with zero "no seq-id mapping" warnings.
+    extra_blast_nids = set()
+    for _ln in info_lines:
+        if _ln:
+            _tok = _ln.split('\t', 1)[0].strip()
+            if re.fullmatch(r'n_+\d+@@\d+', _tok):
+                extra_blast_nids.add(_tok)
+    for _bsuf in ('_2refseq_merged', '_2refseq_hmm', '_2refseq_ex'):
+        _bp = base + _bsuf
+        if os.path.isfile(_bp):
+            with open(_bp, 'rb') as _bf:
+                for _raw in _bf:
+                    if _raw[:1] == b'>':
+                        _m = re.match(rb'^>(n_+\d+@@\d+)(?:\s|$)', _raw)
+                        if _m:
+                            extra_blast_nids.add(_m.group(1).decode('ascii'))
+    unmapped_blast_nids = {
+        _nid for _nid in extra_blast_nids
+        if _nid != query_nid
+        and not (joint and _nid in joint['tips'])
+        and ('--' not in short2long.get(_nid, ''))
+    }
+    if unmapped_blast_nids:
+        if source and os.path.isfile(source):
+            with open(source) as _sf:
+                for _sline in _sf:
+                    if _sline.startswith('>'):
+                        _stoks = _sline[1:].strip().split(None, 1)
+                        if len(_stoks) == 2 and _stoks[0] in unmapped_blast_nids and '--' in _stoks[1]:
+                            short2long[_stoks[0]] = _stoks[1].split()[0]
+            unmapped_blast_nids = {_nid for _nid in unmapped_blast_nids if '--' not in short2long.get(_nid, '')}
+        if unmapped_blast_nids and not parent and args.db:
+            from tree_labels import load_taxdump_maps
+            for _cand_db in (args.db, os.path.dirname(args.db), os.path.dirname(os.path.dirname(args.db))):
+                parent, rank, names = load_taxdump_maps(_cand_db)
+                if parent:
+                    break
+        if parent:
+            for _nid in sorted(unmapped_blast_nids):
+                _m = re.fullmatch(r'(n_+\d+)@@(\d+)', _nid)
+                if _m:
+                    _lin = lineage_3term(_m.group(2), parent, rank, names)
+                    short2long[_nid] = '%s.%s@@%s' % (_lin, _m.group(1), _m.group(2))
+
+    s2l_file = os.path.join(args.outdir, 'short2long.tsv')
+    with open(s2l_file, 'w') as f:
+        for sid in sorted(short2long):
+            if sid == query_nid or (joint and sid in joint['tips']):
+                continue  # query is the target sequence; not stored in Database_sequences_id.txt
+            f.write('%s\t%s\n' % (sid, short2long[sid]))
+
+    print('[buildtree] tree -> %s' % treefile)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

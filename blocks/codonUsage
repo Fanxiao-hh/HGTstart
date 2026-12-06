@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""
+codonUsage v2.0 — Whole-genome codon usage: HGT vs CORE comparison.
+
+Self-contained pipeline:
+  1. Parse GFF3 → extract CDS sequences from genome
+  2. Run codonw → codon usage indices per gene
+  3. Load HGT/CORE classification
+  4. Split results, compute summary statistics, Mann-Whitney U tests
+  5. Generate boxplot comparing key indices
+
+Usage:
+    python codonUsage \\
+        -gnm genome.fna -gff3 annotation.gff3 \\
+        -hgt-ids HGTids.txt -core-ids COREids.txt \\
+        -hgt-info HGT_final_info.txt   # optional, split prohgt/eukhgt \\
+        -outdir output/ --threads 16
+"""
+
+from __future__ import annotations
+
+import csv
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from lib.report_statistics import pairwise
+from lib.reference_comparison import classifications, representatives, registered_sequences
+import tempfile
+import statistics
+from collections import defaultdict
+from pathlib import Path
+from typing import Dict, List, Optional, Set, Tuple
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from scipy import stats as scipy_stats
+
+matplotlib.rcParams['pdf.fonttype'] = 42
+matplotlib.rcParams['font.family'] = 'monospace'
+
+VERSION = "codonUsage v2.0"
+CODONW_BIN = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vendor", "mac" if sys.platform == 'darwin' else "linux", "codonw"))
+
+
+# ══════════════════════════════════════════════════════════════════════
+# GFF3 parsing
+# ══════════════════════════════════════════════════════════════════════
+
+def _parse_attrs(attr_str: str) -> Dict[str, str]:
+    result = {}
+    for a in attr_str.split(";"):
+        a = a.strip()
+        if "=" in a:
+            k, v = a.split("=", 1)
+            result[k.strip()] = v.strip().strip('"').strip("'")
+    return result
+
+
+def parse_gff3(path: str) -> Dict[str, dict]:
+    """Parse GFF3 → {gene_id: {seqid, strand, mRNAs: {mRNA_id: {CDS: [(start,end,phase)],
+       protein_id, product}}}}.  protein_id is read from CDS tags (priority) or mRNA tags."""
+    genes: Dict[str, dict] = defaultdict(lambda: {
+        "seqid": "", "strand": "+",
+        "mRNAs": defaultdict(lambda: {"CDS": [], "protein_id": "", "product": ""})
+    })
+
+    with open(path) as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.strip().split("\t")
+            if len(parts) < 9:
+                continue
+            seqid, source, ftype, start_str, end_str, score, strand, phase, attrs = parts
+            start, end = int(start_str), int(end_str)
+            ad = _parse_attrs(attrs)
+
+            parent = ad.get("Parent", "")
+            fid = ad.get("ID", "")
+
+            if ftype == "gene":
+                genes[fid]["seqid"] = seqid
+                genes[fid]["strand"] = strand
+
+            elif ftype in ("mRNA", "transcript"):
+                gene_id = parent
+                if gene_id in genes:
+                    genes[gene_id]["mRNAs"][fid]["product"] = ad.get("product", "")
+
+            elif ftype == "CDS":
+                # protein_id: RefSeq GFF3 uses Name=/Dbxref=GenBank:, mRNA-level GFF3 uses protein_id=
+                pid = ad.get("protein_id", "") or ad.get("Name", "")
+                if not pid:
+                    dx = ad.get("Dbxref", "")
+                    if dx.startswith("GenBank:"):
+                        pid = dx[len("GenBank:"):].split(",")[0]
+                # Associate CDS with its gene
+                if parent in genes:
+                    # Flat (prokaryotic) GFF3: CDS Parent is a gene directly → one pseudo-mRNA per CDS
+                    gdata = genes[parent]
+                    mrna_key = fid or ("cds_" + str(len(gdata["mRNAs"])))
+                else:
+                    # Hierarchical (eukaryotic) GFF3: CDS Parent is an mRNA/transcript
+                    gdata = None
+                    mrna_key = parent
+                    for gg in genes.values():
+                        if parent in gg["mRNAs"]:
+                            gdata = gg
+                            break
+                    if gdata is None:
+                        continue
+                gdata["mRNAs"][mrna_key]["CDS"].append((start, end, int(phase) if phase.isdigit() else 0))
+                if pid and not gdata["mRNAs"][mrna_key]["protein_id"]:
+                    gdata["mRNAs"][mrna_key]["protein_id"] = pid
+    return dict(genes)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# CDS extraction
+# ══════════════════════════════════════════════════════════════════════
+
+def load_genome(fasta_path: str) -> Dict[str, str]:
+    genome: Dict[str, str] = {}
+    cid, cseq = None, []
+    with open(fasta_path) as f:
+        for line in f:
+            if line.startswith(">"):
+                if cid:
+                    genome[cid] = "".join(cseq)
+                cid = line[1:].strip().split()[0]
+                cseq = []
+            else:
+                cseq.append(line.strip().upper())
+        if cid:
+            genome[cid] = "".join(cseq)
+    return genome
+
+
+def extract_cds(genome: Dict[str, str], gene_models: Dict[str, dict]) -> List[Tuple]:
+    """Extract CDS → [(mrna_id, protein_id, gene_id, cds_seq, strand, coords), ...]"""
+    sequences = []
+    for gene_id, gene in gene_models.items():
+        seqid = gene.get("seqid", "")
+        strand = gene.get("strand", "+")
+        chrom_seq = genome.get(seqid, "")
+        if not chrom_seq:
+            continue
+        for mrna_id, mrna in gene["mRNAs"].items():
+            cds_parts = sorted(mrna["CDS"], key=lambda x: x[0])
+            if not cds_parts:
+                continue
+            cds_seq_parts = []
+            for s, e, _ in cds_parts:
+                seg = chrom_seq[s - 1:e]
+                cds_seq_parts.append(seg)
+            full_cds = "".join(cds_seq_parts)
+            if strand == "-":
+                comp = str.maketrans("ATCGatcg", "TAGCtagc")
+                full_cds = full_cds.translate(comp)[::-1]
+            protein_id = mrna.get("protein_id", mrna_id)
+            sequences.append((mrna_id, protein_id, gene_id, full_cds, strand, cds_parts))
+    return sequences
+
+
+# ══════════════════════════════════════════════════════════════════════
+# codonw execution
+# ══════════════════════════════════════════════════════════════════════
+
+def make_mrna_fasta(sequences: List[Tuple], output_path: str) -> Tuple[Dict[str, str], str]:
+    """Write mRNA FASTA for codonw. Returns (protein_id → p_N links, fasta_path)."""
+    links: Dict[str, str] = {}
+    with open(output_path, "w") as out:
+        for i, (mrna_id, protein_id, gene_id, cds_seq, strand, coords) in enumerate(sequences, 1):
+            if len(cds_seq) < 30:
+                continue
+            label = f"p_{i}"
+            links[protein_id] = label
+            coords_str = ",".join(f"{s}-{e}" for s, e, _ in coords)
+            out.write(f">{label} {protein_id} {gene_id} len:{len(cds_seq)} {coords_str}\n")
+            for j in range(0, len(cds_seq), 60):
+                out.write(cds_seq[j:j + 60] + "\n")
+    return links, output_path
+
+
+def codonw_command(mrna_fasta: str, results: str, blk: str, platform=None) -> List[str]:
+    """The bundled Mac binary needs Rosetta; Linux runs its native ELF directly."""
+    arch = ["arch", "-x86_64"] if (platform or sys.platform) == 'darwin' else []
+    return arch + [CODONW_BIN, mrna_fasta, results, blk, "-all_indices", "-nomenu", "-nowarn"]
+
+
+def run_codonw(mrna_fasta: str, tmpdir: str, prefix: str, log_prefix=None) -> Tuple[str, Optional[str]]:
+    """Run codonw, preserve diagnostics, and reject failures or empty output."""
+    tmpdir = os.path.abspath(tmpdir)
+    results = os.path.join(tmpdir, f"{prefix}_results.txt")
+    blk = os.path.join(tmpdir, f"{prefix}.blk")
+    # CodonW has short legacy filename buffers. The input and results live in
+    # this private directory, so pass relative names even for a long work path.
+    cmd = codonw_command(os.path.relpath(os.path.abspath(mrna_fasta), tmpdir),
+                         os.path.basename(results), os.path.basename(blk))
+    log_prefix = log_prefix or os.path.join(tmpdir, f"{prefix}_codonw")
+    with open(log_prefix + '.stdout.log', 'wb') as stdout, open(log_prefix + '.stderr.log', 'wb') as stderr:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=stdout, stderr=stderr, cwd=tmpdir)
+        try:
+            proc.communicate(input=b"y\n" * 10000, timeout=600)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise RuntimeError(f"codonw timed out after 600 s; see {log_prefix}.stderr.log")
+    if proc.returncode != 0:
+        raise RuntimeError(f"codonw exited {proc.returncode}; see {log_prefix}.stderr.log")
+    if not os.path.isfile(results) or os.path.getsize(results) == 0:
+        raise RuntimeError(f"codonw produced no results; see {log_prefix}.stdout.log")
+    return results, blk if os.path.isfile(blk) else None
+
+
+# ══════════════════════════════════════════════════════════════════════
+# MMSH donor representative extraction
+# ══════════════════════════════════════════════════════════════════════
+
+def parse_mmsh_from_hgt_info(hgt_info_path: str) -> Dict[str, str]:
+    """Read HGT_final_info.txt -> {shortname: msmh_out_name}.
+
+    Strictly extracts the first true outgroup homolog from MSMH_OUT (never MSMH_IN).
+    """
+    return representatives(hgt_info_path)
+
+
+def extract_mmsh_cds(dbpath: str, mmsh_name: str) -> str:
+    registered=registered_sequences(dbpath,[mmsh_name]).get(mmsh_name)
+    if registered:return registered['cds']
+    # This entry point calls prepare before assembling the codon input.
+    if os.environ.get('HGTSTART_REFERENCE_REGISTRY'):
+        import json
+        path=Path(os.environ['HGTSTART_REFERENCE_REGISTRY'])
+        if path.is_file() and json.loads(path.read_text()).get('authority')=='primary-subdb-v1':return ''
+    from lib.subdb_sequences import lookup
+    return lookup(dbpath,[mmsh_name]).get(mmsh_name,{}).get('cds','')
+
+
+# ══════════════════════════════════════════════════════════════════════
+# HGT/CORE classification
+# ══════════════════════════════════════════════════════════════════════
+
+def load_classification(hgt_ids_path: str, core_ids_path: str,
+                        hgt_info_path: Optional[str] = None) -> Dict[str, str]:
+    """Load HGT/CORE → {protein_id: type}.  type ∈ {prohgt, eukhgt, hgt, core}."""
+    cls: Dict[str, str] = {}
+    if os.path.exists(core_ids_path):
+        with open(core_ids_path) as f:
+            for line in f:
+                gid = line.strip()
+                if gid:
+                    cls[gid] = "core"
+    if os.path.exists(hgt_ids_path):
+        with open(hgt_ids_path) as f:
+            for line in f:
+                gid = line.strip()
+                if gid:
+                    cls[gid] = "hgt"
+    if hgt_info_path and os.path.exists(hgt_info_path):
+        cls.update(classifications(hgt_info_path))
+    return cls
+
+
+# ══════════════════════════════════════════════════════════════════════
+# Analysis & output
+# ══════════════════════════════════════════════════════════════════════
+
+# Key codon usage indices to compare
+KEY_INDICES = ["CAI", "Nc", "GC3s", "GC", "Gravy", "Aromo", "CBI", "Fop"]
+
+
+def _parse_codonw_results(results_path: str) -> Tuple[List[str], Dict[str, Dict[str, float]]]:
+    """Parse codonw results → (samples, {gene_label: {index: value}})."""
+    with open(results_path) as f:
+        rows = [line.strip().split() for line in f if line.strip()]
+    if len(rows) < 2:
+        return [], {}
+    samples = [s for s in rows[0][1:] if s]  # skip 'title' column
+    data: Dict[str, Dict[str, float]] = {}
+    for row in rows[1:]:
+        if len(row) < 2:
+            continue
+        gene = row[0]
+        vals = {}
+        for idx, val_str in enumerate(row[1:]):
+            if idx >= len(samples):
+                break
+            try:
+                vals[samples[idx]] = float(val_str)
+            except ValueError:
+                pass
+        if vals:
+            data[gene] = vals
+    return samples, data
+
+
+def _pvalue_stars(p: float) -> str:
+    if p < 0.001:
+        return "***"
+    elif p < 0.01:
+        return "**"
+    elif p < 0.05:
+        return "*"
+    return "ns"
+
+
+def run_codon_compare(
+    genome_path: str,
+    gff3_path: str,
+    hgt_ids_path: str,
+    core_ids_path: str,
+    outdir: str,
+    hgt_info_path: Optional[str] = None,
+    dbpath: str = "",
+    prefix: str = "Codon_usage",
+    threads: int = 4,
+    keep_temp: bool = False,
+) -> Dict[str, str]:
+    os.makedirs(outdir, exist_ok=True)
+
+    print(f"=== {VERSION} ===\n")
+    print(f"Genome:     {genome_path}")
+    print(f"GFF3:       {gff3_path}")
+    print(f"HGT ids:    {hgt_ids_path}")
+    print(f"CORE ids:   {core_ids_path}")
+    if hgt_info_path:
+        print(f"HGT info:   {hgt_info_path}")
+    print(f"Output:     {outdir}")
+    print()
+
+    # ── Step 1: Parse GFF3 + extract CDS ──
+    print("[1/5] Parsing GFF3 and extracting CDS...")
+    gene_models = parse_gff3(gff3_path)
+    genome = load_genome(genome_path)
+    cds_seqs = extract_cds(genome, gene_models)
+    print(f"      {len(gene_models)} genes, {len(cds_seqs)} CDS extracted")
+
+    if not cds_seqs:
+        print("[ERROR] No CDS found")
+        return {}
+
+    # ── Step 2: codonw ──
+    print("[2/5] Running codonw...")
+    mmsh_links: Dict[str, str] = {}  # {m_N label: shortname} for the MMSH donor group
+    with tempfile.TemporaryDirectory(prefix="codon_") as tmpdir:
+        mrna_fasta = os.path.join(tmpdir, f"{prefix}_mrna.fasta")
+        links, _ = make_mrna_fasta(cds_seqs, mrna_fasta)
+        print(f"      {len(links)} CDS with protein_id → codonw input")
+
+        # Append MMSH donor representative CDS (m_N labels) for the mmsh group
+        if dbpath and hgt_info_path and os.path.isfile(hgt_info_path):
+            mmsh_map = parse_mmsh_from_hgt_info(hgt_info_path)
+            with open(mrna_fasta, "a") as out:
+                for shortname, mmsh_name in mmsh_map.items():
+                    cds = extract_mmsh_cds(dbpath, mmsh_name)
+                    if not cds or len(cds) < 30:
+                        continue
+                    label = f"m_{len(mmsh_links) + 1}"
+                    mmsh_links[label] = shortname
+                    out.write(f">{label} {shortname} len:{len(cds)}\n")
+                    for j in range(0, len(cds), 60):
+                        out.write(cds[j:j + 60] + "\n")
+            print(f"      {len(mmsh_links)} MMSH donor CDS appended to codonw input")
+
+        results_file, blk_file = run_codonw(
+            mrna_fasta, tmpdir, prefix, log_prefix=os.path.join(outdir, f"{prefix}_codonw"))
+
+        # Copy results out
+        final_results = os.path.join(outdir, f"{prefix}_results.txt")
+        final_blk = os.path.join(outdir, f"{prefix}.blk")
+        shutil.copy2(results_file, final_results)
+        if blk_file:
+            shutil.copy2(blk_file, final_blk)
+        print(f"      codonw results → {final_results}")
+
+        # Save links
+        links_file = os.path.join(outdir, f"{prefix}.id_links.txt")
+        with open(links_file, "w") as lf:
+            for pid, label in sorted(links.items()):
+                lf.write(f"{pid}\t{label}\n")
+        with open(os.path.join(outdir, f"{prefix}.mmsh_links.tsv"), "w") as lf:
+            lf.write("label\tquery\tmmsh_name\n")
+            for label,q in mmsh_links.items():lf.write(f"{label}\t{q}\t{mmsh_map[q]}\n")
+        print(f"      ID links → {links_file}")
+
+    # ── Step 3: Load classification ──
+    print("[3/5] Loading HGT/CORE classification...")
+    classification = load_classification(hgt_ids_path, core_ids_path, hgt_info_path)
+    n_pro = sum(1 for v in classification.values() if v == "prohgt")
+    n_euk = sum(1 for v in classification.values() if v == "eukhgt")
+    n_hgt = sum(1 for v in classification.values() if v == "hgt")
+    n_core = sum(1 for v in classification.values() if v == "core")
+    print(f"      prohgt={n_pro}  eukhgt={n_euk}  hgt={n_hgt}  core={n_core}")
+
+    # ── Step 4: Parse codonw results, split by type ──
+    print("[4/5] Analyzing codon usage by gene type...")
+    samples, cw_data = _parse_codonw_results(final_results)
+    print(f"      {len(samples)} indices, {len(cw_data)} genes in codonw output")
+
+    with open(os.path.join(outdir,'MMSH_codon_features.tsv'),'w') as f:
+        writer=csv.writer(f,delimiter='\t',lineterminator='\n');writer.writerow(['gene_id','mmsh_name']+KEY_INDICES)
+        for label,vals in cw_data.items():
+            m=re.match(r'(m_\d+)',label)
+            if m and m[1] in mmsh_links:
+                q=mmsh_links[m[1]];writer.writerow([q,mmsh_map[q]]+[vals.get(k,'NA') for k in KEY_INDICES])
+
+    # Reverse lookup: p_N → protein_id
+    label_to_pid: Dict[str, str] = {v: k for k, v in links.items()}
+
+    # Collect per-type values for each index (strictly MSMH_OUT, never MSMH_IN)
+    type_values: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
+    seen_msmh_out_names: Set[str] = set()
+    for label, vals in cw_data.items():
+        # codonw appends protein_id/gene to the label; extract p_N / m_N prefix
+        m_out = re.match(r'(m_\d+)', label)
+        if m_out:
+            q_sn = mmsh_links.get(m_out.group(1), "")
+            out_nm = mmsh_map.get(q_sn, m_out.group(1)) if 'mmsh_map' in locals() else m_out.group(1)
+            if out_nm in seen_msmh_out_names:
+                continue
+            seen_msmh_out_names.add(out_nm)
+            gtype = "MSMH_OUT"
+        else:
+            m = re.match(r'(p_\d+)', label)
+            short_label = m.group(1) if m else label
+            pid = label_to_pid.get(short_label, "")
+            gtype = classification.get(pid, "NA")
+        for idx_name, val in vals.items():
+            type_values[gtype][idx_name].append(val)
+            if gtype in ("prohgt", "eukhgt", "virhgt", "hgt"):
+                type_values["HGT"][idx_name].append(val)
+
+    # ── Step 5: Summary table + plot ──
+    print("[5/5] Writing summary and generating plot...")
+
+    plot_indices = [ix for ix in KEY_INDICES if ix in samples]
+    if not plot_indices:
+        plot_indices = samples[:min(8, len(samples))]
+
+    # Summary TSV
+    summary_file = os.path.join(outdir, f"{prefix}_summary.tsv")
+    with open(summary_file, "w") as out:
+        header = ["type", "n_genes"]
+        for ix in plot_indices:
+            header += [f"{ix}_mean", f"{ix}_median", f"{ix}_std", f"{ix}_p_vs_core"]
+        out.write("\t".join(header) + "\n")
+
+        core_vals = {ix: type_values.get("core", {}).get(ix, []) for ix in plot_indices}
+        for itype in ["HGT", "prohgt", "eukhgt", "virhgt", "MSMH_OUT", "core", "NA"]:
+            vals_by_idx = type_values.get(itype, {})
+            if not any(vals_by_idx.get(ix) for ix in plot_indices):
+                continue
+            n_genes = len(next(iter(vals_by_idx.values()), [])) if vals_by_idx else 0
+            row = [itype, str(n_genes)]
+            for ix in plot_indices:
+                v = vals_by_idx.get(ix, [])
+                row += summarize_index(v, core_vals.get(ix, []), compare_to_core=itype != 'core')
+            out.write("\t".join(row) + "\n")
+    print(f"      Summary → {summary_file}")
+
+    # Boxplot
+    plot_pdf = os.path.join(outdir, f"{prefix}_boxplot.pdf")
+    _generate_boxplot(type_values, plot_indices, plot_pdf, prefix)
+    print(f"      Boxplot → {plot_pdf}")
+
+    print(f"\n=== Done ===")
+    return {
+        "results": final_results,
+        "links": links_file,
+        "summary": summary_file,
+        "plot": plot_pdf,
+    }
+
+
+def _generate_boxplot(type_values: Dict[str, Dict[str, List[float]]],
+                      indices: List[str], output_pdf: str, title_prefix: str):
+    """Generate multi-panel boxplot: HGT clades vs CORE vs MSMH_OUT for each index."""
+    type_order = [t for t in ["HGT", "prohgt", "eukhgt", "virhgt", "core", "MSMH_OUT"] if t in type_values]
+    if len(type_order) < 2:
+        print("[plot] SKIP — need at least 2 groups with data")
+        return
+
+    n_idx = len(indices)
+    cols = min(3, n_idx)
+    rows = (n_idx + cols - 1) // cols
+    fig, axes = plt.subplots(rows, cols, figsize=(4.2 * cols, 3.6 * rows))
+    if rows * cols == 1:
+        axes = [axes]
+    else:
+        axes = axes.flatten()
+
+    colors = {
+        "HGT": "#eab308", "prohgt": "#dc2626", "eukhgt": "#f97316",
+        "virhgt": "#9333ea", "MSMH_OUT": "#16a34a", "core": "#2563eb", "NA": "#9ca3af",
+    }
+    disp_map = {
+        "HGT": "HGT", "prohgt": "Pro-HGT", "eukhgt": "Euk-HGT",
+        "virhgt": "Vir-HGT", "core": "CORE", "MSMH_OUT": "MSMH_OUT",
+    }
+
+    for i, idx_name in enumerate(indices):
+        ax = axes[i]
+        data_groups = []
+        labels = []
+        raw_keys = []
+        for t in type_order:
+            vals = type_values.get(t, {}).get(idx_name, [])
+            if vals:
+                data_groups.append(vals)
+                labels.append(disp_map.get(t, t))
+                raw_keys.append(t)
+
+        if len(data_groups) < 2:
+            ax.text(0.5, 0.5, f"{idx_name}\n(insufficient data)", ha="center", va="center",
+                    transform=ax.transAxes, fontsize=9, color="#999")
+            ax.set_title(idx_name, fontsize=10)
+            continue
+
+        bp = ax.boxplot(data_groups, tick_labels=labels, patch_artist=True, showfliers=False)
+        for patch, rk in zip(bp["boxes"], raw_keys):
+            patch.set_facecolor(colors.get(rk, "#CED4DA"))
+            patch.set_alpha(0.8)
+
+        tests, letters = pairwise({t: type_values[t].get(idx_name, []) for t in raw_keys if t != 'MSMH_OUT'})
+        allvals = [x for vals in data_groups for x in vals]
+        pad = (max(allvals) - min(allvals) or 1) * .15
+        for j, t in enumerate(raw_keys, 1):
+            if t in letters:
+                ax.text(j, max(type_values[t][idx_name]) + pad * .2, letters[t], ha='center', fontweight='bold')
+        ax.set_ylim(min(allvals) - pad * .2, max(allvals) + pad)
+
+        ax.set_title(idx_name, fontsize=10, fontweight='bold')
+        ax.tick_params(labelsize=7.5)
+
+    # Hide unused axes
+    for j in range(n_idx, len(axes)):
+        axes[j].set_visible(False)
+
+    fig.suptitle(f"{title_prefix} — Codon Usage: HGT vs CORE vs MSMH_OUT", fontsize=13, fontweight='bold')
+    plt.tight_layout()
+    plt.savefig(output_pdf, dpi=150)
+    plt.close(fig)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# CLI
+# ══════════════════════════════════════════════════════════════════════
+
+def main():
+    parser = argparse.ArgumentParser(description="codonUsage — HGT vs CORE codon usage comparison")
+    parser.add_argument("-gnm", "--genome", required=True, help="Genome FASTA")
+    parser.add_argument("-gff3", required=True, help="GFF3 annotation")
+    parser.add_argument("-hgt-ids", required=True, help="HGTids.txt from inferHGT")
+    parser.add_argument("-core-ids", required=True, help="COREids.txt from coregene (BUSCO)")
+    parser.add_argument("-hgt-info", default=None, help="HGT_final_info.txt (optional, prohgt/eukhgt split)")
+    parser.add_argument("-dbpath", "--dbpath", default="", help="Database dir (for MMSH donor CDS extraction)")
+    parser.add_argument("-outdir", required=True, help="Output directory")
+    parser.add_argument("--prefix", default="Codon_usage", help="Output prefix")
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--keep-temp", action="store_true", help="Keep temp files")
+    args = parser.parse_args()
+
+    for fpath, name in [(args.genome, "genome"), (args.gff3, "GFF3"),
+                         (args.hgt_ids, "HGT ids"), (args.core_ids, "CORE ids")]:
+        if not os.path.exists(fpath):
+            print(f"Error: {name} not found: {fpath}", file=sys.stderr)
+            sys.exit(1)
+
+    if args.dbpath and args.hgt_info:
+        from lib.reference_sequences import prepare
+        prepare(args.hgt_info,args.dbpath,os.path.dirname(args.outdir),args.threads)
+    result = run_codon_compare(
+        genome_path=args.genome,
+        gff3_path=args.gff3,
+        hgt_ids_path=args.hgt_ids,
+        core_ids_path=args.core_ids,
+        outdir=args.outdir,
+        hgt_info_path=args.hgt_info,
+        dbpath=args.dbpath,
+        prefix=args.prefix,
+        threads=args.threads,
+        keep_temp=args.keep_temp,
+    )
+    if not result:
+        print("[ERROR] codon usage analysis produced no outputs", file=sys.stderr)
+        sys.exit(1)
+
+
+def summarize_index(values, core_values, compare_to_core=True):
+    """Descriptive statistics; missing/underpowered tests are NA, never p=1."""
+    if not values:
+        return ["NA"] * 4
+    mean = statistics.mean(values)
+    median = statistics.median(values)
+    std = statistics.pstdev(values)
+    p_text = "NA"
+    if compare_to_core and len(values) >= 3 and len(core_values) >= 3:
+        try:
+            _, p = scipy_stats.mannwhitneyu(values, core_values, alternative="two-sided")
+            p_text = f"{p:.4e}"
+        except ValueError:
+            pass
+    return [f"{mean:.4f}", f"{median:.4f}", f"{std:.4f}", p_text]
+
+
+
+
+if __name__ == "__main__":
+    main()

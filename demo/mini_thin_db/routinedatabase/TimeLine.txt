@@ -1,0 +1,6 @@
+Eukaryota	Arabidopsis_thaliana	3702	110
+Eukaryota	Streptophyta	35493	470
+Eukaryota	Viridiplantae	33090	1000
+Eukaryota	Eukaryota	2759	1800
+Bacteria	Bacillota	1239	2800
+Bacteria	Bacteria	2	4000

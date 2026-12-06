@@ -1,0 +1,1122 @@
+#!/usr/bin/env python3
+"""buildhog — build a shared search library (scandb) for one HOG group.
+
+block contract (atomic, stateless, single-input single-output, zero pattern awareness):
+  input: member sequence FASTA of one HOG group + that group's HOG id + database
+         directory + step0-written subgroups (outdir/groups.tsv: subgroup_idx \\t rep \\t members)
+  output: outdir/search_db.faa + search_db.faa.dmnd (that group's shared scandb)
+
+core (strictly replicate hgtstart2 _build_singleseq_scandb, but batched):
+  hmmscan(batched, load Pfam.hmm once) -> reps (read from step0 groups.tsv)
+  -> pfidx (reps' Pfam) -> hogidx -> seq extract -> scandb.
+  The subgroup representatives come from step0's mmseqs subdivision (groups.tsv),
+  so the scandb's pfidx leg uses only the reps' Pfam domains, keeping
+  paralog-specific domains out of the shared library. mmseqs itself runs in
+  step0 (lib/caller_steps.step0_group); this block only hmmscans + builds.
+
+usage:
+  buildhog -q <members.faa> -hog <HOG:E0801800> -db <database_dir> -o <outdir> [-th 1]
+"""
+import argparse
+import gzip
+import mmap
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import zlib
+from concurrent.futures import ThreadPoolExecutor
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(BASE_DIR, 'lib'))
+import blast_safe
+import ex_families
+
+
+def find_tool(name):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+    from vendor_tools import find_tool as bundled_tool
+    return bundled_tool(name, root=BASE_DIR)
+
+
+def run(cmd, allow_fail=False):
+    print('[RUN] ' + ' '.join(cmd))
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0 and not allow_fail:
+        raise RuntimeError('command failed (exit %d): %s\n%s'
+                           % (r.returncode, ' '.join(cmd), r.stderr.strip()))
+    return r
+
+
+def count_seqs(fasta):
+    n = 0
+    with open(fasta) as f:
+        for line in f:
+            if line.startswith('>'):
+                n += 1
+    return n
+
+
+# ---------- Step A: hmmscan (batched, load Pfam.hmm once) ----------
+def run_hmmscan(query_faa, pfam_hmm, out, threads):
+    hmmscan = find_tool('hmmscan')
+    run([hmmscan, '--cpu', str(threads), '--tblout', out, '-o', out + '.log',
+         pfam_hmm, query_faa])
+
+
+_GA_TABLE_CACHE = {}
+
+
+def _load_ga_table_cached(ga_table):
+    if not ga_table or not os.path.isfile(ga_table):
+        return {}
+    real_p = os.path.realpath(ga_table)
+    st = os.stat(real_p)
+    cache_key = (real_p, st.st_size, st.st_mtime_ns)
+    cached = _GA_TABLE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    ga = {}
+    with open(real_p) as f:
+        for line in f:
+            p = line.rstrip('\n').split('\t')
+            if len(p) == 2:
+                try:
+                    ga[p[0]] = float(p[1])
+                except ValueError:
+                    continue
+    if len(_GA_TABLE_CACHE) >= 8:
+        _GA_TABLE_CACHE.clear()
+    _GA_TABLE_CACHE[cache_key] = ga
+    return ga
+
+
+def parse_pf_pool(tblout, reps=None, ga_table=None, quiet=False):
+    """Parse --tblout, return all significant Pfam hits [(accession--name), ...].
+
+    Two-stage filter, both on the QUERY's own hmmscan hit (not the candidate's):
+      1. global E-value < 1e-5 (coarse);
+      2. per-family GA: domain score (fld[8]) must reach the Pfam's domain
+         gathering threshold (--cut_ga semantics). A hit with dom_score < GA is a
+         weak/compositional match and is dropped.
+
+    Each surviving Pfam is ranked by its strongest (min) E-value across reps.
+    No max_pf cap — a hard count would drop genuine hits beyond the cutoff.
+
+    reps (optional): when given, only the Pfam domains of these query names
+    (the subgroup representatives) are collected. The scandb's pfidx leg must
+    use the reps' Pfam, not every member's, so paralog-specific domains do not
+    pollute the group's shared library.
+
+    ga_table (optional): path to "Pfam_acc<TAB>domain_GA" (from Pfam.hmm GA line).
+    When absent, stage 2 is skipped (E-value only).
+    """
+    reps = set(reps) if reps is not None else None
+    ga = _load_ga_table_cached(ga_table)
+    best = {}
+    total = 0
+    filtered_ga = 0
+    filtered_bias = 0
+    with open(tblout) as f:
+        for line in f:
+            if line.startswith('#'):
+                continue
+            fld = line.split()
+            if len(fld) < 9:
+                continue
+            if reps is not None and fld[2] not in reps:
+                continue
+            try:
+                ev = float(fld[4])
+            except ValueError:
+                continue
+            if ev > 1e-5:
+                continue
+            acc = fld[1]
+            try:
+                dom_score = float(fld[8])
+                dom_bias = float(fld[9])
+            except ValueError:
+                dom_score = None
+                dom_bias = None
+            if acc in ga and dom_score is not None:
+                total += 1
+                if dom_score < ga[acc]:
+                    filtered_ga += 1
+                    continue
+            # compositional-bias false positive: bias exceeding the score means the
+            # hit is driven by low-complexity composition, not true homology
+            if dom_score is not None and dom_bias is not None and dom_bias > dom_score:
+                filtered_bias += 1
+                continue
+            name = fld[0]
+            pk = ('NA--' + name) if acc == '-' else (acc + '--' + name)
+            if pk not in best or ev < best[pk]:
+                best[pk] = ev
+    if not quiet and (filtered_ga or filtered_bias):
+        print('[buildhog] filter: GA dropped %d, bias dropped %d (of %d Pfam domain hits)'
+              % (filtered_ga, filtered_bias, total))
+    # keep ALL significant Pfam (E-value < 1e-5); rank by strongest hit
+    return [pk for pk, _ in sorted(best.items(), key=lambda x: x[1])]
+
+
+def parse_vog_pool(tblout):
+    """Parse vOG hmmscan --tblout and return all significant vOG IDs (e-value < 1e-5).
+
+    viruses.hmm NAME values, such as 4QAIH, are also vogidx keys. This third
+    search is a whole-group fallback, independent of representative choice,
+    triggered only when Pfam and HOG are absent. No max_vog cap is applied:
+    a fixed count would discard genuine hits beyond that count.
+    """
+    pool = []
+    with open(tblout) as f:
+        for line in f:
+            if line.startswith('#'):
+                continue
+            fld = line.split()
+            if len(fld) < 5:
+                continue
+            try:
+                ev = float(fld[4])
+            except ValueError:
+                continue
+            if ev > 1e-5:
+                continue
+            vog = fld[0]  # target name = vOG ID
+            if vog not in pool:
+                pool.append(vog)
+    return pool
+
+
+# ---------- Step C/E: idx streaming lookup (pfidx / hogidx) ----------
+def load_idx(idx_gz, keys=None):
+    """Look up rows from idx.gz by key.
+
+    pfidx and hogidx are both 'key \t nid \t nid ...' (one key per line, one or
+    more NIDs). buildhog queries at most a handful of keys per run (<=20 Pfam
+    accessions + 1 HOG). Fast path: when a BGZF virtual-offset index exists
+    (idx_gz[:-3] + '.sqlite'), random-seek only the hit rows instead of streaming
+    the whole gzip (pfidx ~500MB / hogidx ~660MB). Falls back to streaming when
+    the index is absent. When `keys` is None, keep every row.
+    """
+    keyidx = idx_gz[:-3] + '.sqlite' if idx_gz.endswith('.gz') else idx_gz + '.sqlite'
+    if keys is not None and os.path.isfile(keyidx):
+        return _load_idx_random(idx_gz, keys, keyidx)
+    d = {}
+    if keys is not None:
+        keys = set(keys)
+    with gzip.open(idx_gz, 'rt') as f:
+        for line in f:
+            cols = line.rstrip('\n').split('\t')
+            if cols and cols[0]:
+                if keys is None or cols[0] in keys:
+                    d[cols[0]] = cols[1:]
+    return d
+
+
+def _load_idx_random(idx_gz, keys, keyidx_sqlite):
+    """Random-seek lookup of hit keys via the BGZF virtual-offset index."""
+    d = {}
+    keys = set(keys)
+    kv = {}
+    conn = sqlite3.connect(keyidx_sqlite)
+    try:
+        cur = conn.cursor()
+        ks = list(keys)
+        for i in range(0, len(ks), 900):
+            chunk = ks[i:i + 900]
+            ph = ','.join('?' * len(chunk))
+            cur.execute('SELECT key, voffset FROM key2offset WHERE key IN (%s)' % ph, chunk)
+            for key, voffset in cur.fetchall():
+                kv[key] = voffset
+    finally:
+        conn.close()
+    if not kv:
+        return d
+    hits = sorted((voffset, key) for key, voffset in kv.items())
+    with open(idx_gz, 'rb') as f:
+        for voffset, key in hits:
+            line = _read_idx_line(f, voffset >> 16, voffset & 0xffff)
+            cols = line.split(b'\t')
+            if cols and cols[0]:
+                d[cols[0].decode('latin1')] = [c.decode('latin1') for c in cols[1:]]
+    return d
+
+
+def _read_idx_line(f, block_offset, within):
+    """Read one complete idx row starting at (block_offset, within), buffering across
+    BGZF blocks until '\\n' (idx rows routinely span many 64KB blocks)."""
+    parts = []
+    off = block_offset
+    start = within
+    while True:
+        f.seek(off)
+        d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        data = b''
+        while not d.eof:
+            c = f.read(65536)
+            if not c:
+                break
+            data += d.decompress(c)
+        nl = data.find(b'\n', start)
+        if nl != -1:
+            parts.append(data[start:nl])
+            return b''.join(parts)
+        parts.append(data[start:])
+        off = f.tell() - len(d.unused_data)
+        start = 0
+
+
+def strip_hog_level(hog):
+    """Strip the HOG sub-level (HOG:E0801800.8bf -> HOG:E0801800) to match the hogidx key."""
+    return hog.rsplit('.', 1)[0] if '.' in hog else hog
+
+
+def is_valid_pep(pep):
+    """Reject missing/placeholder peptide sequences (e.g. 'NA'/'N/A') and too-short peptides.
+
+    The database may contain entries whose protein sequence was missing in the source
+    (annotated but unsequenced pseudogenes/transposons), stored verbatim as 'NA'. diamond
+    makedb rejects these ('only contain DNA letters'); skip them instead of crashing.
+    """
+    if not pep:
+        return False
+    p = pep.strip().upper()
+    if p in ('NA', 'N/A', 'NONE', 'NULL', '-', '.', 'X', 'X.'):
+        return False
+    return len(p) >= 10
+
+
+# ---------- Step G: seq extraction (from uncompressed sub_*.pep + offset index) ----------
+def extract_seqs(subdb_dir, nids, taxid2bucket_path=None):
+    """Extract candidate NIDs from the uncompressed subdb (sub_*.pep + sub_*.offset).
+
+    Bucket lookup: taxid2bucket.tsv (taxid -> bucket, small in-memory map), then the
+    per-bucket offset index (nid -> byte_offset + line_len) for O(1) random seek.
+    Only the buckets that actually hold candidates are read.
+
+    Returns buckets: {safe_bucket: {nid: {pep, defn, hog, func}}}.
+    """
+    want = set(nids)
+    buckets = {}
+    skipped = 0
+    if not os.path.isdir(subdb_dir):
+        return buckets
+
+    # 1. load taxid -> bucket map (small, ~166k entries)
+    taxid2bucket = {}
+    if taxid2bucket_path and os.path.isfile(taxid2bucket_path):
+        with open(taxid2bucket_path) as f:
+            for line in f:
+                parts = line.rstrip('\n').split('\t', 1)
+                if len(parts) == 2:
+                    taxid2bucket[parts[0]] = parts[1]
+
+    # 2. nid -> taxid -> bucket
+    bucket_nids = {}
+    for nid in want:
+        taxid = nid.rsplit('@@', 1)[-1] if '@@' in nid else ''
+        bucket = taxid2bucket.get(taxid)
+        if bucket:
+            bucket_nids.setdefault(bucket, set()).add(nid)
+
+    # 3. per-bucket: stream the sorted offset index once (sequential read), keep only
+    #    candidate nids via O(1) dict lookup, then seek-read by byte offset. Streaming
+    #    beats binary-search on mmap (no per-nid O(log n) byte scanning) and is exact
+    #    (binary-search on variable-length lines can miss rows near boundaries).
+    for safe, want_b in bucket_nids.items():
+        off_fn = os.path.join(subdb_dir, 'sub_%s.offset' % safe)
+        pep_fn = os.path.join(subdb_dir, 'sub_%s.pep' % safe)
+        if not os.path.isfile(off_fn) or not os.path.isfile(pep_fn):
+            continue
+        offsets = {}
+        with open(off_fn, 'rb') as f:
+            for line in f:
+                cols = line.split(b'\t')
+                if len(cols) < 3:
+                    continue
+                nid = cols[0].decode('latin1')
+                if nid in want_b:
+                    offsets[nid] = (int(cols[1]), int(cols[2]))
+        if not offsets:
+            continue
+        with open(pep_fn, 'rb') as f:
+            mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+            # Read in byte-offset order for locality; mmap slices replace seek/read calls to reduce system-call overhead.
+            for nid, (po, pl) in sorted(offsets.items(), key=lambda x: x[1][0]):
+                raw = mm[po:po+pl].decode('latin1')
+                cols = raw.rstrip('\n').split('\t')
+                if len(cols) >= 7:
+                    if not is_valid_pep(cols[6]):
+                        skipped += 1
+                        continue
+                    buckets.setdefault(safe, {})[cols[0]] = {
+                        'pep': cols[6],
+                        'defn': cols[1] if len(cols) >= 2 and cols[1] else cols[0],
+                        'hog': cols[5] if len(cols) >= 6 else '',
+                        'func': cols[7] if len(cols) >= 8 else '',
+                    }
+            mm.close()
+
+    if skipped:
+        print('[buildhog] WARN: skipped %d placeholder/invalid peptide sequence(s)' % skipped)
+    return buckets
+
+
+# ---------- Dual-layout extraction: read kingdom/phylum buckets instead of scattered load_idx/offset reads ----------
+def _list_dual_buckets(db):
+    """List kingdom--phylum buckets from the base and optional EX-HMM overlay.
+
+    Names contain '--' and directories contain pfam/. The optional
+    ``subdb_exhmm/<bucket>/pfam`` tree stores custom EX-derived Pfam-like
+    families without copying or modifying the base database's ``subdb`` tree.
+    Legacy subdb/ instead contains sub_*.pep.gz files without '--'; return
+    empty to use extract_seqs.
+    """
+    buckets = set()
+    for root in (os.path.join(db, 'subdb'), os.path.join(db, 'subdb_exhmm')):
+        try:
+            entries = os.listdir(root)
+        except OSError:
+            continue
+        for entry in entries:
+            if '--' not in entry:
+                continue
+            d = os.path.join(root, entry)
+            if os.path.isdir(d) and os.path.isdir(os.path.join(d, 'pfam')):
+                buckets.add(entry)
+    return sorted(buckets)
+
+
+_INVALID_PEP_BYTES_RE = re.compile(rb'[^A-Za-z*.-]')
+
+
+def _read_dual_file(fa, seqs):
+    """Read one Pfam/HOG/vOG .fasta and .annot pair into seqs {nid: {pep,defn,hog,func}}.
+
+    .fasta stores '>nid\\nseq'; .annot stores 'nid\\tdefn\\tfunc\\thog', as written
+    by build_dual_bucket.py. A multidomain NID can occur in several Pfam files
+    and also HOG/vOG files; setdefault deduplicates it, preserving the first entry.
+    """
+    if not fa or not os.path.isfile(fa):
+        return
+    annot_fn = fa[:-6] + '.annot'
+    if os.path.isfile(annot_fn):
+        with open(annot_fn) as f:
+            for line in f:
+                c = line.rstrip('\n').split('\t')
+                if not c or not c[0]:
+                    continue
+                info = seqs.setdefault(c[0], {})
+                if 'pep' not in info:
+                    info['defn'] = c[1] if (len(c) > 1 and c[1]) else c[0]
+                    info['func'] = c[2] if len(c) > 2 else ''
+                    info['hog'] = c[3] if len(c) > 3 else ''
+    data = None
+    for attempt in range(5):
+        with open(fa, 'rb') as f:
+            data = f.read()
+        ok = bool(data) and b'\x00' not in data
+        if ok:
+            for raw in data.split(b'\n'):
+                raw = raw.rstrip(b'\r')
+                if not raw or raw.startswith(b'>'):
+                    continue
+                if _INVALID_PEP_BYTES_RE.search(raw):
+                    ok = False
+                    break
+        if ok:
+            break
+        if attempt < 4:
+            time.sleep(0.05 * (attempt + 1))
+    else:
+        print('[buildhog] WARN: bad read in %s after 5 reads; skipping' % fa,
+              file=sys.stderr)
+        return
+    nid = None
+    for raw in data.split(b'\n'):
+        line = raw.decode('utf-8', 'replace')
+        if line.startswith('>'):
+            nid = line[1:]
+        elif nid is not None:
+            seqs.setdefault(nid, {})['pep'] = line
+            nid = None
+
+
+def extract_dual(dual_dir, pf_pool, hog_key, vog_pool=None, threads=1):
+    """Read candidate sequences by kingdom/phylum bucket from a dual-layout database.
+
+    Return the same buckets structure as extract_seqs. merge already partitions
+    files by (kingdom/phylum bucket, family), so each file directly identifies
+    its NIDs' bucket, without a taxid2bucket lookup. Downstream diamond indexing
+    and searching use these same buckets.
+
+    Pfam: read each hit family in every base and custom EX-HMM bucket.
+    HOG: read the query HOG after stripping its prefix; missing files add nothing,
+         matching load_idx behavior.
+    vOG: read each hit vOG in every bucket as the third, no-Pfam/no-HOG fallback.
+    """
+    bucket_names = _list_dual_buckets(dual_dir)
+
+    def _read_bucket(bucket):
+        bdir = os.path.join(dual_dir, 'subdb', bucket)
+        custom_bdir = os.path.join(dual_dir, 'subdb_exhmm', bucket)
+        raw = {}
+        if pf_pool:
+            for pfam in pf_pool:
+                _read_dual_file(os.path.join(bdir, 'pfam', pfam + '.fasta'), raw)
+                _read_dual_file(os.path.join(custom_bdir, 'pfam', pfam + '.fasta'), raw)
+        if hog_key:
+            _read_dual_file(os.path.join(bdir, 'hog', hog_key + '.fasta'), raw)
+        if vog_pool:
+            for vog in vog_pool:
+                _read_dual_file(os.path.join(bdir, 'vog', vog + '.fasta'), raw)
+        seqs = {}
+        local_skip = 0
+        for nid, info in raw.items():
+            pep = info.get('pep', '')
+            if not is_valid_pep(pep):
+                local_skip += 1
+                continue
+            seqs[nid] = {
+                'pep': pep,
+                'defn': info.get('defn', nid),
+                'hog': info.get('hog', ''),
+                'func': info.get('func', ''),
+            }
+        return bucket, seqs, local_skip
+
+    buckets = {}
+    skipped = 0
+    workers = min(8, max(1, int(threads or 1)), max(1, len(bucket_names)))
+    if workers > 1 and len(bucket_names) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for bucket, seqs, lskip in pool.map(_read_bucket, bucket_names):
+                skipped += lskip
+                if seqs:
+                    buckets[bucket] = seqs
+    else:
+        for bucket in bucket_names:
+            _, seqs, lskip = _read_bucket(bucket)
+            skipped += lskip
+            if seqs:
+                buckets[bucket] = seqs
+    if skipped:
+        print('[buildhog] WARN: skipped %d placeholder/invalid peptide sequence(s)' % skipped)
+    return buckets
+
+
+def write_scandb(faa, seqs):
+    with open(faa, 'w') as f:
+        for nid, info in sorted(seqs.items()):
+            f.write('>%s\n%s\n' % (nid, info['pep']))
+
+
+def write_dbseq_id(path, seqs):
+    """Database_sequences_id.txt: nid \\t 3-term defn \\t func \\t HOG (for buildtree short→long substitution)."""
+    with open(path, 'w') as f:
+        for nid, info in sorted(seqs.items()):
+            f.write('%s\t%s\t%s\t%s\n' % (nid, info['defn'], info['func'], info['hog']))
+
+
+def diamond_makedb(faa, dmnd, threads=1):
+    diamond = find_tool('diamond')
+    run([diamond, 'makedb', '--in', faa, '-d', dmnd, '--threads', str(threads)])
+
+
+def _makedb_one(faa, sst, threads=1):
+    """Build the search index for one .faa bucket, per the engine (-sst)."""
+    if sst == 'diamond':
+        diamond_makedb(faa, faa + '.dmnd', threads)
+    elif sst == 'mmseqs':
+        run([find_tool('mmseqs'), 'createdb', faa, faa + '.mmseqs'])
+    elif sst == 'blastp':
+        run(blast_safe.prepare_makeblastdb(find_tool('makeblastdb'), faa, faa, 'prot'))
+    else:
+        raise ValueError('unknown -sst: %s' % sst)
+
+
+def makedb_parallel(jobs, threads, sst='diamond'):
+    """Build search indexes over many .faa buckets in parallel, engine per -sst.
+
+    Share the budget over buckets, giving spare cores to each index builder.
+    """
+    if not jobs:
+        return
+    workers = min(max(1, threads), len(jobs))
+    per_bucket = max(1, threads // workers)
+    if workers == 1:
+        for faa in jobs:
+            _makedb_one(faa, sst, per_bucket)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [ex.submit(_makedb_one, faa, sst, per_bucket) for faa in jobs]
+        for f in futs:
+            f.result()  # propagate any makedb failure
+
+
+# ---------- reps (from step0-written groups.tsv) ----------
+def read_groups_tsv(tsv):
+    """Read step0's g<gid>/groups.tsv (subgroup_idx \\t rep \\t member1,member2,...)
+    and return the list of subgroup representatives. step0 already ran the mmseqs
+    subdivision, so the reps are authoritative here — buildhog must NOT re-cluster."""
+    reps = []
+    with open(tsv) as f:
+        for line in f:
+            line = line.rstrip('\n')
+            if not line:
+                continue
+            fld = line.split('\t')
+            if len(fld) >= 2 and fld[1]:
+                reps.append(fld[1])
+    return reps
+
+
+def main():
+    ap = argparse.ArgumentParser(description='build shared scandb for one HOG group')
+    ap.add_argument('-q', '--query', required=True, help='HOG group member FASTA')
+    ap.add_argument('-hog', required=True, help='HOG id (e.g. HOG:E0801800)')
+    ap.add_argument('-db', required=True, help='database dir (pfam/oma/idx/subdb)')
+    ap.add_argument('-o', '--outdir', required=True, help='output dir')
+    ap.add_argument('-th', '--threads', type=int, default=1)
+    ap.add_argument('-sst', '--seqsearchtool', default='diamond',
+                    choices=['diamond', 'blastp', 'mmseqs'],
+                    help='scandb search index type: diamond | blastp | mmseqs')
+    ap.add_argument('--pfam-db', default='',
+                    help='Pfam.hmm path (default: <db>/routinedatabase/pfam/Pfam.hmm)')
+    ap.add_argument('--domain-representatives', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--skip-hmmscan', action='store_true',
+                    help='skip hmmscan; reuse a pre-split hmmscan.tblout (caller batch-ran hmmscan once)')
+    ap.add_argument('--skip-vogscan', action='store_true',
+                    help='skip viruses.hmm hmmscan; reuse a pre-split vogscan.tblout when present')
+    ap.add_argument('--reuse-pool-cache', default='', help=argparse.SUPPRESS)
+    ap.add_argument('--force', action='store_true',
+                    help='clear stale subdb intermediates (.tmp_*/.raw_*/sub_*) before rebuild')
+    args = ap.parse_args()
+
+    if not os.path.isfile(args.query):
+        print('[ERR] member FASTA not found: %s' % args.query, file=sys.stderr)
+        return 2
+
+    db = args.db.rstrip('/')
+    pfam_hmm = args.pfam_db or os.path.join(db, 'routinedatabase', 'pfam', 'Pfam.hmm')
+    pfidx_gz = os.path.join(db, 'idx', 'pfidx.gz')
+    hogidx_gz = os.path.join(db, 'idx', 'hogidx.gz')
+    in_subdb = os.path.join(db, 'subdb')
+    is_dual = bool(_list_dual_buckets(db))
+    if is_dual:
+        # Dual-layout databases need Pfam.hmm for hmmscan; extract_dual reads indexed kingdom/phylum bucket files.
+        if not os.path.isfile(pfam_hmm):
+            print('[ERR] database file missing: %s' % pfam_hmm, file=sys.stderr)
+            return 2
+    else:
+        for p in (pfam_hmm, pfidx_gz, hogidx_gz):
+            if not os.path.isfile(p):
+                print('[ERR] database file missing: %s' % p, file=sys.stderr)
+                return 2
+
+    os.makedirs(args.outdir, exist_ok=True)
+    nmember = count_seqs(args.query)
+
+    # Step A: hmmscan (skip when the caller already batch-ran hmmscan once and split tblout)
+    tblout = os.path.join(args.outdir, 'hmmscan.tblout')
+    if args.skip_hmmscan:
+        if not os.path.isfile(tblout):
+            print('[ERR] --skip-hmmscan but hmmscan.tblout missing: %s' % tblout, file=sys.stderr)
+            return 2
+    else:
+        run_hmmscan(args.query, pfam_hmm, tblout, args.threads)
+
+    # Reps come from step0's mmseqs subdivision (outdir/groups.tsv), NOT from a
+    # re-cluster here. The scandb's pfidx leg uses the REPS' Pfam domains (not
+    # every member's), keeping paralog-specific domains out of the shared library.
+    groups_tsv = os.path.join(args.outdir, 'groups.tsv')
+    if not os.path.isfile(groups_tsv):
+        print('[ERR] step0 groups.tsv missing: %s (run step0 grouping first)' % groups_tsv,
+              file=sys.stderr)
+        return 2
+    reps = read_groups_tsv(groups_tsv)
+    if not reps:
+        print('[ERR] no representative in %s' % groups_tsv, file=sys.stderr)
+        return 2
+    if args.domain_representatives:
+        with open(args.query) as handle:
+            reps = {line[1:].split()[0] for line in handle if line.startswith('>')}
+    pf_pool = parse_pf_pool(tblout, reps=reps, ga_table=os.path.join(db, 'idx', 'pfam_ga.tsv'))
+    print('[buildhog] %d input sequences, %d subgroup rep(s), %d rep-Pfam domains'
+          % (nmember, len(reps), len(pf_pool)))
+
+    # merge NIDs: pfidx (Pfam-related) + hogidx (HOG-related).
+    # Take ALL members verbatim. At this stage there is NO similarity
+    # information yet — identity/e-value only appear AFTER the diamond/blast search —
+    # so there is no basis to trim the pool here. hgtstart2 make_blast_db.pl reads
+    # the full PF-database .seq files line by line with no cap; replicate that.
+    # Detect the dual layout: database/kingdom--phylum/pfam|hog|vog/family. extract_dual reads it sequentially,
+    # replacing legacy load_idx(pfidx/hogidx/vogidx) and scattered extract_seqs offset reads.
+    hog_key = strip_hog_level(args.hog)
+    pool_cache_root = os.path.abspath(args.reuse_pool_cache) if getattr(args, 'reuse_pool_cache', '') else ''
+
+    def _link_or_copy_file(src_p, dst_p):
+        real_src = os.path.realpath(src_p)
+        if os.path.lexists(dst_p):
+            os.unlink(dst_p)
+        try:
+            os.link(real_src, dst_p)
+        except OSError:
+            shutil.copy2(real_src, dst_p)
+
+    def _populate_exact_cache(ex_dir, s_dir, m_faa, d_id):
+        if not ex_dir or os.path.isfile(os.path.join(ex_dir, 'READY')):
+            return
+        tmp_ex = ex_dir + '.tmp.%d' % os.getpid()
+        shutil.rmtree(tmp_ex, ignore_errors=True)
+        os.makedirs(os.path.join(tmp_ex, 'subdb'), exist_ok=True)
+        for fn in os.listdir(s_dir):
+            _link_or_copy_file(os.path.join(s_dir, fn), os.path.join(tmp_ex, 'subdb', fn))
+        _link_or_copy_file(m_faa, os.path.join(tmp_ex, 'search_db.faa'))
+        if os.path.isfile(m_faa + '.dmnd'):
+            _link_or_copy_file(m_faa + '.dmnd', os.path.join(tmp_ex, 'search_db.faa.dmnd'))
+        if os.path.isfile(d_id):
+            _link_or_copy_file(d_id, os.path.join(tmp_ex, 'Database_sequences_id.txt'))
+        with open(os.path.join(tmp_ex, 'READY'), 'w') as rf:
+            rf.write('DONE\n')
+        ex_root = os.path.dirname(ex_dir)
+        os.makedirs(ex_root, exist_ok=True)
+        if not os.path.exists(ex_dir):
+            os.replace(tmp_ex, ex_dir)
+        else:
+            shutil.rmtree(tmp_ex, ignore_errors=True)
+        try:
+            entries = [
+                os.path.join(ex_root, d) for d in os.listdir(ex_root)
+                if not d.startswith('.') and '.tmp.' not in d and os.path.isdir(os.path.join(ex_root, d))
+            ]
+            if len(entries) > 16:
+                entries.sort(key=lambda p: os.path.getmtime(p))
+                for old_p in entries[:-16]:
+                    if old_p != ex_dir:
+                        shutil.rmtree(old_p, ignore_errors=True)
+        except OSError:
+            pass
+
+    # Fast-path 1: exact (db, sst, hog_key, pf_pool) cache hit (when pf_pool or hog_key is non-empty so vog leg cannot trigger)
+    exact_sig = None
+    exact_dir = None
+    if pool_cache_root and not args.force and (pf_pool or hog_key):
+        import hashlib as _hl, json as _js
+        exact_sig = _hl.sha256(_js.dumps([
+            os.path.realpath(db), args.seqsearchtool, hog_key, list(pf_pool),
+        ]).encode()).hexdigest()[:24]
+        exact_dir = os.path.join(pool_cache_root, 'exact', exact_sig)
+        if os.path.isfile(os.path.join(exact_dir, 'READY')):
+            subdb_dst = os.path.join(args.outdir, 'subdb')
+            if os.path.islink(subdb_dst) or os.path.isfile(subdb_dst):
+                os.unlink(subdb_dst)
+            elif os.path.isdir(subdb_dst):
+                shutil.rmtree(subdb_dst)
+            os.symlink(os.path.join(exact_dir, 'subdb'), subdb_dst)
+            scandb_dst = os.path.join(args.outdir, 'search_db.faa')
+            if os.path.lexists(scandb_dst):
+                os.unlink(scandb_dst)
+            os.symlink(os.path.join(exact_dir, 'search_db.faa'), scandb_dst)
+            scandb_dmnd_src = os.path.join(exact_dir, 'search_db.faa.dmnd')
+            scandb_dmnd_dst = os.path.join(args.outdir, 'search_db.faa.dmnd')
+            if os.path.isfile(scandb_dmnd_src):
+                if os.path.lexists(scandb_dmnd_dst):
+                    os.unlink(scandb_dmnd_dst)
+                os.symlink(scandb_dmnd_src, scandb_dmnd_dst)
+            if os.path.isfile(os.path.join(exact_dir, 'Database_sequences_id.txt')):
+                _link_or_copy_file(
+                    os.path.join(exact_dir, 'Database_sequences_id.txt'),
+                    os.path.join(args.outdir, 'Database_sequences_id.txt'),
+                )
+            print('[buildhog] reused exact cached pool (%s)' % exact_sig)
+            return 0
+
+    # Fast-path 2: incremental dual-layout bucket reuse across orthology units of the same giant family!
+    # When base pool exists for (db, sst, hog_key), any bucket that contains NONE of the symmetric-difference
+    # Pfam files has 100.000% identical sub_<bucket>.faa + .dmnd index + sorted dbseq rows, skipping 90%+ of
+    # extraction and diamond makedb invocations!
+    if is_dual and pool_cache_root and not args.force and (pf_pool or hog_key):
+        import heapq as _hq, json as _js
+        base_dir = os.path.join(pool_cache_root, 'base_' + (hog_key or 'nohog').replace(':', '_'))
+        base_meta_p = os.path.join(base_dir, 'meta.json')
+        if os.path.isfile(base_meta_p):
+            with open(base_meta_p) as _bmf:
+                base_meta = _js.load(_bmf)
+            if (base_meta.get('db') == os.path.realpath(db)
+                    and base_meta.get('sst') == args.seqsearchtool
+                    and base_meta.get('hog_key') == hog_key):
+                base_pf = set(base_meta.get('pf_pool', []))
+                cur_pf = set(pf_pool or [])
+                diff_pf = base_pf ^ cur_pf
+                dual_buckets = _list_dual_buckets(db)
+                changed_buckets = set()
+                for bucket in dual_buckets:
+                    bdir = os.path.join(db, 'subdb', bucket)
+                    cdir = os.path.join(db, 'subdb_exhmm', bucket)
+                    for pf in diff_pf:
+                        if (os.path.isfile(os.path.join(bdir, 'pfam', pf + '.fasta'))
+                                or os.path.isfile(os.path.join(cdir, 'pfam', pf + '.fasta'))):
+                            changed_buckets.add(bucket)
+                            break
+                subdb_dir = os.path.join(args.outdir, 'subdb')
+                if os.path.islink(subdb_dir) or os.path.isfile(subdb_dir):
+                    os.unlink(subdb_dir)
+                elif os.path.isdir(subdb_dir):
+                    shutil.rmtree(subdb_dir)
+                os.makedirs(subdb_dir, exist_ok=True)
+                subdb_list = []
+                makedb_jobs = []
+                per_bucket_dbseq_iters = []
+                reused_b = 0
+                rebuilt_b = 0
+                use_merged_dmnd = (args.seqsearchtool == 'diamond' and 'bucket_letters' in base_meta)
+                merged_faa = os.path.join(args.outdir, 'search_db.faa')
+                merged_meta_buckets = []
+                merged_faa_out = open(merged_faa, 'w') if use_merged_dmnd else None
+                nid_map_out = open(os.path.join(subdb_dir, 'nid_to_bucket.tsv'), 'w') if use_merged_dmnd else None
+                try:
+                    for bucket in dual_buckets:
+                        if bucket not in changed_buckets:
+                            cached_n = base_meta['bucket_counts'].get(bucket, 0)
+                            if cached_n <= 0:
+                                continue
+                            if use_merged_dmnd:
+                                b_faa_p = os.path.join(base_dir, 'bucket_faa', bucket + '.faa')
+                                b_nid_p = os.path.join(base_dir, 'bucket_nids', bucket + '.tsv')
+                                with open(b_faa_p) as sf:
+                                    shutil.copyfileobj(sf, merged_faa_out)
+                                with open(b_nid_p) as nf:
+                                    shutil.copyfileobj(nf, nid_map_out)
+                                merged_meta_buckets.append([bucket, cached_n, int(base_meta['bucket_letters'][bucket])])
+                            else:
+                                base_sub_dir = os.path.join(base_dir, 'subdb')
+                                prefix_name = 'sub_%s.faa' % bucket
+                                for fn in base_meta['bucket_files'].get(bucket, [prefix_name]):
+                                    src_f = os.path.join(base_sub_dir, fn)
+                                    dst_f = os.path.join(subdb_dir, fn)
+                                    os.symlink(src_f, dst_f)
+                            subdb_list.append((bucket, cached_n))
+                            b_dbseq_p = os.path.join(base_dir, 'bucket_dbseq', bucket + '.tsv')
+                            if os.path.isfile(b_dbseq_p):
+                                per_bucket_dbseq_iters.append(open(b_dbseq_p, 'r'))
+                            reused_b += 1
+                        else:
+                            bdir = os.path.join(db, 'subdb', bucket)
+                            cdir = os.path.join(db, 'subdb_exhmm', bucket)
+                            raw = {}
+                            for pf in (pf_pool or ()):
+                                _read_dual_file(os.path.join(bdir, 'pfam', pf + '.fasta'), raw)
+                                _read_dual_file(os.path.join(cdir, 'pfam', pf + '.fasta'), raw)
+                            if hog_key:
+                                _read_dual_file(os.path.join(bdir, 'hog', hog_key + '.fasta'), raw)
+                            bseqs = {}
+                            for nid, info in raw.items():
+                                pep = info.get('pep', '')
+                                if not is_valid_pep(pep):
+                                    continue
+                                bseqs[nid] = {
+                                    'pep': pep,
+                                    'defn': info.get('defn', nid),
+                                    'hog': info.get('hog', ''),
+                                    'func': info.get('func', ''),
+                                }
+                            if not bseqs:
+                                continue
+                            sorted_items = sorted(bseqs.items())
+                            if use_merged_dmnd:
+                                b_let = 0
+                                for nid, info in sorted_items:
+                                    pep = info['pep']
+                                    b_let += len(pep)
+                                    merged_faa_out.write('>%s\n%s\n' % (nid, pep))
+                                    nid_map_out.write('%s\t%s\n' % (nid, bucket))
+                                merged_meta_buckets.append([bucket, len(sorted_items), b_let])
+                            else:
+                                sub_faa = os.path.join(subdb_dir, 'sub_%s.faa' % bucket)
+                                write_scandb(sub_faa, bseqs)
+                                makedb_jobs.append(sub_faa)
+                            subdb_list.append((bucket, len(sorted_items)))
+                            per_bucket_dbseq_iters.append([
+                                '%s\t%s\t%s\t%s\n' % (nid, info['defn'], info['func'], info['hog'])
+                                for nid, info in sorted_items
+                            ])
+                            rebuilt_b += 1
+                finally:
+                    if merged_faa_out is not None:
+                        merged_faa_out.close()
+                    if nid_map_out is not None:
+                        nid_map_out.close()
+
+                if subdb_list:
+                    with open(os.path.join(subdb_dir, 'subdb_list.txt'), 'w') as o:
+                        for safe, n in subdb_list:
+                            o.write('%s\t%d\n' % (safe, n))
+                    if use_merged_dmnd:
+                        tot_let = sum(x[2] for x in merged_meta_buckets)
+                        with open(os.path.join(subdb_dir, 'merged_subdb.json'), 'w') as mjo:
+                            _js.dump({
+                                'schema': 1,
+                                'engine': 'diamond',
+                                'total_letters': tot_let,
+                                'buckets': merged_meta_buckets,
+                            }, mjo)
+                        makedb_parallel([merged_faa], args.threads, args.seqsearchtool)
+                    else:
+                        makedb_parallel(makedb_jobs, args.threads, args.seqsearchtool)
+                        with open(merged_faa, 'w') as o:
+                            for safe, _n in subdb_list:
+                                sub_faa = os.path.join(subdb_dir, 'sub_%s.faa' % safe)
+                                if os.path.isfile(sub_faa):
+                                    with open(sub_faa) as si:
+                                        shutil.copyfileobj(si, o)
+                    dbseq_id = os.path.join(args.outdir, 'Database_sequences_id.txt')
+                    try:
+                        with open(dbseq_id, 'w') as o:
+                            for ln in _hq.merge(*per_bucket_dbseq_iters, key=lambda s: s.partition('\t')[0]):
+                                o.write(ln)
+                    finally:
+                        for it in per_bucket_dbseq_iters:
+                            if hasattr(it, 'close'):
+                                it.close()
+                    _populate_exact_cache(exact_dir, subdb_dir, merged_faa, dbseq_id)
+                    print('[buildhog] incremental pool reuse: %d buckets reused, %d buckets rebuilt (%d total seqs)'
+                          % (reused_b, rebuilt_b, sum(n for _, n in subdb_list)))
+                    return 0
+                else:
+                    for it in per_bucket_dbseq_iters:
+                        if hasattr(it, 'close'):
+                            it.close()
+                    if os.path.isfile(merged_faa):
+                        os.unlink(merged_faa)
+
+    if is_dual:
+        # Dual layout: Pfam and HOG searches read pfam/PFxx/ and hog/HOG:Exx/ files in parallel across buckets.
+        buckets = extract_dual(db, pf_pool, hog_key, threads=args.threads)
+        seqs = {}
+        for b in buckets.values():
+            seqs.update(b)
+        print('[buildhog] dual-layout extracted %d sequences (%d kingdom--phylum buckets)'
+              % (len(seqs), len(buckets)))
+
+        # Optional third vOG search: if the query lacks Pfam and HOG, scan viruses.hmm for vOG hits,
+        # then read vog/ through extract_dual, using the same route as Pfam/HOG.
+        if not seqs:
+            vog_hmm = os.path.join(db, 'routinedatabase', 'vog', 'viruses.hmm')
+            if os.path.isfile(vog_hmm):
+                vog_tblout = os.path.join(args.outdir, 'vogscan.tblout')
+                if not (args.skip_vogscan and os.path.isfile(vog_tblout)):
+                    run_hmmscan(args.query, vog_hmm, vog_tblout, args.threads)
+                vog_pool = parse_vog_pool(vog_tblout)
+                if vog_pool:
+                    buckets = extract_dual(db, None, None, vog_pool, threads=args.threads)
+                    seqs = {}
+                    for b in buckets.values():
+                        seqs.update(b)
+                print('[buildhog] vog leg -> %d sequences (third leg)' % len(seqs))
+    else:
+        # Legacy compatibility: load_idx(pfidx/hogidx) plus scattered extract_seqs offset reads.
+        all_nids = set()
+        if pf_pool:
+            pf_idx = load_idx(pfidx_gz, keys=pf_pool)
+            for pk in pf_pool:
+                if pk in pf_idx:
+                    all_nids.update(pf_idx[pk])
+        hog_idx = load_idx(hogidx_gz, keys=[hog_key])
+        if hog_key in hog_idx:
+            all_nids.update(hog_idx[hog_key])
+        print('[buildhog] pfidx+hogidx -> %d candidate NIDs' % len(all_nids))
+
+        if not all_nids:
+            vog_hmm = os.path.join(db, 'routinedatabase', 'vog', 'viruses.hmm')
+            vogidx_gz = os.path.join(db, 'idx', 'vogidx.gz')
+            if os.path.isfile(vog_hmm) and os.path.isfile(vogidx_gz):
+                vog_tblout = os.path.join(args.outdir, 'vogscan.tblout')
+                if not (args.skip_vogscan and os.path.isfile(vog_tblout)):
+                    run_hmmscan(args.query, vog_hmm, vog_tblout, args.threads)
+                vog_pool = parse_vog_pool(vog_tblout)
+                if vog_pool:
+                    vog_idx = load_idx(vogidx_gz, keys=vog_pool)
+                    for vk in vog_pool:
+                        if vk in vog_idx:
+                            all_nids.update(vog_idx[vk])
+                print('[buildhog] vogidx -> %d candidate NIDs (third leg)' % len(all_nids))
+
+        buckets = extract_seqs(in_subdb, all_nids,
+                               os.path.join(in_subdb, 'taxid2bucket.tsv'))
+        seqs = {}
+        for b in buckets.values():
+            seqs.update(b)
+        print('[buildhog] extracted %d/%d sequences (%d kingdom--phylum buckets)'
+              % (len(seqs), len(all_nids), len(buckets)))
+
+    if not seqs:
+        # Third scandb line: excluded DB. Orphan genes (no Pfam hit + no HOG) yield no
+        # sequences from pfidx/hogidx; hgtstart2 falls back to the excluded large DB so
+        # the gene still has a search library. Prefer the pre-bucketed exclude/subdb
+        # (phylum buckets) over the single large excluded.dmnd — diamond OOMs loading
+        # the whole thing. Symlink the group's subdb to exclude/subdb so buildtree's
+        # -subdb searches the buckets instead of the monolithic .dmnd.
+        ex_subdb = ex_families.search_dir(db)
+        subdb_dir = os.path.join(args.outdir, 'subdb')
+        if os.path.isfile(os.path.join(ex_subdb, 'subdb_list.txt')):
+            if os.path.islink(subdb_dir) or os.path.isfile(subdb_dir):
+                os.unlink(subdb_dir)
+            elif os.path.isdir(subdb_dir):
+                shutil.rmtree(subdb_dir)
+            os.symlink(ex_subdb, subdb_dir)
+            # buildtree requires a source FASTA at -db (search_db.faa) even in -subdb
+            # mode (it checks os.path.isfile(source) before searching). Orphan genes'
+            # search happens entirely against the -subdb buckets (exclude/subdb), so an
+            # empty placeholder FASTA is enough — the search never reads its contents.
+            scandb_faa = os.path.join(args.outdir, 'search_db.faa')
+            if not os.path.isfile(scandb_faa):
+                with open(scandb_faa, 'w') as _sf:
+                    _sf.write('')
+            print('[buildhog] no sequences extracted; excluded sub-db buckets linked as fallback scandb',
+                  file=sys.stderr)
+        else:
+            # legacy: no buckets — fall back to the single excluded.faa/.dmnd
+            ex_faa = os.path.join(db, 'exclude', 'excluded.faa')
+            ex_dmnd = os.path.join(db, 'exclude', 'excluded.dmnd')
+            if os.path.isfile(ex_faa):
+                scandb_faa = os.path.join(args.outdir, 'search_db.faa')
+                scandb_dmnd = os.path.join(args.outdir, 'search_db.faa.dmnd')
+                if not os.path.islink(scandb_faa) and not os.path.isfile(scandb_faa):
+                    os.symlink(ex_faa, scandb_faa)
+                if os.path.isfile(ex_dmnd):
+                    if not os.path.islink(scandb_dmnd) and not os.path.isfile(scandb_dmnd):
+                        os.symlink(ex_dmnd, scandb_dmnd)
+                else:
+                    diamond_makedb(ex_faa, scandb_dmnd)
+                print('[buildhog] no sequences extracted; excluded DB linked as fallback scandb',
+                      file=sys.stderr)
+            else:
+                print('[buildhog] WARN: no sequences extracted and no excluded DB; scandb empty',
+                      file=sys.stderr)
+    else:
+        # Step I/J: kingdom--phylum bucketed sub-scandb + search index per -sst.
+        # extract_seqs already groups by pre-bucketed kingdom/phylum safe filenames; no further
+        # parse_lineage or linclust is needed because build-time deduplication is complete. Index each bucket directly.
+        subdb_dir = os.path.join(args.outdir, 'subdb')
+        if os.path.islink(subdb_dir) or os.path.isfile(subdb_dir):
+            os.unlink(subdb_dir)
+        elif os.path.isdir(subdb_dir):
+            shutil.rmtree(subdb_dir)
+        os.makedirs(subdb_dir, exist_ok=True)
+        merged_faa = os.path.join(args.outdir, 'search_db.faa')
+        subdb_list = []
+        bucket_letters_map = {}
+        if args.seqsearchtool == 'diamond':
+            import json as _js
+            merged_meta_buckets = []
+            with open(merged_faa, 'w') as m_out, open(os.path.join(subdb_dir, 'nid_to_bucket.tsv'), 'w') as n_out:
+                for safe in sorted(buckets.keys()):
+                    bseqs = buckets[safe]
+                    sorted_items = sorted(bseqs.items())
+                    b_let = 0
+                    for nid, info in sorted_items:
+                        pep = info['pep']
+                        b_let += len(pep)
+                        m_out.write('>%s\n%s\n' % (nid, pep))
+                        n_out.write('%s\t%s\n' % (nid, safe))
+                    n_rep = len(sorted_items)
+                    subdb_list.append((safe, n_rep))
+                    bucket_letters_map[safe] = b_let
+                    merged_meta_buckets.append([safe, n_rep, b_let])
+            with open(os.path.join(subdb_dir, 'subdb_list.txt'), 'w') as o:
+                for safe, n in subdb_list:
+                    o.write('%s\t%d\n' % (safe, n))
+            with open(os.path.join(subdb_dir, 'merged_subdb.json'), 'w') as mjo:
+                _js.dump({
+                    'schema': 1,
+                    'engine': 'diamond',
+                    'total_letters': sum(bucket_letters_map.values()),
+                    'buckets': merged_meta_buckets,
+                }, mjo)
+            makedb_parallel([merged_faa], args.threads, args.seqsearchtool)
+        else:
+            makedb_jobs = []
+            for safe in sorted(buckets.keys()):
+                bseqs = buckets[safe]
+                sub_faa = os.path.join(subdb_dir, 'sub_%s.faa' % safe)
+                write_scandb(sub_faa, bseqs)
+                n_rep = count_seqs(sub_faa)
+                subdb_list.append((safe, n_rep))
+                makedb_jobs.append(sub_faa)
+            makedb_parallel(makedb_jobs, args.threads, args.seqsearchtool)
+            with open(os.path.join(subdb_dir, 'subdb_list.txt'), 'w') as o:
+                for safe, n in subdb_list:
+                    o.write('%s\t%d\n' % (safe, n))
+            with open(merged_faa, 'w') as o:
+                for safe, _n in subdb_list:
+                    sub_faa = os.path.join(subdb_dir, 'sub_%s.faa' % safe)
+                    if os.path.isfile(sub_faa):
+                        with open(sub_faa) as si:
+                            shutil.copyfileobj(si, o)
+        dbseq_id = os.path.join(args.outdir, 'Database_sequences_id.txt')
+        write_dbseq_id(dbseq_id, seqs)
+        print('[buildhog] %d phylum sub-dbs, %d extracted database sequences'
+              % (len(subdb_list), sum(n for _, n in subdb_list)))
+
+        # Populate slot-local pool cache (both exact signature & incremental dual-bucket base)
+        if pool_cache_root and (pf_pool or hog_key):
+            import json as _js
+            _populate_exact_cache(exact_dir, subdb_dir, merged_faa, dbseq_id)
+            if is_dual:
+                base_dir = os.path.join(pool_cache_root, 'base_' + (hog_key or 'nohog').replace(':', '_'))
+                if not os.path.isfile(os.path.join(base_dir, 'meta.json')):
+                    tmp_bs = base_dir + '.tmp.%d' % os.getpid()
+                    shutil.rmtree(tmp_bs, ignore_errors=True)
+                    os.makedirs(os.path.join(tmp_bs, 'subdb'), exist_ok=True)
+                    os.makedirs(os.path.join(tmp_bs, 'bucket_dbseq'), exist_ok=True)
+                    all_sub_files = os.listdir(subdb_dir)
+                    for fn in all_sub_files:
+                        _link_or_copy_file(os.path.join(subdb_dir, fn), os.path.join(tmp_bs, 'subdb', fn))
+                    bucket_counts = {}
+                    bucket_files = {}
+                    if args.seqsearchtool == 'diamond':
+                        os.makedirs(os.path.join(tmp_bs, 'bucket_faa'), exist_ok=True)
+                        os.makedirs(os.path.join(tmp_bs, 'bucket_nids'), exist_ok=True)
+                    for safe, n_rep in subdb_list:
+                        bucket_counts[safe] = n_rep
+                        pref = 'sub_%s.faa' % safe
+                        bucket_files[safe] = sorted(f for f in all_sub_files if f == pref or f.startswith(pref + '.'))
+                        bseqs = buckets.get(safe, {})
+                        sorted_items = sorted(bseqs.items())
+                        if args.seqsearchtool == 'diamond':
+                            with open(os.path.join(tmp_bs, 'bucket_faa', safe + '.faa'), 'w') as bff, \
+                                 open(os.path.join(tmp_bs, 'bucket_nids', safe + '.tsv'), 'w') as bnf:
+                                for nid, info in sorted_items:
+                                    bff.write('>%s\n%s\n' % (nid, info['pep']))
+                                    bnf.write('%s\t%s\n' % (nid, safe))
+                        with open(os.path.join(tmp_bs, 'bucket_dbseq', safe + '.tsv'), 'w') as bf:
+                            for nid, info in sorted_items:
+                                bf.write('%s\t%s\t%s\t%s\n' % (nid, info['defn'], info['func'], info['hog']))
+                    meta_obj = {
+                        'db': os.path.realpath(db),
+                        'sst': args.seqsearchtool,
+                        'hog_key': hog_key,
+                        'pf_pool': list(pf_pool or []),
+                        'bucket_counts': bucket_counts,
+                        'bucket_files': bucket_files,
+                    }
+                    if args.seqsearchtool == 'diamond':
+                        meta_obj['bucket_letters'] = bucket_letters_map
+                    with open(os.path.join(tmp_bs, 'meta.json'), 'w') as mf:
+                        _js.dump(meta_obj, mf)
+                    os.makedirs(os.path.dirname(base_dir), exist_ok=True)
+                    if not os.path.exists(base_dir):
+                        os.replace(tmp_bs, base_dir)
+                    else:
+                        shutil.rmtree(tmp_bs, ignore_errors=True)
+
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

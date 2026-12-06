@@ -1,0 +1,3109 @@
+#!/usr/bin/env python3
+"""acrossgenomes: cross-genome HGT presentation (Figure 1 panel A: tree, heatmap, bars/lines).
+
+Subcommands combine the four original core scripts into one block:
+  make-tree       Result directories/taxids -> NCBI tree (.nwk/.species_order/.clade_map)
+  build-matrix    Result directories -> binary species-by-group matrix
+                  (.matrix.tsv/.stats.tsv/.species_stats.tsv)
+  plot-panelA     Tree and matrix -> publication PNG/SVG fallback
+  plot-html       Tree and matrix -> standalone offline interactive ECharts HTML,
+                  with adjustable colors, line widths, fonts, and tree styles
+  plot-connection Result directories -> donor-to-receptor gene-flow diagrams
+                  (tree/chords, EGT-HGT quadrants, receptor-by-donor bars)
+
+Data flow: make-tree + build-matrix -> align through .species_order -> plot-panelA / plot-html.
+"""
+
+import argparse
+import glob
+import json
+import math
+import os
+import random
+import statistics
+import sys
+from collections import Counter, defaultdict
+from types import SimpleNamespace
+
+# lib/ helpers (patch_taxdump) live one level up from blocks/
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib'))
+import patch_taxdump
+
+# Optional pure-Python dependencies travel with the application, including on
+# hosts whose existing scientific Python does not provide ETE3.
+_vendor_python = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'vendor', 'python')
+if os.path.isdir(_vendor_python):
+    sys.path.insert(0, _vendor_python)
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import ListedColormap
+from scipy import stats as scipy_stats
+from scipy.optimize import nnls
+from ete3 import Tree as ETree
+
+# ---------------------------------------------------------------------------
+# Shared constants.
+# ---------------------------------------------------------------------------
+NA = {"", "NA", "N/A", "None", "null", "."}
+
+COL_TREE_DEFAULT = "#555555"
+# Phylum palette, assigned in sorted phylum-name order.
+CLADE_PALETTE = ["#4669a4", "#b3312e", "#76b46c", "#447e41", "#d47344",
+                 "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#9467bd"]
+COL_HEAT_BG = {">10": "#bac4d5", "1-10": "#d4dac8", "=1": "#e8c4b0"}
+COL_BAR_HGT = "#4669a4"      # Blue.
+COL_BAR_FAM = "#d47344"      # Orange.
+COL_LINE_PROK = "#d62728"    # Red (prokaryotes).
+COL_LINE_EUK = "#47a855"     # Green (eukaryotes).
+
+plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+    "font.size": 9,
+    "axes.linewidth": 0.6,
+    "svg.fonttype": "none",
+})
+
+
+# ---------------------------------------------------------------------------
+# Shared data readers for plot-panelA and plot-html.
+# ---------------------------------------------------------------------------
+def load_matrix(path):
+    with open(path) as f:
+        header = f.readline().rstrip("\n").split("\t")
+    groups = header[1:]
+    species, rows = [], []
+    with open(path) as f:
+        next(f)
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            species.append(p[0])
+            rows.append([int(x) for x in p[1:]])
+    return species, groups, np.array(rows)
+
+
+def load_stats(path):
+    c = {}
+    with open(path) as f:
+        next(f)
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) >= 2:
+                c[p[0]] = int(p[1])
+    return c
+
+
+def load_species_stats(path):
+    d = {}
+    with open(path) as f:
+        next(f)
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) >= 5:
+                d[p[0]] = (int(p[1]), int(p[2]), int(p[3]), int(p[4]))
+    return d
+
+
+def load_clade_map(path):
+    d = {}
+    if path and os.path.isfile(path):
+        with open(path) as f:
+            for line in f:
+                p = line.rstrip("\n").split("\t")
+                if len(p) >= 2:
+                    d[p[0]] = p[1]
+    return d
+
+
+# ---------------------------------------------------------------------------
+# Shared labeling and coloring helpers.
+# ---------------------------------------------------------------------------
+def species_label(sp):
+    """Convert a species directory name into a display label: remove its suffix and replace underscores with spaces."""
+    return sp.replace(".pep_dir", "").replace("_dir", "").replace("_", " ")
+
+
+def norm_name(s):
+    return s.replace("_dir", "").replace(".pep", "").replace(" ", "_").lower()
+
+
+def make_clade_colors(clade_map):
+    clades = sorted(set(v for v in clade_map.values() if v))
+    return {c: CLADE_PALETTE[i % len(CLADE_PALETTE)] for i, c in enumerate(clades)}
+
+
+# ---------------------------------------------------------------------------
+# make-tree: taxids -> NCBI taxonomy tree.
+# ---------------------------------------------------------------------------
+def parse_nodes(nodes_path):
+    """nodes.dmp -> ({taxid: parent}, {taxid: rank})。"""
+    parent_of = {}
+    rank_of = {}
+    dup = []
+    with open(nodes_path) as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t|\t")
+            if len(parts) < 3:
+                continue
+            taxid = parts[0].strip()
+            parent = parts[1].strip()
+            rank = parts[2].strip()
+            if taxid and parent:
+                if taxid in parent_of and parent_of[taxid] != parent:
+                    dup.append((taxid, parent_of[taxid], parent))
+                parent_of[taxid] = parent
+            if taxid:
+                rank_of[taxid] = rank
+    if dup:
+        print("[WARN] nodes.dmp lists %d taxid(s) twice with different parents. The LAST"
+              " line wins, so hand-added lines placed earlier in the file are ignored:" % len(dup))
+        for t, early, late in dup[:6]:
+            print("[WARN]   taxid %s: parent %s (earlier line) overridden by %s (later line)"
+                  % (t, early, late))
+        print("[WARN] this is a data problem: drop the stale duplicate lines from nodes.dmp.")
+    return parent_of, rank_of
+
+
+def parse_names(names_path):
+    """Read names.dmp into {taxid: scientific_name}, retaining only the scientific name class."""
+    name_of = {}
+    with open(names_path) as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t|\t")
+            if len(parts) < 4:
+                continue
+            taxid = parts[0].strip()
+            name = parts[1].strip()
+            name_class = parts[3].rstrip("\t|").strip()
+            if name_class == "scientific name" and taxid and name:
+                name_of[taxid] = name
+    return name_of
+
+
+def extract_taxid_from_qid(qid_path):
+    """Extract taxids (the NID @@taxid suffix) and species labels from a QID file."""
+    taxid = None
+    species = None
+    with open(qid_path) as f:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) < 8:
+                continue
+            nid = p[0]
+            if "@@" in nid:
+                taxid = nid.split("@@")[-1].strip()
+            if len(p) >= 5:
+                species = p[4].strip()
+            if taxid:
+                break
+    return taxid, species
+
+
+def extract_taxid_from_hgtinfo(path):
+    """Extract taxids from the GeneName @@taxid suffix in column 1 of HGT_final_info.txt."""
+    taxid = None
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.startswith("#"):
+                    continue
+                p = line.rstrip("\n").split("\t")
+                if not p or not p[0]:
+                    continue
+                if "@@" in p[0]:
+                    taxid = p[0].split("@@")[-1].strip()
+                if taxid:
+                    break
+    except OSError:
+        pass
+    return taxid, None
+
+
+def path_to_root(taxid, parent_of):
+    """taxid -> [taxid, parent, ..., '1']。"""
+    path = []
+    cur = taxid
+    seen = set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        path.append(cur)
+        if cur == "1":
+            break
+        cur = parent_of.get(cur)
+        if cur is None:
+            break
+    return path
+
+
+def find_rank(taxid, target_rank, parent_of, rank_of):
+    """Follow taxid ancestors and return the first ancestor with rank equal to target_rank."""
+    cur = taxid
+    seen = set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        if rank_of.get(cur) == target_rank:
+            return cur
+        if cur == "1":
+            break
+        cur = parent_of.get(cur)
+    return None
+
+
+def build_tree_ete3(taxids, parent_of, name_of, labels, rank_of=None):
+    """Build the parent-child tree directly with ete3 add_child, avoiding Newick quoting issues.
+
+    Species leaf names are directory labels; internal names are "rank|taxon",
+    such as "phylum|Bacillariophyta", for plot/HTML rank labels and hover details.
+    """
+    rank_of = rank_of or {}
+    nodes = {}
+
+    def get(taxid):
+        if taxid not in nodes:
+            if taxid in labels:
+                nm = labels[taxid]                      # Species leaves use directory names.
+            else:
+                nm = name_of.get(taxid, taxid)          # Internal nodes use taxon names.
+                rk = rank_of.get(taxid, "")
+                if rk:
+                    nm = f"{rk}|{nm}"
+            nodes[taxid] = ETree(name=nm)
+        return nodes[taxid]
+
+    for sp in taxids:
+        path = list(reversed(path_to_root(sp, parent_of)))  # [root, ..., species]
+        for i in range(len(path) - 1):
+            parent = get(path[i])
+            child = get(path[i + 1])
+            if child.up is None:  # Not yet attached to any parent.
+                parent.add_child(child)
+
+    return nodes.get("1")
+
+
+def cmd_make_tree(args):
+    nodes_path = os.path.join(args.taxdump, "nodes.dmp")
+    names_path = os.path.join(args.taxdump, "names.dmp")
+    if not os.path.isfile(nodes_path):
+        print(f"[ERR] nodes.dmp not found in {args.taxdump}", file=sys.stderr)
+        sys.exit(1)
+
+    print("[INFO] parsing nodes.dmp ...")
+    parent_of, rank_of = parse_nodes(nodes_path)
+    print(f"[INFO] {len(parent_of)} taxa loaded")
+
+    print("[INFO] parsing names.dmp ...")
+    name_of = parse_names(names_path) if os.path.isfile(names_path) else {}
+
+    taxids = []
+    labels = {}
+    species_names = {}
+    dir_of_taxid = {}   # taxid -> result-directory name.
+
+    if args.taxids:
+        with open(args.taxids) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                p = line.split("\t")
+                taxids.append(p[0])
+                if len(p) > 1:
+                    labels[p[0]] = p[1]
+    elif args.results:
+        root = args.results
+        for d in sorted(os.listdir(root)):
+            rd = os.path.join(root, d)
+            qid_path = os.path.join(rd, args.qid_name)
+            if os.path.isfile(qid_path):
+                taxid, species = extract_taxid_from_qid(qid_path)
+            else:
+                # Fallback without QID: extract taxid from GeneName in HGT_final_info.
+                info_path = os.path.join(rd, "HGT_final_info.txt")
+                taxid, species = extract_taxid_from_hgtinfo(info_path)
+            if taxid and taxid not in labels:
+                taxids.append(taxid)
+                species_names[taxid] = species or ""
+                dir_of_taxid[taxid] = d
+    else:
+        print("[ERR] need --results or --taxids", file=sys.stderr)
+        sys.exit(1)
+
+    # Deduplicate while preserving order.
+    seen = set()
+    taxids = [t for t in taxids if not (t in seen or seen.add(t))]
+
+    # Use species directory names as leaf labels, matching species_order, matrix, and clade_map.
+    # Otherwise NCBI renaming, such as Thalassiosira -> Conticribra, can make leaf names differ
+    # from directory names, preventing the plot from matching leaves and rendering species labels.
+    for t in taxids:
+        labels.setdefault(t, dir_of_taxid.get(t, name_of.get(t, species_names.get(t, t))))
+
+    # Build directly with ete3 and ladderize to obtain the correct leaf order.
+    t = build_tree_ete3(taxids, parent_of, name_of, labels, rank_of)
+    t.ladderize()
+    leaves = [l.name for l in t.get_leaves()]   # ete3 get_leaves orders leaves from the top of the tree to the bottom.
+
+    # format=8 preserves node names without irrelevant distances; format=0 replaces internal names with support values.
+    t.write(outfile=args.out, format=8, quoted_node_names=True)
+
+    # Write species order from tree top to bottom, matching get_leaves and matrix rows.
+    name_to_taxid = {v: k for k, v in labels.items()}
+    order_path = args.out.rsplit(".", 1)[0] + ".species_order"
+    with open(order_path, "w") as f:
+        for leaf in leaves:
+            tid = name_to_taxid.get(leaf)
+            f.write(f"{dir_of_taxid.get(tid, leaf)}\n")
+
+    # Write clade_map: species directory -> phylum for branch colors; fall back to class if phylum is absent.
+    clade_path = args.out.rsplit(".", 1)[0] + ".clade_map"
+    with open(clade_path, "w") as f:
+        for t in taxids:
+            phy = find_rank(t, "phylum", parent_of, rank_of)
+            if not phy:
+                phy = find_rank(t, "class", parent_of, rank_of)
+            phy_name = name_of.get(phy, phy) if phy else ""
+            f.write(f"{dir_of_taxid.get(t, t)}\t{phy_name}\n")
+
+    print(f"[OK] {len(taxids)} taxa -> {args.out}")
+    print(f"  species_order -> {order_path}")
+    print(f"  clade_map -> {clade_path}")
+
+
+# ---------------------------------------------------------------------------
+# build-matrix: species-by-group binary matrix.
+# ---------------------------------------------------------------------------
+def read_qid(path):
+    """Read QID into {hid: (hog, annot)}: hid is column 3, HOG column 7, annot column 8."""
+    out = {}
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line.strip():
+                continue
+            p = line.split("\t")
+            if len(p) < 8:
+                continue
+            hid = p[2].strip()
+            hog = p[6].strip()
+            annot = p[7].strip()
+            if hog in NA:
+                hog = ""
+            if annot in NA:
+                annot = ""
+            if hid:
+                out[hid] = (hog, annot)
+    return out
+
+
+def read_hgtinfo(path):
+    """Read HGT_final_info.txt into {hid: (superfamily, donor, og1157)}.
+
+    Legacy columns: Shortname=hid in 2, DonorNode in 4, OG1157Term in 14,
+    and SuperFamilyTerm in 17.
+    """
+    out = {}
+    try:
+        with open(path) as f:
+            header = None
+            for line in f:
+                line = line.rstrip("\n")
+                if not line.strip():
+                    continue
+                p = line.split("\t")
+                if header is None:
+                    header = {c.lstrip('#'): i for i, c in enumerate(p)}
+                    continue
+                if len(p) < 17:
+                    continue
+                hid = p[1].strip()
+                role = p[2].strip() if len(p) > 2 else ""
+                sf = p[header.get('SuperFamilyTerm', 16)].strip()
+                donor = p[header.get('DonorNode', 3)].strip() if len(p) > 3 else ""
+                og1157 = p[header.get('OG1157Term', 13)].strip() if len(p) > 13 else ""
+                if role != "asReceptor":
+                    # The heatmap counts receptor-direction HGT only; skip asDonor records.
+                    continue
+                if sf in NA:
+                    sf = ""
+                if donor in NA:
+                    donor = ""
+                if og1157 in NA:
+                    og1157 = ""
+                if hid:
+                    out[hid] = (sf, donor, og1157)
+    except OSError:
+        pass
+    return out
+
+
+def donor_category(donor):
+    """Classify DonorNode as prokaryote (Bacteria/Archaea), eukaryote (Eukaryota), or an empty string."""
+    if not donor:
+        return ""
+    if "Bacteria" in donor or "Archaea" in donor:
+        return "prokaryote"
+    if "Eukaryota" in donor:
+        return "eukaryote"
+    return ""
+
+
+def read_omamer(path):
+    """Read {nid: hogid} from OMAmer output as a fallback."""
+    nid2hog = {}
+    try:
+        with open(path) as f:
+            header = False
+            for line in f:
+                line = line.rstrip("\n")
+                if not line.strip() or line.startswith("!"):
+                    continue
+                p = line.split("\t")
+                if not header:
+                    header = True
+                    continue
+                if len(p) >= 2:
+                    nid = p[0].strip()
+                    hog = p[1].strip()
+                    if hog in NA:
+                        hog = ""
+                    nid2hog[nid] = hog
+    except OSError:
+        pass
+    return nid2hog
+
+
+def read_hgt(path):
+    """Read HGT IDs from the first column of each gene-list row."""
+    hgts = []
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                hgts.append(line.split("\t")[0])
+    except OSError:
+        pass
+    return hgts
+
+
+def resolve_group(hid, qid, hgtinfo, group_by):
+    """Choose the grouping value for hid; auto prioritizes hog, superfamily, og1157, then mmseqs."""
+    hog, annot = qid.get(hid, ("", ""))
+    sf, donor, og1157 = hgtinfo.get(hid, ("", "", ""))
+    if group_by == "hog":
+        return hog
+    if group_by == "superfamily":
+        return sf
+    if group_by == "og1157":
+        return og1157
+    if group_by == "mmseqs":
+        return annot
+    # auto
+    return hog or sf or og1157 or annot
+
+
+def cmd_build_matrix(args):
+    root = os.path.abspath(args.results)
+
+    if args.species:
+        with open(args.species) as f:
+            species_order = [l.strip() for l in f if l.strip()]
+    else:
+        species_order = sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+
+    species_group = defaultdict(set)
+    species_stats = {}  # sp -> (hgt_total, family_count, n_prok, n_euk)
+
+    for sp in species_order:
+        rd = os.path.join(root, sp)
+        if not os.path.isdir(rd):
+            continue
+        qid_path = os.path.join(rd, args.qid_name)
+        hgt_path = os.path.join(rd, args.hgt_name)
+        info_path = os.path.join(rd, args.hgtinfo_name)
+
+        qid = read_qid(qid_path) if os.path.isfile(qid_path) else {}
+        hgtinfo = read_hgtinfo(info_path)
+
+        # If the QID HOG column is empty, recover HOGs from filesdir omamer.out files.
+        if qid and all(not v[0] for v in qid.values()):
+            filesdir = os.path.join(rd, "filesdir")
+            nid2hid = {}
+            with open(qid_path) as f:
+                for line in f:
+                    p = line.rstrip("\n").split("\t")
+                    if len(p) >= 3 and p[0] and p[2]:
+                        nid2hid[p[0]] = p[2]
+            if os.path.isdir(filesdir):
+                for fn in os.listdir(filesdir):
+                    if fn.endswith("_omamer.out"):
+                        nid2hog = read_omamer(os.path.join(filesdir, fn))
+                        for nid, hog in nid2hog.items():
+                            hid = nid2hid.get(nid, nid)
+                            if hog and hid:
+                                old_hog, old_annot = qid.get(hid, ("", ""))
+                                qid[hid] = (hog, old_annot)
+
+        hgts = read_hgt(hgt_path)
+        if not hgts:
+            # Compact mode without HGTids.txt: use asReceptor genes from HGT_final_info.
+            hgts = list(hgtinfo.keys())
+        n_prok = n_euk = 0
+        for hid in hgts:
+            g = resolve_group(hid, qid, hgtinfo, args.group_by)
+            if g:
+                species_group[sp].add(g)
+            donor = hgtinfo.get(hid, ("", "", ""))[1]
+            cat = donor_category(donor)
+            if cat == "prokaryote":
+                n_prok += 1
+            elif cat == "eukaryote":
+                n_euk += 1
+        species_stats[sp] = (len(hgts), len(species_group[sp]), n_prok, n_euk)
+
+    group_species = defaultdict(set)
+    for sp in species_order:
+        for g in species_group[sp]:
+            group_species[g].add(sp)
+
+    # Column ordering:
+    #   First: three regions, >hi / 2..hi / =1, from left to right.
+    #   Within each region: descending species count.
+    #   For equal counts: descending sum of species row indices, numbered from top to bottom.
+    sp_idx = {sp: i for i, sp in enumerate(species_order)}
+
+    def group_sort_key(g):
+        members = group_species[g]
+        n = len(members)
+        zone = 0 if n > args.hi_thresh else (1 if n >= 2 else 2)
+        idx_sum = sum(sp_idx.get(m, 0) for m in members)
+        return (zone, -n, -idx_sum, g)
+
+    group_order = sorted(group_species, key=group_sort_key)
+
+    with open(args.out + ".long.tsv", "w") as f:
+        f.write("species\tgroup\n")
+        for sp in species_order:
+            for g in sorted(species_group[sp]):
+                f.write(f"{sp}\t{g}\n")
+
+    with open(args.out + ".matrix.tsv", "w") as f:
+        f.write("species\t" + "\t".join(group_order) + "\n")
+        for sp in species_order:
+            row = [sp] + ["1" if g in species_group[sp] else "0" for g in group_order]
+            f.write("\t".join(row) + "\n")
+
+    with open(args.out + ".stats.tsv", "w") as f:
+        f.write("group\tspecies_count\n")
+        for g in group_order:
+            f.write(f"{g}\t{len(group_species[g])}\n")
+
+    # Per-species HGT statistics for bar and line plots.
+    with open(args.out + ".species_stats.tsv", "w") as f:
+        f.write("species\thgt_total\tfamily_count\tprokaryote\teukaryote\n")
+        for sp in species_order:
+            t, fam, pk, ek = species_stats.get(sp, (0, 0, 0, 0))
+            f.write(f"{sp}\t{t}\t{fam}\t{pk}\t{ek}\n")
+
+    print(f"[OK] {len(species_order)} species, {len(group_order)} groups (group-by={args.group_by})")
+    print(f"  long:   {args.out}.long.tsv")
+    print(f"  matrix: {args.out}.matrix.tsv")
+    print(f"  stats:  {args.out}.stats.tsv")
+    print(f"  species_stats: {args.out}.species_stats.tsv")
+
+
+# ---------------------------------------------------------------------------
+# plot-panelA: static PNG/SVG.
+# ---------------------------------------------------------------------------
+def draw_tree(ax, tree, species_order, clade_map, clade_colors):
+    """Draw an ete3 tree with the root left, aligned leaves right, and phylum-colored branches.
+
+    Use distance to the deepest leaf for x: leaves have x=0 and internal nodes
+    have x=1+max(child x). Invert x for a standard cladogram, keeping all leaves
+    aligned and avoiding tangled edges caused by differing leaf depths.
+    """
+    name_to_y = {norm_name(sp): i for i, sp in enumerate(species_order)}
+    clade_norm = {norm_name(k): v for k, v in clade_map.items()}
+    leaf_pos = {}
+    max_d = [0]
+
+    def walk(node):
+        if node.is_leaf():
+            n = norm_name(node.name)
+            y = name_to_y.get(n, 0)
+            cl = clade_norm.get(n, "")
+            leaf_pos[node.name] = (0, y, n)
+            return 0, y, cl
+        child_pts = [walk(c) for c in node.children]
+        d = 1 + max(p[0] for p in child_pts)
+        max_d[0] = max(max_d[0], d)
+        ys = [p[1] for p in child_pts]
+        y = sum(ys) / len(ys)
+        clades = set(p[2] for p in child_pts if p[2])
+        cl = clades.pop() if len(clades) == 1 else ""
+        # Place the vertical segment at parent distance d and extend horizontal segments toward each child.
+        col = clade_colors.get(cl, COL_TREE_DEFAULT) if cl else COL_TREE_DEFAULT
+        ax.plot([d, d], [min(ys), max(ys)], color=col, lw=0.9, zorder=3)
+        for cd, cy, ccl in child_pts:
+            ccol = clade_colors.get(ccl, COL_TREE_DEFAULT) if ccl else COL_TREE_DEFAULT
+            ax.plot([d, cd], [cy, cy], color=ccol, lw=0.9, solid_capstyle="round", zorder=3)
+        # Label phylum/class nodes in a larger font, left of the vertical segment to avoid horizontal-edge overlap.
+        if node.name and "|" in node.name:
+            rk, nm = node.name.split("|", 1)
+            if rk in ("phylum", "class") and nm:
+                lcol = clade_colors.get(cl, "#333333") if cl else "#333333"
+                ax.text(d - 0.15, y, nm, va="center", ha="right",
+                        fontsize=10.5, color=lcol, zorder=5)
+        return d, y, cl
+
+    walk(tree)
+    # Invert x: large d (root) is left, d=0 (leaves) is right; leave horizontal space for species labels.
+    # Labels use ha="left" and extend rightward, avoiding clipping by the adjacent heatmap background.
+    label_extent = max((len(species_label(sp)) for sp in species_order), default=10) * 0.21 + 0.5
+    ax.set_xlim(max_d[0] + 1, -0.6 - label_extent)
+    ax.set_ylim(-0.5, len(species_order) - 0.5)
+    ax.invert_yaxis()
+    ax.axis("off")
+
+    for name, (x, y, n) in leaf_pos.items():
+        if n in name_to_y:
+            sp = species_order[name_to_y[n]]
+            ax.text(-0.4, y, species_label(sp), va="center", ha="left",
+                    fontsize=9, fontstyle="italic", zorder=4)
+
+
+def cmd_plot_panelA(args):
+    species, groups, mat = load_matrix(args.matrix)
+    counts = load_stats(args.stats)
+    sstats = load_species_stats(args.species_stats)
+    clade_map = load_clade_map(args.clade_map)
+
+    # build-matrix already orders columns by region, descending species count, then descending row-index sum.
+    # Preserve this order exactly; reordering would disrupt species-tree order within the =1 region.
+    col_counts = [counts.get(g, 0) for g in groups]
+
+    # Species row order.
+    if args.species_order and os.path.isfile(args.species_order):
+        with open(args.species_order) as f:
+            want = [l.strip() for l in f if l.strip()]
+        idx = {s: i for i, s in enumerate(species)}
+        keep = sorted([i for i, s in enumerate(species) if s in want], key=lambda i: want.index(species[i]))
+    else:
+        keep = list(range(len(species)))
+    species = [species[i] for i in keep]
+    mat = mat[keep, :]
+
+    n_sp, n_grp = mat.shape
+
+    def zone(c):
+        return ">10" if c > args.hi_thresh else ("1-10" if c > 1 else "=1")
+
+    # Layout: tree | heatmap | bars. Adapt width to group count so 3,000+ columns do not obscure the =1 region.
+    fig = plt.figure(figsize=(max(16, n_grp * 0.006 + 6), max(5, n_sp * 0.22)))
+    gs = fig.add_gridspec(1, 3, width_ratios=[4.0, 5.0, 2.4], wspace=0.02)
+
+    ax_tree = fig.add_subplot(gs[0, 0])
+    ax_heat = fig.add_subplot(gs[0, 1])
+    ax_bar = fig.add_subplot(gs[0, 2])
+
+    # ---- Tree ----
+    tree = ETree(args.tree, format=1, quoted_node_names=True)
+    clade_colors = make_clade_colors(clade_map)
+    draw_tree(ax_tree, tree, species, clade_map, clade_colors)
+    ax_tree.set_title("Species Tree", fontsize=11, loc="left", pad=6)
+
+    # ---- Heatmap and top counts ----
+    for i, c in enumerate(col_counts):
+        col = COL_HEAT_BG[zone(c)]
+        ax_heat.axvspan(i - 0.5, i + 0.5, color=col, alpha=0.9, zorder=0)
+    cmap = ListedColormap(["none", "black"])
+    # origin="lower", extent, and invert_yaxis place matrix row 0 (the top tree species) at the heatmap top.
+    # This keeps tree, heatmap, and bar y-coordinates aligned instead of vertically flipping the heatmap.
+    ax_heat.imshow(mat, cmap=cmap, aspect="auto", interpolation="none", vmin=0, vmax=1, zorder=2,
+                   extent=(-0.5, n_grp - 0.5, -0.5, n_sp - 0.5), origin="lower")
+    ax_heat.set_xlim(-0.5, n_grp - 0.5)
+    ax_heat.set_ylim(-0.5, n_sp - 0.5)
+    ax_heat.invert_yaxis()
+    ax_heat.set_xticks([])
+    ax_heat.set_yticks([])
+    for spine in ax_heat.spines.values():
+        spine.set_visible(False)
+
+    ax_top = ax_heat.twiny()
+    ax_top.plot(range(n_grp), col_counts, color="#333333", lw=0.8, zorder=5)
+    ax_top.set_xlim(-0.5, n_grp - 0.5)
+    ax_top.set_ylim(0, max(col_counts) * 1.15 if col_counts else 1)
+    ax_top.set_xticks([])
+    ax_top.set_yticks([0, max(col_counts)] if col_counts else [0, 1])
+    ax_top.tick_params(axis="y", labelsize=8)
+
+    # ---- Bar and line plots ----
+    y = np.arange(n_sp)
+    hgt_total = np.array([sstats.get(s, (0, 0, 0, 0))[0] for s in species])
+    fam_count = np.array([sstats.get(s, (0, 0, 0, 0))[1] for s in species])
+    prok = np.array([sstats.get(s, (0, 0, 0, 0))[2] for s in species])
+    euk = np.array([sstats.get(s, (0, 0, 0, 0))[3] for s in species])
+    total_genes = hgt_total  # Use total HGT count as denominator (caption: within each species total gene count).
+
+    h = 0.38
+    ax_bar.barh(y + h / 2, hgt_total, height=h, color=COL_BAR_HGT, zorder=3, label="HGT genes")
+    ax_bar.barh(y - h / 2, fam_count, height=h, color=COL_BAR_FAM, zorder=3, label="Gene families")
+    ax_bar.set_ylim(-0.5, n_sp - 0.5)
+    ax_bar.invert_yaxis()
+    ax_bar.set_yticks([])
+
+    ax_line = ax_bar.twiny()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pct_prok = np.where(total_genes > 0, prok / total_genes * 100, 0)
+        pct_euk = np.where(total_genes > 0, euk / total_genes * 100, 0)
+    ax_line.plot(pct_prok, y, color=COL_LINE_PROK, lw=1.2, zorder=5, label="Prokaryote HGT %")
+    ax_line.plot(pct_euk, y, color=COL_LINE_EUK, lw=1.2, zorder=5, label="Eukaryote HGT %")
+    ax_line.set_xlim(0, 100)
+    ax_line.set_ylim(-0.5, n_sp - 0.5)
+    ax_line.invert_yaxis()
+    ax_line.set_yticks([])
+    ax_line.tick_params(axis="x", labelsize=8)
+
+    ax_bar.set_xlabel("Count", fontsize=9)
+    ax_line.set_xlabel("Percentage (%)", fontsize=9)
+
+    # Combine bar and line legends above the bar chart.
+    handles, labels = ax_bar.get_legend_handles_labels()
+    h2, l2 = ax_line.get_legend_handles_labels()
+    ax_bar.legend(handles + h2, labels + l2, loc="upper center", bbox_to_anchor=(0.5, 1.02),
+                  ncol=2, fontsize=7.5, frameon=False, handlelength=1.2, columnspacing=1.0)
+
+    fig.savefig(f"{args.out}.png", dpi=200, bbox_inches="tight")
+    fig.savefig(f"{args.out}.svg", bbox_inches="tight")
+    print(f"[OK] {args.out}.png / {args.out}.svg  ({n_sp} species x {n_grp} groups)")
+
+
+# ---------------------------------------------------------------------------
+# plot-html: interactive ECharts in a standalone HTML file.
+# ---------------------------------------------------------------------------
+def tree_to_dict_padded(node, clade_of=None):
+    """Convert an ete3 tree to nested dictionaries, padding leaves to a common depth.
+
+    This gives right-aligned leaves in ECharts tree layouts.
+    Leaves: {name, isLeaf, label, rank='species', clade=phylum}
+    Internal nodes: {name='rank|taxon', rank, label, clade, leafCount, children}
+    Padding nodes: {name:'', isPad, clade}
+    clade colors tree edges: a single-phylum branch uses its phylum color;
+    mixed branches have an empty clade and appear gray.
+    """
+    clade_of = clade_of or {}
+
+    def _depth(n, d=0):
+        return d if n.is_leaf() else max(_depth(c, d + 1) for c in n.children)
+    md = _depth(node)
+
+    def build(n, d):
+        if n.is_leaf():
+            label = species_label(n.name)
+            cl = clade_of.get(n.name, "")
+            cur = {"name": n.name, "isLeaf": True, "label": label, "rank": "species",
+                   "leafCount": 1, "clade": cl}
+            for _ in range(md - d):
+                cur = {"name": "", "isPad": True,
+                       "leafCount": cur.get("leafCount", 1), "clade": cl,
+                       "children": [cur]}
+            return cur
+        rank = ""
+        label = n.name
+        if n.name and "|" in n.name:
+            rank, label = n.name.split("|", 1)
+        children = [build(c, d + 1) for c in n.children]
+        clades = set(c.get("clade", "") for c in children) - {""}
+        cl = clades.pop() if len(clades) == 1 else ""
+        return {"name": n.name, "rank": rank, "label": label,
+                "leafCount": sum(c.get("leafCount", 0) for c in children),
+                "clade": cl, "children": children}
+
+    return build(node, 0)
+
+
+def cmd_plot_html(args):
+    species, groups, mat = load_matrix(args.matrix)
+    counts = load_stats(args.stats)
+    sstats = load_species_stats(args.species_stats)
+    clade_map = load_clade_map(args.clade_map)
+
+    if args.species_order and os.path.isfile(args.species_order):
+        with open(args.species_order) as f:
+            want = [l.strip() for l in f if l.strip()]
+        idx = {s: i for i, s in enumerate(species)}
+        keep = sorted([i for i, s in enumerate(species) if s in want],
+                      key=lambda i: want.index(species[i]))
+    else:
+        keep = list(range(len(species)))
+    species = [species[i] for i in keep]
+    mat = mat[keep, :]
+
+    n_sp, n_grp = mat.shape
+    col_counts = [counts.get(g, 0) for g in groups]
+
+    def zone(c):
+        return ">10" if c > args.hi_thresh else ("1-10" if c > 1 else "=1")
+
+    # Continuous x-ranges of the three regions, used for frontend background bands.
+    col_zones = [zone(c) for c in col_counts]
+    zone_ranges = []
+    cur_zone, start = None, 0
+    for j, z in enumerate(col_zones):
+        if z != cur_zone:
+            if cur_zone is not None:
+                zone_ranges.append({"zone": cur_zone, "start": start, "end": j - 1})
+            cur_zone, start = z, j
+    zone_ranges.append({"zone": cur_zone, "start": start, "end": n_grp - 1})
+
+    tree = ETree(args.tree, format=1, quoted_node_names=True)
+    tree_data = tree_to_dict_padded(tree, clade_map)
+
+    clades = sorted(set(v for v in clade_map.values() if v))
+    clade_colors = {c: CLADE_PALETTE[i % len(CLADE_PALETTE)]
+                    for i, c in enumerate(clades)}
+    sp_clade = [clade_map.get(sp, "") for sp in species]
+    sp_labels = [species_label(sp) for sp in species]
+
+    hgt_total = [sstats.get(s, (0, 0, 0, 0))[0] for s in species]
+    fam_count = [sstats.get(s, (0, 0, 0, 0))[1] for s in species]
+    prok = [sstats.get(s, (0, 0, 0, 0))[2] for s in species]
+    euk = [sstats.get(s, (0, 0, 0, 0))[3] for s in species]
+    pct_prok = [round(p / t * 100, 2) if t else 0 for p, t in zip(prok, hgt_total)]
+    pct_euk = [round(e / t * 100, 2) if t else 0 for e, t in zip(euk, hgt_total)]
+
+    heat_data = [[j, i, 1] for i in range(n_sp) for j in range(n_grp) if mat[i, j]]
+
+    payload = {
+        "tree": tree_data,
+        "sp_labels": sp_labels,
+        "sp_clade": sp_clade,
+        "n_sp": n_sp,
+        "groups": groups,
+        "n_grp": n_grp,
+        "col_counts": col_counts,
+        "zone_ranges": zone_ranges,
+        "heat_data": heat_data,
+        "hgt_total": hgt_total,
+        "fam_count": fam_count,
+        "pct_prok": pct_prok,
+        "pct_euk": pct_euk,
+        "clades": clades,
+        "clade_colors": clade_colors,
+    }
+
+    for fname, placeholder in ((args.echarts_js, "__ECHARTS_JS__"),
+                               (args.jspdf_js, "__JSPDF_JS__")):
+        if not os.path.isfile(fname):
+            raise SystemExit(f"[ERR] {fname} 不存在")
+    with open(args.echarts_js, encoding="utf-8") as f:
+        echarts_js = f.read()
+    with open(args.jspdf_js, encoding="utf-8") as f:
+        jspdf_js = f.read()
+
+    html = HTML_TEMPLATE.replace("__ECHARTS_JS__", "<script>\n" + echarts_js + "\n</script>")
+    html = html.replace("__JSPDF_JS__", "<script>\n" + jspdf_js + "\n</script>")
+    html = html.replace("__DATA__", json.dumps(payload, ensure_ascii=False))
+
+    out_html = args.out + ".html"
+    with open(out_html, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(f"[OK] {out_html}  ({n_sp} species x {n_grp} groups)")
+
+
+# ---------------------------------------------------------------------------
+# HTML template for the interactive ECharts panel.
+# ---------------------------------------------------------------------------
+HTML_TEMPLATE = r"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HGT Panel A — Interactive</title>
+__ECHARTS_JS__
+__JSPDF_JS__
+<style>
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; margin: 12px; }
+  #controls { border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-bottom: 8px; }
+  .ctl-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 4px; }
+  #controls label { font-size: 12px; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .clade-color { width: 22px; height: 18px; border: 1px solid #999; cursor: pointer; padding: 0; }
+  .ctl-label { font-size: 12px; color: #555; }
+  #clade-pickers { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  #clade-pickers label { gap: 2px; font-size: 11px; }
+  #panels { display: flex; height: 920px; }
+  #tree { width: 20%; height: 100%; }
+  #heat { width: 60%; height: 100%; }
+  #bar-col { width: 20%; height: 100%; display: flex; flex-direction: column; }
+  .bar-ctl { flex: none; padding: 6px 4px; display: flex; flex-wrap: wrap; gap: 5px;
+             align-items: center; border-bottom: 1px solid #eee; }
+  .bar-ctl label { font-size: 11px; display: flex; align-items: center; gap: 2px; }
+  #bar { flex: 1; width: 100%; height: auto; }
+  .drag { width: 6px; cursor: col-resize; background: #f0f0f0;
+          border-left: 1px solid #ddd; border-right: 1px solid #ddd; flex: none; }
+  .chart { border: 1px solid #eee; }
+  button { padding: 4px 12px; cursor: pointer; }
+  select { padding: 2px 6px; }
+</style>
+</head>
+<body>
+<div id="controls">
+  <div class="ctl-row">
+    <button id="dl-png">Download PNG</button>
+    <button id="dl-svg">Download SVG</button>
+    <button id="dl-pdf">Download PDF</button>
+    <label>Tree style
+      <select id="edge-shape">
+        <option value="polyline">Rectangular</option>
+        <option value="curve">Curved</option>
+      </select>
+    </label>
+    <label>Line width <input id="lw" type="range" min="0.5" max="3" step="0.1" value="1.2"></label>
+    <label>Font size <input id="fs" type="range" min="8" max="20" step="1" value="12"></label>
+  </div>
+  <div class="ctl-row">
+    <span class="ctl-label">Clade colors:</span>
+    <span id="clade-pickers"></span>
+  </div>
+</div>
+<div id="panels">
+  <div id="tree" class="chart"></div>
+  <div class="drag" data-left="tree" data-right="heat"></div>
+  <div id="heat" class="chart"></div>
+  <div class="drag" data-left="heat" data-right="bar-col"></div>
+  <div id="bar-col">
+    <div class="bar-ctl">
+      <label>Bar line width <input id="blw" type="range" min="0.5" max="4" step="0.1" value="1.5"></label>
+      <label>HGT <input type="color" id="c-hgt" class="clade-color" value="#4669a4"></label>
+      <label>Fam <input type="color" id="c-fam" class="clade-color" value="#d47344"></label>
+      <label>Prok% <input type="color" id="c-prok" class="clade-color" value="#d62728"></label>
+      <label>Euk% <input type="color" id="c-euk" class="clade-color" value="#47a855"></label>
+    </div>
+    <div id="bar" class="chart"></div>
+  </div>
+</div>
+
+<script>
+const DATA = __DATA__;
+const RANK_EN = {superkingdom:'Superkingdom', kingdom:'Kingdom', phylum:'Phylum', class:'Class',
+                 order:'Order', family:'Family', genus:'Genus', species:'Species'};
+
+const state = {
+  lineWidth: 1.2,
+  fontSize: 12,
+  edgeShape: 'polyline',
+  cladeColors: Object.assign({}, DATA.clade_colors),
+  barColors: { hgt: '#4669a4', fam: '#d47344', prok: '#d62728', euk: '#47a855' },
+  barLineWidth: 1.5,
+};
+
+// ---- Tree option (tree/bar use svg renderer, heatmap uses canvas renderer) ----
+function applyTreeColors(node) {
+  const cl = node.clade || '';
+  node.lineStyle = { color: state.cladeColors[cl] || '#666' };
+  if (node.children) node.children.forEach(applyTreeColors);
+}
+
+function treeOption() {
+  applyTreeColors(DATA.tree);
+  return {
+    tooltip: {
+      trigger: 'item', triggerOn: 'mousemove', confine: true,
+      formatter: p => {
+        const d = p.data;
+        if (!d) return '';
+        if (d.isLeaf) return '<b>' + d.label + '</b><br>Species';
+        if (d.isPad) return '';
+        const rk = RANK_EN[d.rank] || d.rank || '';
+        return '<b>' + d.label + '</b><br>Rank: ' + rk +
+               '<br>Species count: ' + (d.leafCount || 0);
+      },
+    },
+    series: [{
+      type: 'tree',
+      data: [DATA.tree],
+      orient: 'LR',
+      top: 50, bottom: 60, left: 2,
+      right: Math.round(Math.max(...DATA.sp_labels.map(s => s.length)) * state.fontSize * 0.52 + 12),
+      edgeShape: state.edgeShape,
+      symbol: 'emptyCircle',
+      symbolSize: (val, params) => (params.data && params.data.isPad) ? 0 : 6,
+      label: {
+        position: (pos, params) => (params.data && params.data.isLeaf) ? 'right' : 'left',
+        distance: 4,
+        fontSize: state.fontSize,
+        formatter: p => {
+          const d = p.data;
+          if (!d || d.isPad) return '';
+          if (d.isLeaf) return '{i|' + d.label + '}';
+          if (d.rank === 'phylum' || d.rank === 'class') return '{b|' + d.label + '}';
+          return '';
+        },
+        rich: {
+          i: { fontStyle: 'italic', fontSize: state.fontSize, color: '#222' },
+          b: { fontSize: Math.round(state.fontSize * 1.15), fontWeight: 'bold', color: '#333' },
+        },
+      },
+      lineStyle: { width: state.lineWidth, curveness: 0.4 },
+      emphasis: { focus: 'descendant' },
+      expandAndCollapse: false,
+      initialTreeDepth: -1,
+    }],
+  };
+}
+
+// ---- Heatmap option (three zone backgrounds + black/white cells) ----
+function heatOption() {
+  const ZONE_COLOR = { '>10': '#bac4d5', '1-10': '#d4dac8', '=1': '#e8c4b0' };
+  const ZONE_LABEL = { '>10': 'SpeciesCount>10', '1-10': '10>=SpeciesCount>1', '=1': 'SpeciesCount=1' };
+  const markData = DATA.zone_ranges.map(r => [
+    { xAxis: String(r.start), itemStyle: { color: ZONE_COLOR[r.zone], borderWidth: 0 } },
+    { xAxis: String(r.end) },
+  ]);
+  // Zone labels + boundary rules: both use graphic with pixel coords
+  // (markLine on a category axis cannot land on half-cell boundaries such as 76.5/1557.5)
+  const w = charts.heat.getWidth() || 600;
+  const h = charts.heat.getHeight() || 500;
+  const gridL = 2, gridR = 40, gridT = 50, gridB = 60;
+  const gridW = w - gridL - gridR;
+  const gridH = h - gridT - gridB;
+  const cellW = gridW / DATA.n_grp;
+  const graphic = [];
+  DATA.zone_ranges.forEach(r => {
+    const center = (r.start + r.end) / 2;
+    const x = gridL + (center / DATA.n_grp) * gridW;
+    graphic.push({
+      type: 'text', left: x, top: 16,
+      style: { text: ZONE_LABEL[r.zone], fill: '#333', font: 'bold 11px sans-serif', textAlign: 'center' },
+    });
+  });
+  DATA.zone_ranges.slice(1).forEach(r => {
+    const x = gridL + r.start * cellW;
+    graphic.push({
+      type: 'line',
+      shape: { x1: x, y1: gridT, x2: x, y2: gridT + gridH },
+      style: { stroke: '#d62728', lineWidth: 2 },
+      silent: true,
+    });
+  });
+  return {
+    grid: { left: gridL, right: gridR, top: gridT, bottom: gridB },
+    xAxis: { type: 'category', data: DATA.groups, show: false },
+    yAxis: { type: 'category', data: DATA.sp_labels, inverse: true,
+             axisLabel: { fontSize: state.fontSize } },
+    visualMap: { show: false, min: 0, max: 1, inRange: { color: ['rgba(0,0,0,0)', '#000'] } },
+    graphic: graphic,
+    series: [{
+      type: 'heatmap', data: DATA.heat_data,
+      progressive: 5000,
+      itemStyle: { borderWidth: 0 },
+      label: { show: false },
+      markArea: { silent: true, data: markData },
+    }],
+  };
+}
+
+// ---- Bar + line option ----
+function barOption() {
+  return {
+    grid: { left: 4, right: 50, top: 50, bottom: 60 },
+    xAxis: [
+      { type: 'value', name: 'Count', position: 'bottom', axisLabel: { fontSize: state.fontSize } },
+      { type: 'value', name: '%', position: 'top', min: 0, max: 100, splitLine: { show: false },
+        axisLabel: { fontSize: state.fontSize } },
+    ],
+    yAxis: { type: 'category', data: DATA.sp_labels, inverse: true, show: false },
+    series: [
+      { type: 'bar', xAxisIndex: 0, barWidth: '35%', data: DATA.fam_count,
+        itemStyle: { color: state.barColors.fam }, name: 'Gene families' },
+      { type: 'bar', xAxisIndex: 0, barWidth: '35%', data: DATA.hgt_total,
+        itemStyle: { color: state.barColors.hgt }, name: 'HGT genes' },
+      { type: 'line', xAxisIndex: 1, data: DATA.pct_prok, showSymbol: false,
+        lineStyle: { color: state.barColors.prok, width: state.barLineWidth }, name: 'Prokaryote %' },
+      { type: 'line', xAxisIndex: 1, data: DATA.pct_euk, showSymbol: false,
+        lineStyle: { color: state.barColors.euk, width: state.barLineWidth }, name: 'Eukaryote %' },
+    ],
+    legend: { top: 8, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: state.fontSize - 1 } },
+    tooltip: { trigger: 'axis' },
+  };
+}
+
+// ---- Three charts: tree/bar as svg (vector), heatmap as canvas (performance) ----
+const charts = {
+  tree: echarts.init(document.getElementById('tree'), null, { renderer: 'svg' }),
+  heat: echarts.init(document.getElementById('heat')),
+  bar: echarts.init(document.getElementById('bar'), null, { renderer: 'svg' }),
+};
+
+function render() {
+  charts.tree.setOption(treeOption(), true);
+  charts.heat.setOption(heatOption(), true);
+  charts.bar.setOption(barOption(), true);
+}
+render();
+window.addEventListener('resize', () => { for (const k in charts) charts[k].resize(); });
+
+// ---- Controls ----
+document.getElementById('edge-shape').addEventListener('change', e => {
+  state.edgeShape = e.target.value;
+  // Under the svg renderer, edge paths are not rebuilt when edgeShape changes; dispose + re-init is the reliable fix
+  charts.tree.dispose();
+  charts.tree = echarts.init(document.getElementById('tree'), null, { renderer: 'svg' });
+  render();
+});
+document.getElementById('lw').addEventListener('input', e => {
+  state.lineWidth = parseFloat(e.target.value);
+  charts.tree.setOption({ series: [{ lineStyle: { width: state.lineWidth } }] });
+});
+document.getElementById('fs').addEventListener('input', e => {
+  state.fontSize = parseInt(e.target.value, 10);
+  render();
+});
+document.getElementById('blw').addEventListener('input', e => {
+  state.barLineWidth = parseFloat(e.target.value);
+  charts.bar.setOption(barOption(), true);
+});
+
+const pickerBox = document.getElementById('clade-pickers');
+for (const cl of DATA.clades) {
+  const inp = document.createElement('input');
+  inp.type = 'color';
+  inp.className = 'clade-color';
+  inp.value = state.cladeColors[cl] || '#555555';
+  inp.title = cl;
+  inp.addEventListener('input', e => { state.cladeColors[cl] = e.target.value; render(); });
+  const lbl = document.createElement('label');
+  lbl.appendChild(document.createTextNode(cl));
+  lbl.appendChild(inp);
+  pickerBox.appendChild(lbl);
+}
+
+// Bar / line colors
+function bindColor(id, key) {
+  document.getElementById(id).addEventListener('input', e => {
+    state.barColors[key] = e.target.value;
+    charts.bar.setOption(barOption(), true);
+  });
+}
+bindColor('c-hgt', 'hgt');
+bindColor('c-fam', 'fam');
+bindColor('c-prok', 'prok');
+bindColor('c-euk', 'euk');
+
+// ---- Draggable panel splitters ----
+document.querySelectorAll('.drag').forEach(handle => {
+  handle.addEventListener('mousedown', e => {
+    e.preventDefault();
+    const left = document.getElementById(handle.dataset.left);
+    const right = document.getElementById(handle.dataset.right);
+    const startX = e.clientX;
+    const leftW = left.offsetWidth;
+    const rightW = right.offsetWidth;
+    let raf = null;
+    function onMove(ev) {
+      const dx = ev.clientX - startX;
+      left.style.width = Math.max(60, leftW + dx) + 'px';
+      right.style.width = Math.max(60, rightW - dx) + 'px';
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        for (const k in charts) charts[k].resize();
+      });
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      if (raf) cancelAnimationFrame(raf);
+      render();  // full redraw after drag so svg tree nodes/symbols land correctly
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+});
+
+// ---- Composite image (for download) ----
+// svg-renderer chart -> canvas (renderToSVGString first, then draw onto canvas)
+function svgChartToCanvas(chart, scale) {
+  return new Promise(resolve => {
+    const svgStr = chart.renderToSVGString();
+    const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c);
+    };
+    img.src = url;
+  });
+}
+
+function dataUrlToCanvas(dataUrl) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      c.getContext('2d').drawImage(img, 0, 0);
+      resolve(c);
+    };
+    img.src = dataUrl;
+  });
+}
+
+async function composeCanvas(scale) {
+  const [t, h, b] = await Promise.all([
+    svgChartToCanvas(charts.tree, scale),
+    dataUrlToCanvas(charts.heat.getDataURL({ type: 'png', pixelRatio: scale, backgroundColor: '#fff' })),
+    svgChartToCanvas(charts.bar, scale),
+  ]);
+  const W = t.width + h.width + b.width;
+  const H = Math.max(t.height, h.height, b.height);
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(t, 0, 0);
+  ctx.drawImage(h, t.width, 0);
+  ctx.drawImage(b, t.width + h.width, 0);
+  return { canvas: c, W, H };
+}
+
+document.getElementById('dl-png').addEventListener('click', async () => {
+  const { canvas } = await composeCanvas(2);
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = 'panelA.png';
+  a.click();
+});
+
+document.getElementById('dl-pdf').addEventListener('click', async () => {
+  const { canvas, W, H } = await composeCanvas(2);
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: W > H ? 'landscape' : 'portrait', unit: 'px', format: [W, H] });
+  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, W, H);
+  pdf.save('panelA.pdf');
+});
+
+document.getElementById('dl-svg').addEventListener('click', async () => {
+  // Tree and bar are true vector svg; the heatmap (raster) is embedded as <image>
+  const treeSvg = charts.tree.renderToSVGString();
+  const barSvg = charts.bar.renderToSVGString();
+  const heatPng = charts.heat.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' });
+
+  function dims(svgStr) {
+    const m = svgStr.match(/width="(\d+(?:\.\d+)?)(?:px)?"\s+height="(\d+(?:\.\d+)?)(?:px)?"/)
+           || svgStr.match(/viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/);
+    return m ? { w: parseFloat(m[1]), h: parseFloat(m[2]) } : { w: 0, h: 0 };
+  }
+  function inner(svgStr) {
+    return svgStr.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+  }
+  const t = dims(treeSvg), b = dims(barSvg);
+  const hW = charts.heat.getWidth() * 2, hH = charts.heat.getHeight() * 2;
+  const W = Math.round(t.w + hW + b.w), H = Math.round(Math.max(t.h, hH, b.h));
+  const body = '<g>' + inner(treeSvg) + '</g>'
+             + '<image x="' + Math.round(t.w) + '" y="0" width="' + hW + '" height="' + hH
+             + '" href="' + heatPng + '"/>'
+             + '<g transform="translate(' + Math.round(t.w + hW) + ',0)">' + inner(barSvg) + '</g>';
+  const full = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H
+             + '" viewBox="0 0 ' + W + ' ' + H + '">' + body + '</svg>';
+  const blob = new Blob([full], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'panelA.svg';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
+
+"""
+
+
+# ---------------------------------------------------------------------------
+# plot-panelB: codon usage violin per receptor node (interactive HTML)
+# ---------------------------------------------------------------------------
+CODON_INDICES = ["L_aa", "L_sym", "GC3s", "CAI", "Fop", "Nc"]
+CODON_COL = {"L_aa": 13, "L_sym": 12, "GC3s": 10, "CAI": 6, "Fop": 8, "Nc": 9}
+
+def to_float(s):
+    try:
+        return float(s)
+    except (ValueError, TypeError):
+        return None
+
+def collect_by_node(dirpath):
+    """Return {grp: {index: {node_name: [ratio...]}}}, grouped by ReceptorNode + RNtime."""
+    data = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    node_time = {}
+    for f in glob.glob(os.path.join(dirpath, "*.gene_type.txt")):
+        sp = os.path.basename(f).replace(".gene_type.txt", "")
+        gt = {}
+        with open(f) as fh:
+            hdr = None
+            for line in fh:
+                p = line.rstrip("\n").split("\t")
+                if hdr is None:
+                    hdr = p
+                    continue
+                if len(p) < 16:
+                    continue
+                gt[p[0]] = (p[1], {k: to_float(p[CODON_COL[k]]) for k in CODON_INDICES})
+        core_m = {}
+        for k in CODON_INDICES:
+            vals = [d[k] for (t, d) in gt.values() if t == "core" and d[k] is not None]
+            core_m[k] = statistics.mean(vals) if vals else None
+
+        info = os.path.join(dirpath, sp + "_dir", "HGT_final_info.txt")
+        if not os.path.isfile(info):
+            continue
+        with open(info) as fh:
+            cols = {c.lstrip('#'): i for i,c in enumerate(fh.readline().rstrip('\n').split('\t'))}
+            for line in fh:
+                p = line.rstrip("\n").split("\t")
+                if len(p) < 8 or p[2] != "asReceptor":
+                    continue
+                s = p[1]
+                donor = p[cols.get('DonorNode', 3)].split(".")[0]
+                rnode = p[cols.get('ReceptorNode', 5)].strip()          # ReceptorNode
+                rtime = to_float(p[cols.get('RNtime', 6)])         # RNtime
+                # keep only nodes within the plant lineage (x axis is -1500..0);
+                # older nodes (Eukaryota/cellular_organisms roots) are outside the plot
+                if rtime is None or not rnode or rtime > 1500:
+                    continue
+                d = gt.get(s)
+                if d is None or d[0] != "hgt":
+                    continue
+                node_time.setdefault(rnode, rtime)
+                for k in CODON_INDICES:
+                    if d[1][k] is not None and core_m[k]:
+                        r = d[1][k] / core_m[k]
+                        if donor in ("Bacteria", "Archaea"):
+                            data["Pr"][k][rnode].append(r)
+                        elif donor == "Eukaryota":
+                            data["Eu"][k][rnode].append(r)
+    return data, node_time
+
+
+def cmd_plot_panelB(args):
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    data, node_time = collect_by_node(args.dir)
+
+    payload = {}
+    for grp in ("Pr", "Eu"):
+        for k in CODON_INDICES:
+            key = f"{grp}_{k}"
+            nodes = data[grp][k]
+            all_points = []           # [time, ratio] per gene
+            for rnode, ratios in nodes.items():
+                t = -node_time[rnode]
+                for r in ratios:
+                    all_points.append([t, r])
+            n_total = len(all_points)
+            # subsample for plotting (one point = one gene)
+            if n_total > args.max_points:
+                all_points = random.sample(all_points, args.max_points)
+            # correlation fit on FULL data (not the subsample) so R2/p are stable
+            xs = [-node_time[rnode] for rnode in nodes for _ in nodes[rnode]]
+            ys = [r for rnode in nodes for r in nodes[rnode]]
+            reg = None
+            if len(xs) >= 2:
+                rr = scipy_stats.linregress(xs, ys)
+                reg = {"slope": rr.slope, "intercept": rr.intercept,
+                       "r2": rr.rvalue ** 2, "p": rr.pvalue}
+            # per-node median line (binned median, NOT a regression);
+            # skip tiny nodes (<5 genes) whose median is noise
+            medline = [[-node_time[rnode], statistics.median(ratios)]
+                       for rnode, ratios in nodes.items() if len(ratios) >= 5]
+            medline.sort(key=lambda p: p[0])
+            payload[key] = {"points": all_points, "n_total": n_total,
+                            "reg": reg, "medline": medline}
+            print(f"  {k}-{grp}: {n_total} genes, plotted {len(all_points)} points")
+
+    if not os.path.isfile(args.echarts_js):
+        raise SystemExit(f"[ERR] {args.echarts_js} not found")
+    with open(args.echarts_js, encoding="utf-8") as f:
+        echarts_js = f.read()
+
+    html = PANELB_HTML_TEMPLATE.replace(
+        "__ECHARTS_JS__", "<script>\n" + echarts_js + "\n</script>")
+    html = html.replace("__DATA__", json.dumps(payload, ensure_ascii=False))
+    html = html.replace("__INDICES__", json.dumps(CODON_INDICES, ensure_ascii=False))
+
+    out_html = args.out + ".html"
+    with open(out_html, "w", encoding="utf-8") as f:
+        f.write(html)
+    print(f"[OK] {out_html}")
+
+
+PANELB_HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HGT Codon Usage Adaptation — Scatter</title>
+__ECHARTS_JS__
+<style>
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif;
+         margin: 28px 44px 56px 28px; }
+  #controls { border-bottom: 1px solid #ddd; padding-bottom: 12px; margin-bottom: 20px;
+              display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  #controls label { font-size: 12px; display: flex; align-items: center; gap: 4px;
+                    white-space: nowrap; }
+  .clr { width: 22px; height: 18px; border: 1px solid #999; cursor: pointer; padding: 0; }
+  #wrap { display: flex; }
+  #ylabel { writing-mode: vertical-rl; transform: rotate(180deg);
+            font-size: 14px; font-weight: bold; color: #333; margin-right: 16px;
+            display: flex; align-items: center; justify-content: center; }
+  #grid { display: grid; grid-template-columns: 1fr 1fr; flex: 1; }
+  .panel { border: 1px solid #ccc; }
+  .panel .title { font-size: 13px; font-weight: bold; padding: 4px 8px; }
+</style>
+</head>
+<body>
+<div id="controls">
+  <label>Pr point <input type="color" id="c-pr-p" class="clr" value="#5470c6"></label>
+  <label>Eu point <input type="color" id="c-eu-p" class="clr" value="#47a855"></label>
+  <label>Median line <input type="color" id="c-med" class="clr" value="#111111"></label>
+  <label>Median width <input id="mw" type="range" min="0.5" max="6" step="0.5" value="2"></label>
+  <label>Median symbol <input id="ms" type="range" min="0" max="10" step="1" value="4"></label>
+  <label>Fit line <input type="color" id="c-fit" class="clr" value="#d62728"></label>
+  <label>Point size <input id="ps" type="range" min="1" max="7" step="0.5" value="3"></label>
+  <label>Opacity <input id="op" type="range" min="0.05" max="0.9" step="0.05" value="0.30"></label>
+  <label>Gap <input id="gap" type="range" min="0" max="120" step="4" value="36"></label>
+  <label>Plot height <input id="ph" type="range" min="180" max="480" step="10" value="280"></label>
+  <label>Padding <input id="pad" type="range" min="30" max="130" step="5" value="62"></label>
+  <label>Font size <input id="fs" type="range" min="9" max="18" step="1" value="11"></label>
+</div>
+<div id="wrap">
+  <div id="ylabel">The comparison between HGT and CORE in Codon Usage</div>
+  <div id="grid"></div>
+</div>
+<script>
+const DATA = __DATA__;
+const INDICES = __INDICES__;
+
+const state = {
+  prPoint: '#5470c6', euPoint: '#47a855', fitColor: '#d62728', medColor: '#111111',
+  medSymbol: 4, medWidth: 2,
+  pointSize: 3, opacity: 0.30,
+  gap: 36, plotHeight: 280, padding: 62, fontSize: 11,
+};
+
+const grid = document.getElementById('grid');
+const charts = [];
+
+function buildOption(idx, grp) {
+  const key = grp + '_' + idx;
+  const d = DATA[key];
+  const pc = grp === 'Pr' ? state.prPoint : state.euPoint;
+  const series = [];
+
+  // one point = one gene, at its integration time coordinate
+  series.push({
+    type: 'scatter',
+    data: d.points,
+    symbolSize: state.pointSize,
+    itemStyle: { color: pc, opacity: state.opacity },
+    silent: true,
+  });
+
+  const reg = d.reg;
+  let regText = '';
+  if (reg) {
+    series.push({
+      type: 'line',
+      data: [[-1500, reg.slope * -1500 + reg.intercept], [0, reg.intercept]],
+      symbol: 'none',
+      lineStyle: { color: state.fitColor, width: 1.5 },
+      silent: true,
+    });
+    regText = 'R\u00B2=' + reg.r2.toFixed(3) + '  P=' + reg.p.toExponential(2)
+            + '  n=' + d.n_total;
+  }
+
+  // per-node median line (binned median, NOT a regression)
+  if (d.medline && d.medline.length) {
+    series.push({
+      type: 'line',
+      data: d.medline,
+      symbol: 'circle',
+      symbolSize: state.medSymbol,
+      lineStyle: { color: state.medColor, width: state.medWidth },
+      itemStyle: { color: state.medColor, borderColor: '#fff', borderWidth: 0.5 },
+      z: 10,
+      silent: true,
+    });
+  }
+
+  return {
+    title: regText ? { text: regText, left: 8, top: 4,
+                       textStyle: { fontSize: state.fontSize, color: state.fitColor } } : undefined,
+    grid: { left: state.padding, right: Math.round(state.padding * 0.45),
+            top: Math.round(state.padding * 0.62), bottom: Math.round(state.padding * 0.72) },
+    xAxis: { type: 'value', name: 'Time (Mya)', nameLocation: 'middle',
+             nameGap: Math.round(state.padding * 0.42),
+             nameTextStyle: { fontSize: state.fontSize },
+             min: -1500, max: 0,
+             axisLabel: { fontSize: state.fontSize }, splitLine: { show: false } },
+    yAxis: { type: 'value', name: 'Ratio (HGT / CORE)', nameLocation: 'middle',
+             nameGap: Math.round(state.padding * 0.62),
+             nameTextStyle: { fontSize: state.fontSize },
+             scale: true, axisLabel: { fontSize: state.fontSize } },
+    series: series,
+    tooltip: { trigger: 'item', formatter: p => {
+      const v = p.value;
+      if (Array.isArray(v) && v.length === 2)
+        return 'Time = ' + v[0].toFixed(0) + ' Mya<br>Ratio = ' + v[1].toFixed(4);
+      return String(v);
+    }},
+  };
+}
+
+function applyLayout() {
+  grid.style.gap = state.gap + 'px';
+  for (const c of charts) {
+    c.getDom().style.height = state.plotHeight + 'px';
+    c.resize();
+  }
+}
+
+function render() {
+  for (const c of charts) {
+    c.setOption(buildOption(c._idx, c._grp), true);
+  }
+}
+
+for (const idx of INDICES) {
+  for (const grp of ['Pr', 'Eu']) {
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    const title = document.createElement('div');
+    title.className = 'title';
+    title.textContent = idx + ' — ' + (grp === 'Pr' ? 'Prokaryotic HGT' : 'Eukaryotic HGT');
+    panel.appendChild(title);
+    const div = document.createElement('div');
+    div.style.cssText = 'width:100%;height:' + state.plotHeight + 'px;';
+    panel.appendChild(div);
+    grid.appendChild(panel);
+    const c = echarts.init(div);
+    c._idx = idx; c._grp = grp;
+    c.setOption(buildOption(idx, grp));
+    charts.push(c);
+  }
+}
+applyLayout();
+
+function bindColor(id, key) {
+  document.getElementById(id).addEventListener('input', e => {
+    state[key] = e.target.value;
+    render();
+  });
+}
+bindColor('c-pr-p', 'prPoint');
+bindColor('c-eu-p', 'euPoint');
+bindColor('c-fit', 'fitColor');
+bindColor('c-med', 'medColor');
+
+function bindNum(id, key, asFloat) {
+  document.getElementById(id).addEventListener('input', e => {
+    state[key] = asFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+    if (key === 'gap' || key === 'plotHeight') applyLayout();
+    else render();
+  });
+}
+bindNum('ms', 'medSymbol', false);
+bindNum('mw', 'medWidth', true);
+bindNum('ps', 'pointSize', true);
+bindNum('op', 'opacity', true);
+bindNum('gap', 'gap', false);
+bindNum('ph', 'plotHeight', false);
+bindNum('pad', 'padding', false);
+bindNum('fs', 'fontSize', false);
+
+window.addEventListener('resize', () => charts.forEach(c => c.resize()));
+</script>
+</body>
+</html>
+"""
+
+
+
+# ---------------------------------------------------------------------------
+# Connection: donor -> recipient gene flow across the tree of life
+#   Panel A rectangular tree + chord, Panel B EGT/HGT x donor/receptor quadrants,
+#   Panel C receptor node x donor kingdom stacked bars.
+# EGT = endosymbiotic gene transfer (Cyanobacteria plastid ancestor + CRASH
+# secondary endosymbiosis); asReceptor is decided by the donor node, asDonor by
+# the receptor node.
+# ---------------------------------------------------------------------------
+CONN_CRASH = ['Chromalveolate', 'Chromalveolata', 'Rhizaria', 'Stramenopiles', 'Alveolata', 'Haptophyta',
+         'Cryptophyceae', 'Dinophyceae', 'Bacillariophyta', 'Chrysophyceae',
+         'Ochrophyta', 'Cercozoa', 'Foraminifera', 'Sar', 'Ciliophora',
+         'Apicomplexa', 'Colpodellida', 'Perkinsozoa', 'Imbricatea', 'Bigyra',
+         'Eustigmatophyceae', 'Dictyochophyceae', 'Pelagophyceae',
+         'Raphidophyceae', 'Oomycota', 'PX clade', 'Cryptophyta', 'Haptista',
+         'Dinoflagellata', 'Bolidophyceae']
+
+CONN_DONOR_TAXID = {'Archaea': '2157', 'Bacteria': '2', 'Fungi': '4751',
+               'Metazoa': '33208', 'Chromalveolata': '233'}
+CONN_PHYLUM_TAXID = {'Glaucocystophyceae': '38254', 'Rhodophyta': '2763', 'Viridiplantae': '33090'}
+CONN_PHYLUM_LABEL = {'Glaucocystophyceae': 'Glaucophyta'}  # NCBI name -> manuscript display name.
+CONN_DONOR_COLOR = {'Archaea': '#c6dbef', 'Bacteria': '#9ecae1', 'Fungi': '#fdae6b',
+               'Metazoa': '#a1d99b', 'Chromalveolata': '#fdbb84'}
+
+
+def conn_node_is_egt(node):
+    for seg in node.split('.'):
+        if 'Cyanobact' in seg:
+            return True
+        if any(c in seg for c in CONN_CRASH):
+            return True
+    return False
+
+
+def conn_kingdom(node):
+    d = node.split('.')[0]
+    if d in ('Bacteria', 'Archaea', 'Viruses'):
+        return d
+    for seg in node.split('.'):
+        if seg == 'Fungi':
+            return 'Fungi'
+        if seg == 'Metazoa':
+            return 'Metazoa'
+    for seg in node.split('.'):
+        if any(c in seg for c in CONN_CRASH):
+            return 'Chromalveolata'
+    return 'Other_Euk'
+
+
+def conn_donor_sublevel(dnode, kgd):
+    """Extract a donor's phylum-level label and next segment (class/order/family).
+
+    For Bacteria/Archaea, the phylum-level label is segment 2; for
+    Fungi/Metazoa/Chromalveolata, it is segment 3. Return (phylum_label,
+    next_segment), where next_segment may be None if dnode stops at phylum.
+    """
+    parts = dnode.split('.')
+    if kgd in ('Bacteria', 'Archaea'):
+        idx = 1
+    elif kgd in ('Fungi', 'Metazoa', 'Chromalveolata'):
+        idx = 2
+    else:
+        return None, None
+    if len(parts) <= idx:
+        return None, None
+    sub = parts[idx].split('--')[0].strip()
+    sub3 = parts[idx + 1].split('--')[0].strip() if len(parts) > idx + 1 else None
+    return sub, sub3
+
+
+# Skip redundant intermediate phylum-level labels, including supergroups, subkingdoms, and repeated kingdom names.
+CONN_SUB_SKIP = set(CONN_DONOR_TAXID.keys()) | {
+    'Sar', 'Chromalveolate', 'Bilateria', 'Eumetazoa', 'Dikarya',
+    'Protostomia', 'Ecdysozoa', 'Deuterostomia', 'Lophotrochozoa',
+    'TACK_group', 'Fungi_incertae_sedis', 'Eukaryota', 'cellular_organisms',
+}
+
+
+def parse_timeline(path):
+    """Read TimeLine.txt as {taxid: timeMYA}, retaining entries with ages in millions of years."""
+    time_of = {}
+    if not path or not os.path.isfile(path):
+        return time_of
+    for line in open(path):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        p = line.split('\t')
+        if len(p) < 4:
+            continue
+        taxid, t = p[2].strip(), p[3].strip()
+        if taxid and t and t != 'NA':
+            try:
+                time_of[taxid] = float(t)
+            except ValueError:
+                pass
+    return time_of
+
+
+def conn_collect(dirpath, taxdump, timeline=None):
+    """Compute panel B/C statistics and build the panel A tree structure and chords."""
+    rec_egt = rec_hgt = don_egt = don_hgt = unresolved = 0
+    panelC = defaultdict(Counter)
+    chord = defaultdict(Counter)          # Phylum-level group -> receptor node -> count.
+    donor_sub = defaultdict(Counter)      # Donor kingdom -> phylum-level group -> count.
+    donor_sub3 = defaultdict(lambda: defaultdict(Counter))  # Kingdom -> phylum-level group -> third segment -> count.
+    parent_of_sub = {}                     # Phylum-level group -> donor kingdom.
+    species_taxid = {}
+
+    for f in glob.glob(os.path.join(dirpath, '*_dir', 'HGT_final_info.txt')):
+        sp = os.path.basename(os.path.dirname(f)).replace('_dir', '')
+        with open(f) as fh:
+            for line in fh:
+                if line.startswith('#'):
+                    continue
+                p = line.rstrip('\n').split('\t')
+                if len(p) < 8:
+                    continue
+                role, dnode, rnode = p[2], p[3], p[5].strip()
+                if '@@' in p[0] and sp not in species_taxid:
+                    species_taxid[sp] = p[0].split('@@')[-1].strip()
+                kgd = conn_kingdom(dnode)
+                rkey = rnode.split('.')[-1] if rnode else 'NA'
+                if role == 'asReceptor':
+                    if conn_node_is_egt(dnode):
+                        rec_egt += 1
+                    else:
+                        rec_hgt += 1
+                    panelC[rkey][kgd] += 1
+                    sub, sub3 = conn_donor_sublevel(dnode, kgd)
+                    if sub and kgd in CONN_DONOR_TAXID and sub not in CONN_SUB_SKIP:
+                        donor_sub[kgd][sub] += 1
+                        parent_of_sub[sub] = kgd
+                        chord[sub][rkey] += 1
+                        if sub3 and sub3 != sub and sub3 not in CONN_SUB_SKIP:
+                            donor_sub3[kgd][sub][sub3] += 1
+                elif role == 'asDonor':
+                    if conn_node_is_egt(rnode):
+                        don_egt += 1
+                    else:
+                        don_hgt += 1
+                else:
+                    unresolved += 1
+
+    # ---- Tree structure, rectangular-tree pixel coordinates, and chord links ----
+    tree_nodes, tree_links, chord_links = [], [], []
+    max_t = 4290.0  # Time-axis upper bound in millions of years; default 4.29 billion years.
+    time_ticks = []  # Time-axis ticks.
+    # Layout anchors: the frontend scales tree height as y' = pad_top + (y - pad_top) * s; ticks use the same mapping.
+    layout_info = {'pad_top': 50, 'pad_bottom': 280, 'plot_h': 570, 'width': 2100, 'height': 900}
+    if taxdump and os.path.isfile(os.path.join(taxdump, 'nodes.dmp')):
+        parent_of, rank_of = parse_nodes(os.path.join(taxdump, 'nodes.dmp'))
+        name_of = parse_names(os.path.join(taxdump, 'names.dmp')) if \
+            os.path.isfile(os.path.join(taxdump, 'names.dmp')) else {}
+        time_of = parse_timeline(timeline)
+
+        # Name -> taxid across all name classes, enabling donor-phylum lookup through old-name synonyms.
+        name2tx = {}
+        for line in open(os.path.join(taxdump, 'names.dmp')):
+            parts = line.rstrip('\n').split('\t|\t')
+            if len(parts) < 4:
+                continue
+            t, nm = parts[0].strip(), parts[1].strip()
+            if t and nm:
+                name2tx.setdefault(nm, t)
+        # Reverse parent lookup: parent -> [children].
+        children_of = defaultdict(list)
+        for t, pa in parent_of.items():
+            if pa:
+                children_of[pa].append(t)
+
+        # Manual aliases for renamed NCBI taxa: old name -> taxid.
+        SUB_TAXID_OVERRIDE = {
+            'Firmicutes': '1239',                 # Current NCBI name: Bacillota.
+            'Terrabacteria_group': '1783272',
+            'Bacteroidetes/Chlorobi_group': '68336',  # FCB group
+        }
+
+        def resolve_sub_taxid(sub):
+            if sub in SUB_TAXID_OVERRIDE:
+                return SUB_TAXID_OVERRIDE[sub]
+            tx = name2tx.get(sub)
+            if tx and rank_of.get(tx) in ('phylum', 'superphylum', 'kingdom', 'clade'):
+                return tx
+            # Retry normalized names by replacing underscores with spaces, e.g. Candidatus_xxx.
+            alt = sub.replace('_', ' ')
+            tx = name2tx.get(alt)
+            if tx:
+                return tx
+            return None
+
+        labels = {tx: sp for sp, tx in species_taxid.items()}
+        labels.update({tx: name for name, tx in CONN_DONOR_TAXID.items()})
+
+        def path_to_root(taxid):
+            path, cur, seen = [], taxid, set()
+            while cur and cur not in seen:
+                seen.add(cur)
+                path.append(cur)
+                if cur == '1':
+                    break
+                cur = parent_of.get(cur)
+                if cur is None:
+                    break
+            return path
+
+        from ete3 import Tree as ETree
+        nodes = {}
+        def get(taxid):
+            if taxid not in nodes:
+                nm = labels.get(taxid) or name_of.get(taxid, taxid)
+                rk = rank_of.get(taxid, '')
+                if taxid not in labels and rk:
+                    nm = f'{rk}|{nm}'
+                node = ETree(name=nm)
+                node.add_feature('taxid', taxid)
+                nodes[taxid] = node
+            return nodes[taxid]
+
+        # Resolve donor phylum names to taxids and expand actual NCBI kingdom -> phylum -> class -> order -> family -> genus -> species paths.
+        TOP_N_SUB = 10
+        sub_names = set()
+        sub_taxid_map = {}
+        for kgd, subs in donor_sub.items():
+            for sub, _cnt in subs.most_common(TOP_N_SUB):
+                tx = resolve_sub_taxid(sub)
+                if tx:
+                    sub_names.add(sub)
+                    sub_taxid_map[sub] = tx
+
+        # Display donor phylum names rather than current NCBI names so chord source labels match.
+        for sub, tx in sub_taxid_map.items():
+            labels[tx] = sub
+
+        # all_taxids includes species, donor kingdoms, and donor phyla; path_to_root restores intermediate groups.
+        all_taxids = list(species_taxid.values()) + list(CONN_DONOR_TAXID.values()) + list(sub_taxid_map.values())
+        for sp in all_taxids:
+            path = list(reversed(path_to_root(sp)))
+            for i in range(len(path) - 1):
+                parent, child = get(path[i]), get(path[i + 1])
+                if child.up is None:
+                    parent.add_child(child)
+
+        # Recursively expand the actual NCBI descendants of each phylum: class -> order -> family -> genus -> species.
+        MAX_CHILDREN = [3, 2, 1, 1, 1]  # Child counts at each class/order/family/genus/species level.
+        branch_names = set()
+        branch_parent = {}
+
+        def attach_subtree(parent_node, taxid, level, kgd):
+            if level >= len(MAX_CHILDREN):
+                return
+            kids = [c for c in children_of.get(taxid, [])
+                    if name_of.get(c) and rank_of.get(c) not in ('no rank', '')]
+            kids.sort(key=lambda x: int(x) if x.isdigit() else 0)
+            for c in kids[:MAX_CHILDREN[level]]:
+                cn = get(c)
+                if cn.up is None:
+                    parent_node.add_child(cn)
+                    if level == 0:  # Label class nodes only; show order/family/genus/species as small circles.
+                        sn = cn.name.split('|')[-1] if '|' in cn.name else cn.name
+                        branch_names.add(sn)
+                        branch_parent[sn] = kgd
+                attach_subtree(cn, c, level + 1, kgd)
+
+        for sub, tx in sub_taxid_map.items():
+            sub_node = nodes.get(tx)
+            kgd = parent_of_sub.get(sub, '')
+            if sub_node is not None:
+                attach_subtree(sub_node, tx, 0, kgd)
+
+        root = nodes.get('1')
+        if root:
+            max_depth = root.get_farthest_leaf()[1]
+
+            def depth_of(n):
+                d = 0
+                while n.up:
+                    d += 1
+                    n = n.up
+                return d
+
+            # Species -> phylum (Glaucophyta/Rhodophyta/Viridiplantae).
+            species_phylum_map = {}
+            for sp, tx in species_taxid.items():
+                ph = None
+                for t in path_to_root(tx):
+                    for pname, pt in CONN_PHYLUM_TAXID.items():
+                        if t == pt:
+                            ph = pname
+                            break
+                    if ph:
+                        break
+                species_phylum_map[sp] = ph
+
+            meta = {}
+            donor_sub_list = {kgd: [s for s, _ in subs.most_common(TOP_N_SUB)]
+                              for kgd, subs in donor_sub.items()}
+
+            # Rectangular tree: root above, leaves below; arrange leaves horizontally in traversal order.
+            # Logical coordinates: leaf lx is its traversal index and ly=0; internal lx is the mean child x,
+            # and ly is subtree height. Map these linearly to SVG pixels on emission (graph layout="none").
+            leaves = root.get_leaves()
+            # Give phylum leaves 2.5 times the horizontal space to prevent long labels from overlapping.
+            SUB_LEAF_W = 2.5
+            leaf_x = {}
+            cum = 0.0
+            for lf in leaves:
+                w = SUB_LEAF_W if lf.name in sub_names else 1.0
+                leaf_x[lf.name] = cum + w / 2.0
+                cum += w
+            total_w = cum
+
+            # Time calibration: leaves are present-day (0); TimeLine nodes anchor divergence times.
+            # Interpolate other nodes between their nearest dated ancestor and dated descendant.
+            def compute_times(r):
+                for n in r.traverse('postorder'):
+                    tx = getattr(n, 'taxid', '')
+                    if n.is_leaf():
+                        n.add_feature('desc_time', 0.0)
+                        n.add_feature('desc_dist', 0)
+                    elif tx in time_of:
+                        n.add_feature('desc_time', time_of[tx])
+                        n.add_feature('desc_dist', 0)
+                    else:
+                        best = min(n.get_children(),
+                                   key=lambda c: getattr(c, 'desc_dist', 10**9))
+                        n.add_feature('desc_time', getattr(best, 'desc_time', 0.0))
+                        n.add_feature('desc_dist', getattr(best, 'desc_dist', 0) + 1)
+                for n in r.traverse('preorder'):
+                    tx = getattr(n, 'taxid', '')
+                    if n.is_root():
+                        at = time_of.get(tx, getattr(n, 'desc_time', 4290.0))
+                        n.add_feature('anc_time', at)
+                        n.add_feature('anc_dist', 0)
+                    elif tx in time_of:
+                        n.add_feature('anc_time', time_of[tx])
+                        n.add_feature('anc_dist', 0)
+                    else:
+                        n.add_feature('anc_time', getattr(n.up, 'anc_time', 0.0))
+                        n.add_feature('anc_dist', getattr(n.up, 'anc_dist', 0) + 1)
+                for n in r.traverse():
+                    tx = getattr(n, 'taxid', '')
+                    if n.is_leaf():
+                        n.add_feature('time', 0.0)
+                    elif tx in time_of:
+                        n.add_feature('time', time_of[tx])
+                    else:
+                        ad = getattr(n, 'anc_dist', 0)
+                        dd = getattr(n, 'desc_dist', 0)
+                        at = getattr(n, 'anc_time', 0.0)
+                        dt = getattr(n, 'desc_time', 0.0)
+                        if ad + dd > 0:
+                            n.add_feature('time', at + (dt - at) * ad / (ad + dd))
+                        else:
+                            n.add_feature('time', at)
+
+            compute_times(root)
+
+            max_t = getattr(root, 'time', 4290.0) or 4290.0
+
+            W, H = 2100, 900
+            PADL, PADR, PADT, PADB = 90, 70, 50, 280
+            plotW = W - PADL - PADR
+            plotH = H - PADT - PADB
+
+            def px_of(lx):
+                return PADL + (lx / max(0.001, total_w)) * plotW
+
+            def py_of(t):
+                return PADT + ((max_t - t) / max_t) * plotH
+
+            def assign(n):
+                nm = n.name
+                d = depth_of(n)
+                if n.is_leaf():
+                    meta[nm] = (d, leaf_x[nm], 0.0)
+                else:
+                    children = n.get_children()
+                    for c in children:
+                        assign(c)
+                    lx = sum(meta[c.name][1] for c in children) / len(children)
+                    meta[nm] = (d, lx, getattr(n, 'time', 0.0))
+
+            assign(root)
+
+            # Time ticks every 0.5 Ga (500 million years): ga is billions of years, py its pixel y; cover the root age.
+            time_ticks = []
+            n_step = int((max_t / 100 + 4.99) // 5)  # Round up the number of 0.5 Ga steps to include the tree root.
+            for i in range(n_step + 1):
+                mya = i * 500
+                time_ticks.append({'ga': round(i * 0.5, 1),
+                                   'py': round(PADT + (max_t - mya) / max_t * plotH, 2)})
+
+            node_name_map = {}
+            sn_to_name = {}
+            layout_info = {'pad_top': PADT, 'pad_bottom': PADB, 'plot_h': plotH,
+                           'width': W, 'height': H}
+
+            def clean_sub(sn):
+                s = sn.replace('_', ' ')
+                if s.endswith(' group'):
+                    s = s[:-len(' group')]
+                return s
+
+            def emit(n):
+                nm = n.name
+                if nm not in node_name_map:
+                    d, lx, ly = meta[nm]
+                    sn = nm.split('|')[-1] if '|' in nm else nm
+                    name = 'n%d' % len(tree_nodes)
+                    tree_nodes.append({
+                        'name': name, 'sn': sn, 'full': nm,
+                        'px': round(px_of(lx), 2), 'py': round(py_of(ly), 2),
+                        'depth': d, 'leaf': n.is_leaf(),
+                        'is_donor': sn in CONN_DONOR_TAXID,
+                        'is_sub': sn in sub_names,
+                        'is_sub3': sn in branch_names,
+                        'sub_color': CONN_DONOR_COLOR.get(parent_of_sub.get(sn, branch_parent.get(sn, '')), '#ccc') if (sn in sub_names or sn in branch_names) else None,
+                        'is_phylum': sn in CONN_PHYLUM_TAXID,
+                        'display': clean_sub(sn) if (sn in sub_names or sn in branch_names) else CONN_PHYLUM_LABEL.get(sn, sn),
+                        'is_species': sn in species_taxid,
+                    })
+                    node_name_map[nm] = name
+                    sn_to_name[sn] = name
+                return node_name_map[nm]
+
+            def emit_all_nodes(n):
+                emit(n)
+                for c in n.get_children():
+                    emit_all_nodes(c)
+
+            emit_all_nodes(root)
+
+            # Render each tree edge as two straight segments through an invisible elbow.
+            by_name = {t['name']: i for i, t in enumerate(tree_nodes)}
+
+            def emit_edges(n):
+                p = tree_nodes[by_name[node_name_map[n.name]]]
+                for c in n.get_children():
+                    cc = tree_nodes[by_name[node_name_map[c.name]]]
+                    mname = 'm%d' % len(tree_nodes)
+                    tree_nodes.append({
+                        'name': mname, 'sn': '', 'full': '',
+                        'px': round(cc['px'], 2), 'py': round(p['py'], 2),
+                        'invisible': True,
+                    })
+                    tree_links.append([p['name'], mname])
+                    tree_links.append([mname, cc['name']])
+                    emit_edges(c)
+
+            emit_edges(root)
+
+            short_to_idx = defaultdict(list)
+            for t in tree_nodes:
+                if t.get('sn'):
+                    short_to_idx[t['sn']].append(t['name'])
+
+            sub_idx = {t['sn']: t['name'] for t in tree_nodes if t.get('is_sub')}
+            for sub, receivers in chord.items():
+                if sub not in sub_idx:
+                    continue
+                src = sub_idx[sub]
+                kgd = parent_of_sub.get(sub, '')
+                for rkey, val in receivers.items():
+                    tidx = None
+                    if rkey in short_to_idx:
+                        cands = [n for n in short_to_idx[rkey]
+                                 if not tree_nodes[by_name[n]].get('is_species')]
+                        tidx = cands[0] if cands else short_to_idx[rkey][0]
+                    if tidx is not None:
+                        chord_links.append({'source': src, 'target': tidx,
+                                            'value': val, 'color': CONN_DONOR_COLOR.get(kgd, '#ccc')})
+
+    return {
+        'panelB': {'donor_egt': don_egt, 'donor_hgt': don_hgt,
+                   'receptor_egt': rec_egt, 'receptor_hgt': rec_hgt, 'unresolved': unresolved},
+        'panelC': {k: dict(v) for k, v in panelC.items()},
+        'panelA': {'tree_nodes': tree_nodes, 'tree_links': tree_links,
+                   'chord_links': chord_links},
+        'donor_colors': CONN_DONOR_COLOR,
+        'time_max': max_t,
+        'time_ticks': time_ticks,
+        'layout': layout_info,
+    }
+
+
+
+def cmd_plot_connection(args):
+    """Result dirs -> donor/recipient gene-flow figure as one offline HTML file.
+
+    Panel A: rectangular tree of life + chord (line width ~ gene count, colour = donor)
+    Panel B: EGT/HGT x asDonor/asReceptor quadrants
+    Panel C: receptor node x donor kingdom stacked bars
+    """
+    data = conn_collect(args.dir, args.taxdump, getattr(args, "timeline", None))
+    pa = data["panelA"]
+    print("[INFO] panelB %s" % data["panelB"])
+    print("[INFO] panelA tree_nodes=%d tree_links=%d chord_links=%d"
+          % (len(pa["tree_nodes"]), len(pa["tree_links"]), len(pa["chord_links"])))
+    print("[INFO] panelC receptor nodes=%d" % len(data["panelC"]))
+
+    echarts_js = ""
+    if args.echarts_js and os.path.isfile(args.echarts_js):
+        echarts_js = open(args.echarts_js, encoding="utf-8").read()
+    else:
+        print("[WARN] echarts js not found, the HTML will not render offline: %s" % args.echarts_js)
+
+    jspdf_js = ""
+    jspdf_path = getattr(args, "jspdf_js", None)
+    if jspdf_path and os.path.isfile(jspdf_path):
+        jspdf_js = open(jspdf_path, encoding="utf-8").read()
+    else:
+        print("[WARN] jspdf not found, the PDF button will be disabled: %s" % jspdf_path)
+
+    html = CONN_HTML_TEMPLATE.replace("__ECHARTS_JS__", "<script>\n" + echarts_js + "\n</script>")
+    html = html.replace("__JSPDF_JS__", "<script>\n" + jspdf_js + "\n</script>")
+    html = html.replace("__DATA__", json.dumps(data, ensure_ascii=False))
+
+    out = args.out if str(args.out).endswith(".html") else str(args.out) + ".html"
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(html)
+    print("[OK] %s" % out)
+
+
+CONN_HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HGT Gene Flow — Connection</title>
+__ECHARTS_JS__
+__JSPDF_JS__
+<style>
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; margin: 24px 36px 48px 24px; }
+  h1 { font-size: 16px; }
+  .panel-title { font-size: 13px; font-weight: bold; margin: 14px 0 4px; }
+  .pa-wrap { position: relative; overflow-x: auto; }
+  #pa { width: 2100px; height: 900px; }
+  .pa-float { position: absolute; left: 70px; top: 6px; z-index: 10; display: flex; gap: 14px; align-items: center;
+              background: rgba(255,255,255,0.88); border: 1px solid #ddd; border-radius: 5px; padding: 4px 10px;
+              font-size: 11px; color: #333; }
+  .pa-float label { display: inline-flex; align-items: center; gap: 3px; }
+  .pa-float input[type=range] { width: 62px; vertical-align: middle; }
+  .pa-float input[type=color] { width: 22px; height: 18px; border: none; padding: 0; background: none; vertical-align: middle; }
+  .row { display: flex; gap: 24px; }
+  .half { flex: 1 1 0; min-width: 0; }
+  .bcol { flex: 0 0 30%; min-width: 0; }
+  .ccol { flex: 1 1 0; min-width: 0; }
+  #pb { height: 420px; }
+  #pc { height: 420px; }
+  .controls { border: 1px solid #e5e5e5; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; background: #fafafa; }
+  .ctrl-group { display: inline-block; margin-right: 22px; vertical-align: top; }
+  .ctrl-group .gtitle { font-weight: bold; font-size: 12px; color: #333; display: block; margin-bottom: 3px; }
+  .ctrl-group label { display: inline-block; margin-right: 10px; font-size: 11px; color: #555; }
+  .ctrl-group input[type=range] { vertical-align: middle; width: 80px; }
+  .ctrl-group input[type=color] { vertical-align: middle; width: 26px; height: 20px; border: none; padding: 0; background: none; }
+  .dl { margin-left: 10px; }
+  .dl button { font-size: 11px; padding: 2px 8px; margin-right: 4px; cursor: pointer;
+               border: 1px solid #bbb; border-radius: 3px; background: #fff; color: #333; }
+  .dl button:hover { background: #eef2f8; border-color: #7f9dc4; }
+</style>
+</head>
+<body>
+<h1>HGT Gene Flow across the Tree of Life (113 Archaeplastida species)</h1>
+
+<div class="panel-title">A. Donor - recipient gene flow (line width ~ gene count, line color = donor)</div>
+<div class="pa-wrap"><div id="pa"></div>
+  <div class="pa-float">
+    <label>tree <input type="color" id="treeColor" value="#666666"><input type="range" id="treeWidth" min="0.2" max="3" step="0.1" value="1.0"></label>
+    <label>height <input type="range" id="treeHeight" min="0.5" max="2.5" step="0.05" value="1.0"></label>
+    <label>chord <input type="range" id="chordWidth" min="0.3" max="3" step="0.1" value="1.0"><input type="range" id="chordOpacity" min="0.05" max="1" step="0.05" value="0.6"></label>
+    <label>font <input type="range" id="fontScale" min="0.5" max="2" step="0.05" value="1.0"></label>
+    <span class="dl"><button id="dlA-png">PNG</button><button id="dlA-pdf">PDF</button></span>
+  </div>
+</div>
+<div class="row">
+  <div class="bcol">
+    <div class="panel-title">B. EGT/HGT x asDonor/asReceptor</div>
+    <div class="controls">
+      <div class="ctrl-group">
+        <label>dEGT <input type="color" id="pieDEGT" value="#f768a1"></label>
+        <label>rEGT <input type="color" id="pieREGT" value="#67a9cf"></label>
+        <label>dHGT <input type="color" id="pieDHGT" value="#fec44f"></label>
+        <label>rHGT <input type="color" id="pieRHGT" value="#74c476"></label>
+        <label>opacity <input type="range" id="pieOpacity" min="0.05" max="1" step="0.05" value="0.9"></label>
+        <span class="dl"><button id="dlB-png">PNG</button><button id="dlB-pdf">PDF</button></span>
+      </div>
+    </div>
+    <div id="pb"></div>
+  </div>
+  <div class="ccol">
+    <div class="panel-title">C. Gene resource of kingdoms for asReceptor HGT</div>
+    <div class="controls">
+      <div class="ctrl-group">
+        <label>Bacteria <input type="color" id="barBacteria" value="#9ecae1"></label>
+        <label>CRASH <input type="color" id="barCRASH" value="#fdbb84"></label>
+        <label>Other <input type="color" id="barOther" value="#fdd0a2"></label>
+        <label>Metazoa <input type="color" id="barMetazoa" value="#a1d99b"></label>
+        <label>Fungi <input type="color" id="barFungi" value="#fdae6b"></label>
+        <label>Archaea <input type="color" id="barArchaea" value="#c6dbef"></label>
+        <label>Viruses <input type="color" id="barViruses" value="#bcbddc"></label>
+        <label>axis <input type="color" id="axisColor" value="#666666"></label>
+        <span class="dl"><button id="dlC-png">PNG</button><button id="dlC-pdf">PDF</button></span>
+      </div>
+    </div>
+    <div id="pc"></div>
+  </div>
+</div>
+
+<script>
+const DATA = __DATA__;
+const DONOR_COLOR = DATA.donor_colors;
+
+// ================= shared state =================
+const state = {
+  treeColor: '#666666', treeWidth: 1.0, treeOpacity: 0.7, treeHeight: 1.0,
+  chordWidth: 1.0, chordOpacity: 0.6,
+  fontScale: 1.0,
+  pieColors: ['#f768a1', '#67a9cf', '#fec44f', '#74c476'],
+  pieOpacity: 0.9,
+  barColors: { Bacteria: '#9ecae1', Chromalveolata: '#fdbb84', Other_Euk: '#fdd0a2',
+               Metazoa: '#a1d99b', Fungi: '#fdae6b', Archaea: '#c6dbef', Viruses: '#bcbddc' },
+  axisColor: '#666666',
+};
+
+function bindColor(id, key, subkey, cb) {
+  document.getElementById(id).addEventListener('input', e => {
+    if (subkey) state[key][subkey] = e.target.value; else state[key] = e.target.value;
+    cb();
+  });
+}
+function bindNum(id, key, isFloat, cb) {
+  document.getElementById(id).addEventListener('input', e => {
+    state[key] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value);
+    cb();
+  });
+}
+
+// PNG / PDF download for one chart; PDF page size follows the chart size.
+// setup()/restore() optionally swap in a roomier option while exporting, so
+// long labels are not clipped in the downloaded file (display stays untouched).
+function registerDownload(prefix, chart, filebase, setup, restore) {
+  const png = document.getElementById(prefix + '-png');
+  const pdf = document.getElementById(prefix + '-pdf');
+  const dataUrl = () => chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' });
+  const exported = fn => {
+    if (setup) chart.setOption(setup());
+    const out = fn();
+    if (restore) chart.setOption(restore());
+    return out;
+  };
+  if (png) {
+    png.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = exported(dataUrl);
+      a.download = filebase + '.png';
+      a.click();
+    });
+  }
+  if (pdf) {
+    if (!window.jspdf) { pdf.disabled = true; pdf.title = 'jspdf not embedded'; return; }
+    pdf.addEventListener('click', () => {
+      const w = chart.getWidth(), h = chart.getHeight();
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: w > h ? 'landscape' : 'portrait', unit: 'px', format: [w, h] });
+      doc.addImage(exported(dataUrl), 'PNG', 0, 0, w, h);
+      doc.save(filebase + '.pdf');
+    });
+  }
+}
+
+// ================= Panel A: rectangular tree + chord =================
+(function () {
+  const A = DATA.panelA;
+  const LAY = DATA.layout || { pad_top: 50, plot_h: 570, pad_bottom: 280, width: 2100, height: 900 };
+  const ticks = DATA.time_ticks || [];
+  // The Ga ruler is a real yAxis of the SAME cartesian system the tree lives in,
+  // so tree and ruler cannot drift apart: py is used directly as the y value and
+  // the axis label converts py back to Ga. Stretching the canvas rescales both.
+  const yBottom = ticks.length ? ticks[0].py : LAY.pad_top + LAY.plot_h;   // 0 Ga
+  const stepPx = ticks.length > 1 ? (ticks[0].py - ticks[1].py) : 66.43;   // 0.5 Ga in py
+  const yTop = ticks.length ? ticks[ticks.length - 1].py : LAY.pad_top;
+  const gaOfPy = py => (yBottom - py) / stepPx * 0.5;
+  const baseNodes = A.tree_nodes.map(t => ({
+    name: t.name, value: [t.px, t.py], px: t.px, py: t.py,
+    sn: t.sn, display: t.display || t.sn, invisible: !!t.invisible,
+    labelSize: (t.is_sub ? 11 : (t.is_sub3 ? 9 : 12)),
+    symbolSize: t.invisible ? 0 : (t.is_donor ? 26 : (t.is_sub ? 13 : (t.is_phylum ? 22 : (t.is_species ? 4 : (t.is_sub3 ? 8 : 6))))),
+    itemStyle: { color: t.invisible ? 'transparent' : (t.is_donor ? (DONOR_COLOR[t.sn] || '#ccc') : (t.is_sub ? (t.sub_color || '#ccc') : (t.is_sub3 ? (t.sub_color || '#ccc') : (t.is_phylum ? '#31a354' : (t.is_species ? '#2b8cbe' : '#999'))))) },
+    label: { show: !t.invisible && (t.is_donor || t.is_phylum || t.is_sub || t.is_sub3), fontWeight: 'bold', formatter: t.display || t.sn, rotate: (t.is_sub || t.is_sub3) ? -90 : 0, position: (t.is_sub || t.is_sub3) ? 'bottom' : 'right', distance: t.is_sub ? 12 : (t.is_sub3 ? 10 : 6) },
+  }));
+  // rebuilt on every redraw so fontScale takes effect
+  const scaledNodes = () => baseNodes.map(n => Object.assign({}, n, {
+    label: Object.assign({}, n.label, { fontSize: n.labelSize * state.fontScale }),
+  }));
+  const maxV = Math.max(...A.chord_links.map(l => l.value));
+
+  const chart = echarts.init(document.getElementById('pa'));
+  function buildOption() {
+    // tree edges: 2 straight segments per edge via an invisible elbow -> right angle
+    const treeEdges = A.tree_links.map(l => ({
+      source: l[0], target: l[1],
+      lineStyle: { color: state.treeColor, width: state.treeWidth, opacity: state.treeOpacity, curveness: 0 },
+    }));
+    // chord: curves (source -> control -> target)
+    const chordEdges = A.chord_links.map(l => ({
+      source: l.source, target: l.target, value: l.value,
+      lineStyle: {
+        color: l.color, opacity: state.chordOpacity,
+        width: (0.8 + Math.sqrt(l.value / maxV) * 9) * state.chordWidth,
+        curveness: 0.28,
+      },
+    }));
+    return {
+      grid: { left: 62, right: 8, top: 8, bottom: LAY.pad_bottom, containLabel: false },
+      xAxis: { type: 'value', min: 0, max: LAY.width, show: false },
+      yAxis: {
+        type: 'value', inverse: true, min: yTop, max: yBottom,
+        interval: stepPx, name: 'Ga', nameLocation: 'end', nameGap: 12,
+        nameTextStyle: { color: '#666', fontSize: 10, fontWeight: 'bold' },
+        axisLine: { lineStyle: { color: '#999' } },
+        axisTick: { show: true, lineStyle: { color: '#999' } },
+        splitLine: { show: false },
+        axisLabel: { color: '#666', fontSize: 9, formatter: v => gaOfPy(v).toFixed(1) },
+      },
+      tooltip: { formatter: p => {
+        if (p.dataType === 'edge') {
+          const disp = n => { const nd = baseNodes.find(x => x.name === n); return nd ? (nd.display || nd.sn) : n; };
+          return disp(p.data.source) + ' -> ' + disp(p.data.target) + (p.data.value ? '<br>' + p.data.value + ' genes' : '');
+        }
+        return (p.data.display || p.data.sn || p.name) + '<br>' + gaOfPy(p.data.py).toFixed(2) + ' Ga';
+      }},
+      series: [
+        {
+          type: 'graph', coordinateSystem: 'cartesian2d', data: scaledNodes(),
+          links: treeEdges.concat(chordEdges),
+          edgeSymbol: ['none', 'none'],
+          emphasis: { focus: 'adjacency', lineStyle: { width: 7, opacity: 1 } },
+        },
+      ],
+    };
+  }
+  chart.setOption(buildOption());
+  // Only the canvas height changes: tree and Ga axis live in one cartesian system,
+  // so both rescale together and the ruler stays glued to branch length.
+  function applyTreeHeight() {
+    const h = Math.round((LAY.height - LAY.pad_bottom) * state.treeHeight + LAY.pad_bottom);
+    document.getElementById('pa').style.height = h + 'px';
+    chart.resize();
+  }
+  bindColor('treeColor', 'treeColor', null, () => chart.setOption(buildOption()));
+  bindNum('treeWidth', 'treeWidth', true, () => chart.setOption(buildOption()));
+  bindNum('treeHeight', 'treeHeight', true, applyTreeHeight);
+  registerDownload('dlA', chart, 'connection_panelA');
+  bindNum('chordWidth', 'chordWidth', true, () => chart.setOption(buildOption()));
+  bindNum('chordOpacity', 'chordOpacity', true, () => chart.setOption(buildOption()));
+  bindNum('fontScale', 'fontScale', true, () => chart.setOption(buildOption()));
+})();
+
+// ================= Panel B: round 4-sector pie =================
+(function () {
+  const b = DATA.panelB;
+  const total = b.donor_egt + b.donor_hgt + b.receptor_egt + b.receptor_hgt;
+  const pct = v => total ? (100 * v / total).toFixed(2) + '%' : '0%';
+  const rows = [
+    { name: 'asDonor EGT', gene: b.donor_egt, idx: 0 },
+    { name: 'asReceptor EGT', gene: b.receptor_egt, idx: 1 },
+    { name: 'asDonor HGT', gene: b.donor_hgt, idx: 2 },
+    { name: 'asReceptor HGT', gene: b.receptor_hgt, idx: 3 },
+  ];
+  const chart = echarts.init(document.getElementById('pb'));
+  function buildOption(wide) {
+    return {
+      title: { text: 'EGT / HGT  x  asDonor / asReceptor   (resolved directions)', subtext: (b.unresolved || 0) + ' candidates with unresolved direction excluded', left: 'center', top: 4, textStyle: { fontSize: 13 } },
+      tooltip: { formatter: p => p.data.name + '<br>' + pct(p.data.gene) + ' (' + p.data.gene.toLocaleString() + ' genes)' },
+      series: [{
+        type: 'pie', radius: wide ? ['26%', '56%'] : ['38%', '72%'], center: ['50%', '54%'],
+        startAngle: 45, clockwise: true,
+        label: wide
+          ? { show: true, overflow: 'none', alignTo: 'edge', edgeDistance: 16, formatter: p => p.data.name + '\n' + pct(p.data.gene), fontSize: 11, lineHeight: 15 }
+          : { show: true, overflow: 'none', formatter: p => p.data.name + '\n' + pct(p.data.gene), fontSize: 11, lineHeight: 15 },
+        labelLine: wide ? { show: true, length: 12, length2: 16 } : { show: false },
+        itemStyle: { opacity: state.pieOpacity },
+        emphasis: { scale: true, scaleSize: 6 },
+        data: rows.map(r => ({ name: r.name, value: r.gene, gene: r.gene, itemStyle: { color: state.pieColors[r.idx] } })),
+      }],
+    };
+  }
+  chart.setOption(buildOption());
+  const ids = ['pieDEGT', 'pieREGT', 'pieDHGT', 'pieRHGT'];
+  ids.forEach((id, i) => {
+    document.getElementById(id).addEventListener('input', e => {
+      state.pieColors[i] = e.target.value;
+      chart.setOption(buildOption());
+    });
+  });
+  bindNum('pieOpacity', 'pieOpacity', true, () => chart.setOption(buildOption()));
+  registerDownload('dlB', chart, 'connection_panelB', () => buildOption(true), () => buildOption(false));
+})();
+
+// ================= Panel C: stacked horizontal bars =================
+(function () {
+  const pc = DATA.panelC;
+  const nodes = Object.keys(pc).sort((a, b) => sum(pc[b]) - sum(pc[a])).slice(0, 15);
+  const kingdoms = ['Bacteria', 'Chromalveolata', 'Other_Euk', 'Metazoa', 'Fungi', 'Archaea', 'Viruses'];
+  function sum(o) { return Object.values(o).reduce((a, b) => a + b, 0); }
+  const chart = echarts.init(document.getElementById('pc'));
+  function buildOption(wide) {
+    const series = kingdoms.map(k => ({
+      name: k, type: 'bar', stack: 'total',
+      data: nodes.map(n => pc[n][k] || 0),
+      itemStyle: { color: state.barColors[k] },
+    }));
+    return {
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      legend: { bottom: 0, textStyle: { fontSize: 11 } },
+      grid: wide ? { left: 220, right: 60, top: 20, bottom: 64 } : { left: 130, right: 30, top: 20, bottom: 40 },
+      xAxis: { type: 'value', name: 'Gene Count', axisLine: { lineStyle: { color: state.axisColor } }, axisLabel: { color: state.axisColor } },
+      yAxis: { type: 'category', data: nodes, axisLabel: { fontSize: 11, color: state.axisColor, overflow: 'none' }, axisLine: { lineStyle: { color: state.axisColor } } },
+      series: series,
+    };
+  }
+  chart.setOption(buildOption());
+  const barMap = { barBacteria: 'Bacteria', barCRASH: 'Chromalveolata', barOther: 'Other_Euk',
+                   barMetazoa: 'Metazoa', barFungi: 'Fungi', barArchaea: 'Archaea', barViruses: 'Viruses' };
+  Object.entries(barMap).forEach(([id, k]) => bindColor(id, 'barColors', k, () => chart.setOption(buildOption())));
+  registerDownload('dlC', chart, 'connection_panelC', () => buildOption(true), () => buildOption(false));
+  bindColor('axisColor', 'axisColor', null, () => chart.setOption(buildOption()));
+})();
+</script>
+</body>
+</html>
+"""
+
+# ---------------------------------------------------------------------------
+# Skill layer: user-facing entry (maps 1:1 onto a future web form)
+#   acrossgenomes --source <allresultdir> --target all --skill distribution
+# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# skill 'splittree': species x OG1157 distribution -> split network.
+#   neighbor-net (Bryant & Moulton 2004) and split decomposition (Bandelt & Dress
+#   1992), rendered as an offline interactive HTML. Splits are drawn as chords
+#   between arc midpoints of a circular ordering of the species.
+# ---------------------------------------------------------------------------
+
+
+def _jaccard_distances(matrix):
+    """Species x group 0/1 matrix -> species x species Jaccard distance."""
+    m = np.asarray(matrix, dtype=float)
+    n = m.shape[0]
+    if n == 0:
+        return np.zeros((0, 0))
+    inter = m @ m.T
+    sums = m.sum(axis=1, keepdims=True)
+    union = sums + sums.T - inter
+    with np.errstate(divide='ignore', invalid='ignore'):
+        d = 1.0 - inter / union
+    d = np.nan_to_num(d, nan=0.0, posinf=0.0, neginf=0.0)
+    np.fill_diagonal(d, 0.0)
+    return (d + d.T) / 2.0
+
+
+def _agglomerate(d):
+    """NJ-style agglomeration restricted to adjacent clusters -> circular ordering."""
+    n = d.shape[0]
+    dd = {i: {j: float(d[i, j]) for j in range(n)} for i in range(n)}
+    clusters = {i: [i] for i in range(n)}
+    order = list(range(n))
+    nid = n
+    m = n
+    while m > 3:
+        r = {i: sum(dd[i].values()) for i in order}
+        bq = float('inf')
+        bk = None
+        for k in range(m):
+            i = order[k]
+            j = order[(k + 1) % m]
+            q = (m - 2) * dd[i][j] - r[i] - r[j]
+            if q < bq:
+                bq = q
+                bk = k
+        k = bk
+        i = order[k]
+        j = order[(k + 1) % m]
+        u = nid
+        nid += 1
+        clusters[u] = clusters[i] + clusters[j]
+        dd[u] = {}
+        for x in order:
+            if x in (i, j):
+                continue
+            dux = (dd[i][x] + dd[j][x] - dd[i][j]) / 2.0
+            dd[u][x] = dux
+            dd[x][u] = dux
+        for x in order:
+            dd[x].pop(i, None)
+            dd[x].pop(j, None)
+        dd.pop(i, None)
+        dd.pop(j, None)
+        if k == m - 1:
+            order = [u] + order[1:m - 1]
+        else:
+            order = order[:k] + [u] + order[k + 2:]
+        m -= 1
+    circ = []
+    for cid in order:
+        circ.extend(clusters[cid])
+    return circ
+
+
+def _circular_splits(circ):
+    """All distinct circular splits of a circular ordering (one side as frozenset)."""
+    n = len(circ)
+    seen = set()
+    splits = []
+    for i in range(n):
+        for k in range(1, n // 2 + 1):
+            seg = [circ[(i + t) % n] for t in range(k)]
+            a = tuple(sorted(seg))
+            b = tuple(sorted(frozenset(circ) - frozenset(a)))
+            key = min(a, b)
+            if key in seen:
+                continue
+            seen.add(key)
+            splits.append(frozenset(a))
+    return splits
+
+
+def _fit_split_weights(d, circ, splits):
+    """Non-negative least squares: decompose the distance matrix into split weights."""
+    n = d.shape[0]
+    pairs = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    y = np.array([d[circ[i], circ[j]] for i, j in pairs], dtype=float)
+    x = np.zeros((len(pairs), len(splits)))
+    for c, s in enumerate(splits):
+        for r, (i, j) in enumerate(pairs):
+            ti, tj = circ[i], circ[j]
+            if (ti in s) != (tj in s):
+                x[r, c] = 1.0
+    w, _ = nnls(x, y)
+    return w
+
+
+def neighbor_net(d):
+    """Distance matrix -> (circular_order, splits, weights)."""
+    circ = _agglomerate(np.asarray(d, dtype=float))
+    splits = _circular_splits(circ)
+    w = _fit_split_weights(np.asarray(d, dtype=float), circ, splits)
+    return circ, splits, w
+
+
+def _isolation_index(d):
+    """Bandelt-Dress isolation index alpha(i,j) for every pair (n x n)."""
+    n = d.shape[0]
+    a = np.zeros((n, n))
+    for i in range(n):
+        for j in range(i + 1, n):
+            mask = np.ones(n, dtype=bool)
+            mask[[i, j]] = False
+            k = np.arange(n)[mask]
+            if k.size < 2:
+                continue
+            dsub = d[np.ix_(k, k)]
+            dij = d[i, j]
+            dik = d[i, k]
+            djk = d[j, k]
+            # alpha(i,j) = 1/2 max(0, min_{k!=l} d(i,k)+d(j,l)-d(i,j)-d(k,l))
+            a_mat = dik[:, None] + djk[None, :] - dij - dsub
+            np.fill_diagonal(a_mat, np.inf)
+            a[i, j] = a[j, i] = 0.5 * max(0.0, a_mat.min())
+    return a
+
+
+def split_decomposition(d):
+    """Distance matrix -> [(side frozenset, weight)] (isolation index + single-linkage).
+
+    Bandelt-Dress split decomposition. The exact recursive algorithm is subtle;
+    this uses the isolation index as an edge weight and extracts splits via
+    single-linkage agglomeration, which recovers the internal split of a tree and
+    yields reasonable split networks on real data.
+    """
+    d = np.asarray(d, dtype=float)
+    n = d.shape[0]
+    alpha = _isolation_index(d)
+    edges = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            if alpha[i, j] > 1e-9:
+                edges.append((float(alpha[i, j]), i, j))
+    edges.sort(key=lambda e: -e[0])
+    parent = list(range(n))
+    size = [1] * n
+    members = [{i} for i in range(n)]
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    splits = []
+    for w, i, j in edges:
+        a = find(i)
+        b = find(j)
+        if a == b:
+            continue
+        if size[a] < size[b]:
+            a, b = b, a
+        parent[b] = a
+        size[a] += size[b]
+        members[a] |= members[b]
+        if 1 <= len(members[a]) < n:
+            splits.append((frozenset(members[a]), w))
+    seen = set()
+    out = []
+    for s, w in splits:
+        a = tuple(sorted(s))
+        b = tuple(sorted(frozenset(range(n)) - frozenset(a)))
+        key = min(a, b)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((frozenset(a), w))
+    return out
+
+
+def collect_splittree(source, species, genetype, hgtsource=None):
+    """Build the species x OG1157 0/1 matrix.
+
+    genetype 'HGT' reads HGT_final_info.txt (asReceptor rows only). genetype
+    'CORE' is not wired yet: core genes (coregene/core_ids.txt) carry no og1157
+    term in the allresultdir, so its data source must be decided first.
+    hgtsource 'prok'/'euk' filters by donor kingdom (only for genetype 'HGT').
+    """
+    species_ogs = {}
+    for sp in species:
+        info = os.path.join(source, sp + "_dir", "HGT_final_info.txt")
+        hgtinfo = read_hgtinfo(info) if os.path.isfile(info) else {}
+        ogs = set()
+        for (_hid, (_sf, donor, og)) in hgtinfo.items():
+            if not og:
+                continue
+            if genetype == "HGT":
+                if hgtsource:
+                    cat = donor_category(donor)
+                    if hgtsource == "prok" and cat != "prokaryote":
+                        continue
+                    if hgtsource == "euk" and cat != "eukaryote":
+                        continue
+                ogs.add(og)
+            elif genetype == "CORE":
+                raise SystemExit(
+                    "[ERR] genetype=CORE is not wired yet: core genes (coregene/core_ids.txt) "
+                    "have no og1157 term in the allresultdir; decide the data source first")
+        species_ogs[sp] = ogs
+    og_order = sorted({og for ogs in species_ogs.values() for og in ogs})
+    matrix = [[1 if og in species_ogs[sp] else 0 for og in og_order]
+              for sp in species]
+    return species, og_order, matrix
+
+
+def _circ_mean(angles):
+    x = sum(math.cos(a) for a in angles)
+    y = sum(math.sin(a) for a in angles)
+    return math.atan2(y, x)
+
+
+def layout_splittree(circ, splits, weights, names):
+    """Return (nodes, links) for an echarts graph series.
+
+    Species sit on the outer circle (circular order); each nontrivial split is a
+    chord between its two arc midpoints, drawn between invisible internal nodes.
+    """
+    n = len(circ)
+    r = 100.0
+    ri = r * 0.80
+    nodes = []
+    idx_of = {t: i for i, t in enumerate(circ)}
+    for i, t in enumerate(circ):
+        a = 2 * math.pi * i / n
+        nodes.append({
+            'name': names[t], 'x': r * math.cos(a), 'y': r * math.sin(a),
+            'symbolSize': 10, 'category': 0,
+        })
+    links = []
+    for si, (s, w) in enumerate(zip(splits, weights)):
+        if w <= 1e-8:
+            continue
+        k = len(s)
+        if k <= 1 or k >= n - 1:
+            continue
+        other = set(circ) - set(s)
+        a_a = _circ_mean([2 * math.pi * idx_of[t] / n for t in s])
+        a_b = _circ_mean([2 * math.pi * idx_of[t] / n for t in other])
+        n_a = '__s%d_A' % si
+        n_b = '__s%d_B' % si
+        nodes.append({'name': n_a, 'x': ri * math.cos(a_a), 'y': ri * math.sin(a_a),
+                      'symbolSize': 1, 'category': 1, 'symbol': 'none'})
+        nodes.append({'name': n_b, 'x': ri * math.cos(a_b), 'y': ri * math.sin(a_b),
+                      'symbolSize': 1, 'category': 1, 'symbol': 'none'})
+        links.append({'source': n_a, 'target': n_b, 'weight': round(float(w), 4)})
+    return nodes, links
+
+
+SKILLS = {
+    "distribution": "Species tree + HGT presence matrix + histogram combined figure "
+                    "(static PNG/SVG + interactive HTML)",
+    "codonadaptation": "Codon usage adaptation over time: one violin per receptor node, "
+                     "Pr/Eu groups, with correlation fit (interactive HTML)",
+    "connection": "Donor -> recipient gene flow across the tree of life: rectangular life "
+                  "tree + chord, EGT/HGT x asDonor/asReceptor quadrants, receptor node x "
+                  "donor kingdom stacked bars (interactive HTML)",
+    "splittree": "Species x OG1157 gene-distribution split network "
+                 "(neighbor-net / split decomposition, interactive HTML)",
+}
+
+
+def list_all_species(source):
+    """All species under --source, detected by <species>_dir/ directories."""
+    if not os.path.isdir(source):
+        raise SystemExit(f"[ERR] --source is not a directory: {source}")
+    sp = sorted(d[:-4] for d in os.listdir(source)
+                if d.endswith("_dir") and os.path.isdir(os.path.join(source, d)))
+    if not sp:
+        raise SystemExit(
+            f"[ERR] no <species>_dir directory found under --source: {source}\n"
+            f"      expected layout: <source>/<species>_dir/  (+ optional <species>.gene_type.txt)")
+    return sp
+
+
+def resolve_targets(source, target):
+    """--target all | comma-separated species | path to a list file (one per line)."""
+    all_sp = list_all_species(source)
+    if target is None or str(target).strip().lower() == "all":
+        return all_sp, all_sp
+    if os.path.isfile(target):
+        want = [l.strip() for l in open(target) if l.strip() and not l.startswith("#")]
+    else:
+        want = [t.strip() for t in str(target).split(",") if t.strip()]
+    want = [w[:-4] if w.endswith("_dir") else w for w in want]
+    known = set(all_sp)
+    missing = [w for w in want if w not in known]
+    if missing:
+        raise SystemExit(
+            "[ERR] --target species not found under --source:\n  " + "\n  ".join(missing) +
+            f"\n      {len(all_sp)} species available, e.g. {all_sp[0]}")
+    keep = set(want)
+    return [s for s in all_sp if s in keep], all_sp
+
+
+def stage_source(source, species, all_species, workdir):
+    """When --target is a subset, symlink the selected entries into a staging dir.
+
+    Keeps the low-level steps unchanged: they always just read 'a directory of result dirs'.
+    """
+    if len(species) == len(all_species):
+        return source
+    stage = os.path.join(workdir, "_selected")
+    os.makedirs(stage, exist_ok=True)
+    for sp in species:
+        for name in (sp + "_dir", sp + ".gene_type.txt"):
+            src = os.path.join(source, name)
+            dst = os.path.join(stage, name)
+            if os.path.exists(src) and not os.path.lexists(dst):
+                os.symlink(os.path.abspath(src), dst)
+    print(f"[INFO] staged {len(species)} selected species -> {stage}")
+    return stage
+
+
+def skill_distribution(args, source):
+    """speciestree + matrix + histogram combined figure, all renderings."""
+    if not args.taxdump:
+        raise SystemExit("[ERR] skill 'distribution' needs --taxdump "
+                         "(NCBI taxdump directory containing nodes.dmp and names.dmp)")
+    out = args.outdir
+    tree_nwk = os.path.join(out, "speciestree.nwk")
+    base = tree_nwk.rsplit(".", 1)[0]
+    order, clade = base + ".species_order", base + ".clade_map"
+    mat = os.path.join(out, "matrix")
+
+    print("[STEP 1/4] species tree (NCBI taxonomy)")
+    cmd_make_tree(SimpleNamespace(results=source, taxids=None, taxdump=args.taxdump,
+                                  qid_name=args.qid_name, out=tree_nwk))
+
+    print("[STEP 2/4] species x group HGT matrix")
+    cmd_build_matrix(SimpleNamespace(results=source, species=order, qid_name=args.qid_name,
+                                     hgt_name=args.hgt_name, hgtinfo_name=args.hgtinfo_name,
+                                     group_by=args.group_by, hi_thresh=args.hi_thresh, out=mat))
+
+    common = dict(tree=tree_nwk, matrix=mat + ".matrix.tsv", stats=mat + ".stats.tsv",
+                  species_stats=mat + ".species_stats.tsv", clade_map=clade,
+                  species_order=order, hi_thresh=args.hi_thresh)
+
+    print("[STEP 3/4] combined figure - static PNG/SVG")
+    cmd_plot_panelA(SimpleNamespace(out=os.path.join(out, "distribution"), **common))
+
+    print("[STEP 4/4] combined figure - interactive HTML")
+    cmd_plot_html(SimpleNamespace(out=os.path.join(out, "distribution"),
+                                  echarts_js=args.echarts_js, jspdf_js=args.jspdf_js, **common))
+
+
+def skill_codonadaptation(args, source):
+    """Codon usage adaptation over time: one point per gene at its integration time."""
+    print("[STEP 1/1] codon usage adaptation scatter (one point per gene)")
+    cmd_plot_panelB(SimpleNamespace(dir=source, out=os.path.join(args.outdir, "codonadaptation"),
+                                    max_points=args.max_points, seed=args.seed,
+                                    echarts_js=args.echarts_js))
+
+
+def skill_connection(args, source):
+    """Donor -> recipient gene flow across the tree of life (tree + chord + quadrants + bars)."""
+    if not args.taxdump:
+        raise SystemExit("[ERR] skill 'connection' needs --taxdump "
+                         "(NCBI taxdump directory containing nodes.dmp and names.dmp)")
+    if not args.timeline:
+        print("[WARN] no --timeline given: panel A is drawn without the Ga time axis")
+    print("[STEP 1/1] donor-recipient gene flow (life tree + chord, quadrants, stacked bars)")
+    cmd_plot_connection(SimpleNamespace(dir=source, out=os.path.join(args.outdir, "connection"),
+                                        taxdump=args.taxdump, timeline=args.timeline,
+                                        echarts_js=args.echarts_js, jspdf_js=args.jspdf_js))
+
+
+SPLITTREE_HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SplitsTree — OG1157 distribution network</title>
+__ECHARTS_JS__
+__JSPDF_JS__
+<style>
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; margin: 24px; background: #ffffff; }
+  h1 { font-size: 16px; }
+  .sub { font-size: 12px; color: #666; margin: 4px 0 10px; }
+  .controls { border: 1px solid #e5e5e5; border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; background: #fafafa; }
+  .ctrl-group { display: inline-block; margin-right: 22px; vertical-align: top; }
+  .ctrl-group .gtitle { font-weight: bold; font-size: 12px; color: #333; display: block; margin-bottom: 3px; }
+  .ctrl-group label { display: inline-block; margin-right: 10px; font-size: 11px; color: #555; }
+  .ctrl-group input[type=range] { vertical-align: middle; width: 90px; }
+  .ctrl-group input[type=color] { vertical-align: middle; width: 26px; height: 20px; border: none; padding: 0; background: none; }
+  .dl button { font-size: 11px; padding: 2px 8px; margin-right: 4px; cursor: pointer;
+               border: 1px solid #bbb; border-radius: 3px; background: #fff; color: #333; }
+  .dl button:hover { background: #eef2f8; border-color: #7f9dc4; }
+  #chart { width: 860px; height: 860px; }
+</style>
+</head>
+<body>
+<h1>Splits network of OG1157 gene distribution</h1>
+<div class="sub" id="subtitle"></div>
+<div class="controls">
+  <div class="ctrl-group"><span class="gtitle">line</span>
+    <label>color <input type="color" id="lineColor" value="#b8860b"></label>
+    <label>width <input type="range" id="lineWidth" min="0.2" max="8" step="0.1" value="2.0"></label>
+  </div>
+  <div class="ctrl-group"><span class="gtitle">leaf node</span>
+    <label>color <input type="color" id="leafColor" value="#1d4ed8"></label>
+    <label>size <input type="range" id="leafSize" min="4" max="20" step="0.5" value="10"></label>
+  </div>
+  <span class="dl"><button id="dl-png">PNG</button><button id="dl-pdf">PDF</button></span>
+</div>
+<div id="chart"></div>
+<script>
+var DATA = __DATA__;
+var chart = echarts.init(document.getElementById('chart'));
+function render() {
+  var nodes = DATA.nodes.map(function (n) {
+    var c = (n.category === 0) ? leafColor.value : lineColor.value;
+    return {
+      name: n.name, x: n.x, y: n.y,
+      symbol: (n.category === 0) ? 'circle' : 'none',
+      symbolSize: (n.category === 0) ? parseFloat(leafSize.value) : 1,
+      itemStyle: { color: c },
+      label: { show: (n.category === 0), position: 'right', fontSize: 11, color: '#333' },
+    };
+  });
+  var links = DATA.links.map(function (l) {
+    return { source: l.source, target: l.target,
+             lineStyle: { color: lineColor.value, width: l.weight * parseFloat(lineWidth.value),
+                          curveness: 0 } };
+  });
+  chart.setOption({
+    backgroundColor: '#ffffff',
+    animation: false,
+    xAxis: { show: false, min: -130, max: 130 },
+    yAxis: { show: false, min: -130, max: 130 },
+    series: [{
+      type: 'graph', layout: 'none', roam: true,
+      data: nodes, links: links,
+      emphasis: { focus: 'adjacency' },
+    }],
+  });
+}
+function dlPNG() {
+  var url = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' });
+  var a = document.createElement('a'); a.href = url; a.download = 'splittree.png'; a.click();
+}
+function dlPDF() {
+  var url = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' });
+  var img = new Image(); img.onload = function () {
+    var doc = new jspdf.jsPDF({ orientation: 'landscape', unit: 'px', format: [img.width, img.height] });
+    doc.addImage(img, 'PNG', 0, 0, img.width, img.height);
+    doc.save('splittree.pdf');
+  }; img.src = url;
+}
+['lineColor', 'lineWidth', 'leafColor', 'leafSize'].forEach(function (id) {
+  document.getElementById(id).addEventListener('input', render);
+});
+document.getElementById('dl-png').addEventListener('click', dlPNG);
+document.getElementById('dl-pdf').addEventListener('click', dlPDF);
+document.getElementById('subtitle').textContent =
+  DATA.meta + ' — ' + DATA.n_species + ' species, ' + DATA.n_splits + ' splits';
+render();
+</script>
+</body>
+</html>
+"""
+
+
+def cmd_plot_splittree(args):
+    """Result dirs -> species x OG1157 distribution split network, offline HTML."""
+    species = sorted(d[:-4] for d in os.listdir(args.dir)
+                     if d.endswith("_dir") and os.path.isdir(os.path.join(args.dir, d)))
+    if not species:
+        raise SystemExit("[ERR] no <species>_dir under %s" % args.dir)
+    genetype = getattr(args, "genetype", "HGT")
+    hgtsource = getattr(args, "hgtsource", None)
+    treetype = getattr(args, "treetype", "neighbornet")
+    sp, _ogs, mat = collect_splittree(args.dir, species, genetype, hgtsource)
+    d = _jaccard_distances(mat)
+    if treetype == "neighbornet":
+        circ, splits, w = neighbor_net(d)
+        n_splits = int((w > 1e-8).sum())
+    elif treetype == "splitdecomp":
+        pairs = split_decomposition(d)
+        circ = list(range(len(sp)))
+        splits = [p[0] for p in pairs]
+        w = np.array([p[1] for p in pairs])
+        n_splits = len(pairs)
+    else:
+        raise SystemExit("[ERR] unknown --treetype: %s" % treetype)
+    nodes, links = layout_splittree(circ, splits, w, sp)
+    meta = "genetype=%s%s  treetype=%s" % (
+        genetype, (" hgtsource=" + hgtsource if hgtsource else ""), treetype)
+    echarts_js = open(args.echarts_js, encoding="utf-8").read() if os.path.isfile(args.echarts_js) else ""
+    jspdf_js = open(args.jspdf_js, encoding="utf-8").read() if os.path.isfile(args.jspdf_js) else ""
+    data = {"nodes": nodes, "links": links, "meta": meta,
+            "n_species": len(sp), "n_splits": n_splits}
+    html = SPLITTREE_HTML_TEMPLATE.replace("__ECHARTS_JS__", "<script>\n" + echarts_js + "\n</script>")
+    html = html.replace("__JSPDF_JS__", "<script>\n" + jspdf_js + "\n</script>")
+    html = html.replace("__DATA__", json.dumps(data, ensure_ascii=False))
+    out = args.out if str(args.out).endswith(".html") else str(args.out) + ".html"
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(html)
+    print("[OK] %s (%d species, %d splits)" % (out, len(sp), n_splits))
+
+
+def skill_splittree(args, source):
+    """Species x OG1157 gene-distribution split network (neighbor-net / split decomposition)."""
+    genetype = getattr(args, "genetype", "HGT")
+    treetype = getattr(args, "treetype", "neighbornet")
+    print("[STEP 1/1] splittree split network (genetype=%s treetype=%s)" % (genetype, treetype))
+    cmd_plot_splittree(SimpleNamespace(
+        dir=source, out=os.path.join(args.outdir, "splittree"),
+        genetype=genetype, hgtsource=getattr(args, "hgtsource", None),
+        treetype=treetype, echarts_js=args.echarts_js, jspdf_js=args.jspdf_js))
+
+
+SKILL_FUNCS = {"distribution": skill_distribution, "codonadaptation": skill_codonadaptation,
+               "connection": skill_connection, "splittree": skill_splittree}
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser(
+        prog="acrossgenomes",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Cross-genome HGT comparison (multi-species, horizontal).\n"
+                    "Compares HGT across the genomes of all species; it does NOT do the\n"
+                    "within-genome core-vs-hgt comparison (that is the 'compare' block).",
+        epilog="example:\n"
+               "  acrossgenomes --source allresultdir --target all --skill distribution\n"
+               "  acrossgenomes --source allresultdir --target all --skill codonadaptation\n"
+               "  acrossgenomes --source allresultdir --target all --skill connection \\\n"
+               "                --taxdump <db>/routinedatabase/taxdump \\\n"
+               "                --timeline <db>/routinedatabase/TimeLine.txt\n")
+    ap.add_argument("--source",
+                    help="directory holding every species result dir: <source>/<species>_dir/ "
+                         "(plus <species>.gene_type.txt when present)")
+    ap.add_argument("--target", default="all",
+                    help="species to analyse: 'all' (default), a comma-separated list, "
+                         "or a file with one species name per line")
+    ap.add_argument("--skill", choices=sorted(SKILLS),
+                    help="which comparison to run; see --list-skills")
+    ap.add_argument("--list-skills", action="store_true",
+                    help="print available skills and exit")
+    ap.add_argument("--outdir", help="output directory (default: ./acrossgenomes_<skill>)")
+    ap.add_argument("--db", help="database root; --taxdump and --timeline default to "
+                                "<db>/routinedatabase/taxdump and <db>/routinedatabase/TimeLine.txt")
+    ap.add_argument("--taxdump", help="NCBI taxdump dir (nodes.dmp + names.dmp); "
+                                     "skills 'distribution' and 'connection'. "
+                                     "overrides the value derived from --db")
+    ap.add_argument("--timeline", help="TimeLine.txt (rank name taxid timeMYA); optional, "
+                                      "draws the Ga time axis of skill 'connection'. "
+                                      "overrides the value derived from --db")
+    ap.add_argument("--group-by", default="og1157",
+                    choices=["hog", "superfamily", "og1157", "mmseqs", "auto"],
+                    help="matrix column grouping (default og1157)")
+    ap.add_argument("--hi-thresh", type=int, default=10,
+                    help="species count > this value forms the first zone (>10)")
+    ap.add_argument("--qid-name", default="Query_sequences_id.txt")
+    ap.add_argument("--hgt-name", default="HGTids.txt")
+    ap.add_argument("--hgtinfo-name", default="HGT_final_info.txt")
+    ap.add_argument("--max-points", type=int, default=8000,
+                    help="max points plotted per subplot, one point = one HGT gene (skill codonadaptation)")
+    ap.add_argument("--seed", type=int, default=42, help="RNG seed; output is reproducible")
+    ap.add_argument("--genetype", default="HGT", choices=["HGT", "CORE"],
+                    help="gene class to analyse for skill 'splittree' (default HGT)")
+    ap.add_argument("--hgtsource", default=None, choices=["prok", "euk"],
+                    help="HGT donor source for skill 'splittree' (only with --genetype HGT)")
+    ap.add_argument("--treetype", default="neighbornet", choices=["neighbornet", "splitdecomp"],
+                    help="split network algorithm for skill 'splittree' (default neighbornet)")
+    ap.add_argument("--echarts-js", default=os.path.join(here, "..", "vendor", "js", "echarts.min.en.js"))
+    ap.add_argument("--jspdf-js", default=os.path.join(here, "..", "vendor", "js", "jspdf.umd.min.js"))
+    args = ap.parse_args()
+
+    if args.hgtsource and args.genetype != "HGT":
+        ap.error("--hgtsource requires --genetype HGT (got --genetype %s)" % args.genetype)
+
+    if args.list_skills:
+        for name in sorted(SKILLS):
+            print(f"{name:16} {SKILLS[name]}")
+        return
+    if not args.source or not args.skill:
+        ap.error("--source and --skill are required (use --list-skills to see skills)")
+
+    # derive taxonomy inputs from --db unless they were given explicitly
+    if args.db:
+        # mandatory guard: same patched taxdump as the main pipeline reads
+        patch_taxdump.ensure_taxdump_patched(args.db)
+        rdb = os.path.join(args.db, "routinedatabase")
+        if not args.taxdump:
+            cand = os.path.join(rdb, "taxdump")
+            if os.path.isfile(os.path.join(cand, "nodes.dmp")):
+                args.taxdump = cand
+                print("[INFO] --taxdump from --db: %s" % cand)
+            else:
+                print("[WARN] no nodes.dmp under %s" % cand)
+        if not args.timeline:
+            cand = os.path.join(rdb, "TimeLine.txt")
+            if os.path.isfile(cand):
+                args.timeline = cand
+                print("[INFO] --timeline from --db: %s" % cand)
+            else:
+                print("[WARN] no TimeLine.txt under %s" % rdb)
+
+    args.outdir = args.outdir or os.path.join(os.getcwd(), "acrossgenomes_" + args.skill)
+    os.makedirs(args.outdir, exist_ok=True)
+
+    species, all_species = resolve_targets(args.source, args.target)
+    print(f"[INFO] skill={args.skill}  species={len(species)}/{len(all_species)}  outdir={args.outdir}")
+    source = stage_source(args.source, species, all_species, args.outdir)
+
+    SKILL_FUNCS[args.skill](args, source)
+    print(f"[DONE] {args.skill} -> {args.outdir}")
+
+
+if __name__ == "__main__":
+    main()

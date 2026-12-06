@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""flanking_blast — flanking gene homology search for HGT filtering (v3).
+
+Run the full buildtree search pipeline (scandb + hmmscan + MMseqs2 -s 5.7) for the
+upstream/downstream flanking genes of a target gene, so that inferHGT's
+run_hgt_filter can perform flanking-gene homology filtering.
+
+Two modes:
+  --protein-ids <a,b,...>   explicit list of protein IDs to search (used by
+                            inferHGT: it already knows which flanking genes
+                            lack BLAST data). No GFF parsing needed.
+  -target <id>              locate one target gene in the annotation and search
+                            its -n upstream + -n downstream flanking genes.
+
+Both modes build the flank pool and search its combined round-two database.
+They publish <nid>_2refseq_merged under filesdir/.
+
+Usage:
+  flanking_blast -fl <fasta> -gff3 <gff> -target <id> -db <db> -w <workdir> -id <taxid>
+  flanking_blast -fl <fasta> --protein-ids <a,b> -db <db> -w <workdir> -id <taxid>
+"""
+import argparse
+import csv
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import json
+
+_MAP_LOCK = threading.Lock()
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, BASE_DIR)
+from lib.flank_hits import add_sampling_options, best_hits, consensus_taxid, sampling_flags
+from lib.genomic_context import read_gene_locations
+BUILDHOG = os.path.join(BASE_DIR, 'blocks', 'buildhog')
+BUILDTREE = os.path.join(BASE_DIR, 'blocks', 'buildtree')
+
+
+def parse_args(argv):
+    ap = argparse.ArgumentParser(prog='flanking_blast', add_help=False)
+    ap.add_argument('-fl', '--file', help='protein FASTA')
+    add_sampling_options(ap)
+    ap.add_argument('-gff3')
+    ap.add_argument('-gtf')
+    ap.add_argument('-gff')
+    ap.add_argument('-target', help='target gene (n__idx@@taxid or protein_id)')
+    ap.add_argument('-db', '--database', help='HGTstart database directory')
+    ap.add_argument('-w', '--workdir', help='workdir (contains filesdir/)')
+    ap.add_argument('-id', '--taxid', type=int, help='NCBI taxonomy ID')
+    ap.add_argument('-sst', '--searchtool', default='mmseqs', help='legacy argument; flank searches use MMseqs2 -s 5.7')
+    ap.add_argument('-th', '--threads', type=int, default=4)
+    ap.add_argument('-n', '--flank', type=int, default=1, help='flanking genes per side (target mode; mirrors -flank-n)')
+    ap.add_argument('--protein-ids', help='comma-separated protein IDs (inferHGT mode)')
+    ap.add_argument('--jobs', type=int, default=0, help=argparse.SUPPRESS)
+    ap.add_argument('--shared-batch-dir', default='', help=argparse.SUPPRESS)
+    ap.add_argument('-quiet', '--quiet', action='store_true')
+    ap.add_argument('-h', '--help', action='help')
+    args = ap.parse_args(argv)
+    args.searchtool = 'mmseqs'  # Retain old CLI syntax on this flank-only entry.
+    return args
+
+
+def die(msg):
+    print('[flanking_blast ERROR] %s' % msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def log(msg, quiet):
+    if not quiet:
+        print('[flanking_blast] %s' % msg)
+
+
+def warn(msg):
+    print('[flanking_blast WARN] %s' % msg, file=sys.stderr)
+
+
+def parse_gff(gff_file, gff_type):
+    """Return physical locus positions, sorted by coordinates and isoform-aware."""
+    data = read_gene_locations(gff_file, gff_type)
+    location = data['genelocation']
+    return (data['genechrom'], data['genelocationt'], location,
+            {chrom: len(positions) for chrom, positions in location.items()})
+
+
+_NID = re.compile(r'n_+(\d+)@@(\d+)')
+_MAP_COLUMNS = ['protein_id', 'nid', 'taxid', 'proteome']
+
+
+def _protein_id(value):
+    # Protein IDs are opaque: p|one and p_one can be distinct loci.
+    return value.strip()
+
+
+def _sequence_file_matches(filename, nid, protein, sequence):
+    """Verify an existing per-gene FASTA before reusing its search namespace."""
+    if not os.path.isfile(filename):
+        return None
+    with open(filename) as handle:
+        header = handle.readline().strip().split()
+        if len(header) < 2 or header[0] != '>' + nid or _protein_id(header[1]) != protein:
+            return False
+        found = ''.join(''.join(line.split()) for line in handle)
+    return found == sequence
+
+
+def _assign_nids(sequences, fl_file, taxid, workdir):
+    """Reuse proven identities; allocate fresh namespaces for all other genes.
+
+    QID provenance (column four), the dedicated map, and per-gene sequence
+    headers prevent whole-proteome indexes from overwriting selected-query IDs.
+    The mapping is replaced atomically; sequential reruns preserve prior rows.
+    """
+    taxid = str(taxid)
+    proteome = os.path.realpath(fl_file)
+    filesdir = os.path.join(workdir, 'filesdir')
+    map_path = os.path.join(workdir, 'flanking_gene_map.tsv')
+    rows = {}
+    owners = {}
+    used_numbers = set()
+    qid_choices = {}
+    header_choices = {}
+
+    def reserve(nid):
+        match = _NID.fullmatch(nid)
+        if match:
+            used_numbers.add(int(match.group(1)))
+        return match
+
+    def own(nid, identity):
+        owners.setdefault(nid, set()).add(identity)
+
+    if os.path.isfile(map_path):
+        with open(map_path, newline='') as handle:
+            reader = csv.DictReader(handle, delimiter='\t')
+            if reader.fieldnames != _MAP_COLUMNS:
+                raise ValueError('unrecognized flanking gene map header: %s' % map_path)
+            for row in reader:
+                nid = row['nid']
+                match = reserve(nid)
+                if not match or match.group(2) != row['taxid']:
+                    raise ValueError('invalid flanking gene map ID: %s' % nid)
+                identity = (_protein_id(row['protein_id']), row['taxid'], os.path.realpath(row['proteome']))
+                rows[identity] = nid
+                own(nid, identity)
+
+    qid_path = os.path.join(workdir, 'Query_sequences_id.txt')
+    if os.path.isfile(qid_path):
+        with open(qid_path) as handle:
+            for line in handle:
+                cols = line.rstrip('\r\n').split('\t')
+                if len(cols) < 3 or line.startswith('#'):
+                    continue
+                nid, protein = cols[0], _protein_id(cols[2])
+                match = reserve(nid)
+                if not match:
+                    continue
+                source = os.path.realpath(cols[3]) if len(cols) > 3 and cols[3] not in ('', 'NA', 'N/A') else ''
+                identity = (protein, match.group(2), source)
+                own(nid, identity)
+                if match.group(2) == taxid and source == proteome:
+                    qid_choices.setdefault(protein, set()).add(nid)
+                elif match.group(2) == taxid and not source:
+                    # Legacy QIDs without provenance need a matching sequence
+                    # file, not merely a matching short protein identifier.
+                    if protein in sequences and _sequence_file_matches(
+                            os.path.join(filesdir, nid), nid, protein, sequences[protein]):
+                        qid_choices.setdefault(protein, set()).add(nid)
+
+    if os.path.isdir(filesdir):
+        for filename in os.listdir(filesdir):
+            # Reserve result-only namespaces too; a FASTA may have been cleaned.
+            for match in _NID.finditer(filename):
+                used_numbers.add(int(match.group(1)))
+            match = _NID.fullmatch(filename)
+            if not match or match.group(2) != taxid:
+                continue
+            path = os.path.join(filesdir, filename)
+            if not os.path.isfile(path):
+                continue
+            with open(path) as handle:
+                fields = handle.readline(8192).strip().split()
+            if len(fields) >= 2 and fields[0] == '>' + filename:
+                header_choices.setdefault(_protein_id(fields[1]), set()).add(filename)
+
+    def usable(nid, protein, require_sequence=False):
+        identity = (protein, taxid, proteome)
+        # Unknown legacy provenance is allowed only with a sequence match.
+        if any(owner != identity and owner != (protein, taxid, '')
+               for owner in owners.get(nid, set())):
+            return False
+        verified = _sequence_file_matches(
+            os.path.join(filesdir, nid), nid, protein, sequences[protein])
+        return verified is True if require_sequence else verified is not False
+
+    assigned = {}
+    next_number = max(used_numbers, default=-1) + 1
+    for protein in sequences:
+        identity = (protein, taxid, proteome)
+        candidates = qid_choices.get(protein, set())
+        nid = next(iter(candidates)) if len(candidates) == 1 else None
+        if nid is not None and not usable(nid, protein):
+            nid = None
+        if nid is None:
+            saved = rows.get(identity)
+            if saved and usable(saved, protein):
+                nid = saved
+        if nid is None:
+            verified = [value for value in header_choices.get(protein, set())
+                        if usable(value, protein, require_sequence=True)]
+            if len(verified) == 1:
+                nid = verified[0]
+        if nid is None:
+            nid = 'n__%d@@%s' % (next_number, taxid)
+            next_number += 1
+        assigned[protein] = nid
+        rows[identity] = nid
+        own(nid, identity)
+
+    os.makedirs(workdir, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', newline='', dir=workdir,
+                                         prefix='.flanking_gene_map.', delete=False) as handle:
+            temporary = handle.name
+            writer = csv.writer(handle, delimiter='\t', lineterminator='\n')
+            writer.writerow(_MAP_COLUMNS)
+            for identity, nid in sorted(rows.items()):
+                protein, tid, source = identity
+                writer.writerow([protein, nid, tid, source])
+        os.replace(temporary, map_path)
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
+    return assigned
+
+
+def index_fasta(fl_file, taxid, workdir=None):
+    """Index FASTA with IDs consistent with the workdir's existing query pool.
+
+    With a workdir, persist provenance in flanking_gene_map.tsv without adding
+    any row to Query_sequences_id.txt or changing the HGT candidate pool.
+    """
+    sequences = {}
+    protein, sequence = None, []
+
+    def save():
+        if protein is not None:
+            value = ''.join(sequence)
+            if protein in sequences:
+                raise ValueError('duplicate FASTA protein ID: %s' % protein)
+            sequences[protein] = value
+
+    with open(fl_file) as handle:
+        for line in handle:
+            if line.startswith('>'):
+                save()
+                fields = line[1:].strip().split()
+                if not fields:
+                    raise ValueError('empty FASTA protein ID')
+                protein, sequence = _protein_id(fields[0]), []
+            elif line.strip():
+                sequence.append(''.join(line.split()))
+    save()
+    if workdir is not None:
+        with _MAP_LOCK:
+            orig_to_nid = _assign_nids(sequences, fl_file, taxid, workdir)
+    else:
+        orig_to_nid = {protein: 'n__%d@@%s' % (index, taxid)
+                       for index, protein in enumerate(sequences)}
+    return orig_to_nid, {orig_to_nid[protein]: sequence for protein, sequence in sequences.items()}
+
+
+def resolve_nid(protein_id, orig_to_nid):
+    """Resolve one exact protein ID; prefixes may be different genes."""
+    norm = _protein_id(protein_id)
+    return (norm or None), orig_to_nid.get(norm)
+
+
+def main(argv=None):
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    quiet = args.quiet
+
+    if not (args.file and os.path.isfile(args.file) and os.path.getsize(args.file) > 0):
+        die('-fl <fasta> is required')
+    if not (args.database and os.path.isdir(args.database)):
+        die('-db <database> is required')
+    if not args.workdir:
+        die('-w <workdir> is required')
+    if not args.taxid:
+        die('-id <taxid> is required')
+
+    filesdir = os.path.join(args.workdir, 'filesdir')
+    if not os.path.isdir(filesdir):
+        die('filesdir not found: %s' % filesdir)
+    if not (os.path.isfile(BUILDHOG) or os.path.islink(BUILDHOG)):
+        die('buildhog not found: %s' % BUILDHOG)
+    if not (os.path.isfile(BUILDTREE) or os.path.islink(BUILDTREE)):
+        die('buildtree not found: %s' % BUILDTREE)
+
+    taxid = args.taxid
+    protein_ids_mode = bool(args.protein_ids and args.protein_ids.strip())
+
+    # Read Query_sequences_id.txt (nid -> protein_id) for -target nid resolution.
+    nid_to_orig = {}
+    qid_file = os.path.join(args.workdir, 'Query_sequences_id.txt')
+    if os.path.isfile(qid_file) and os.path.getsize(qid_file) > 0:
+        with open(qid_file) as f:
+            for line in f:
+                cols = line.rstrip('\n').split('\t')
+                if len(cols) >= 3:
+                    nid_to_orig[cols[0]] = cols[2]
+
+    # Index FASTA (both modes need it).
+    log('indexing FASTA...', quiet)
+    orig_to_nid, nid_to_seq = index_fasta(args.file, taxid, args.workdir)
+    log('  indexed %d sequences' % len(orig_to_nid), quiet)
+
+    # Collect genes to process.
+    flanking = []  # list of (protein_id, nid, relation)
+    target_protein = None
+
+    if protein_ids_mode:
+        log('processing --protein-ids list...', quiet)
+        ids = [x.strip() for x in args.protein_ids.split(',') if x.strip()]
+        resolved = 0
+        for pid in ids:
+            norm, nid = resolve_nid(pid, orig_to_nid)
+            if not nid:
+                die("protein_id '%s' not found in FASTA; incomplete search" % pid)
+            flanking.append((norm, nid, 'ONDEMAND'))
+            resolved += 1
+        log('  resolved %d/%d protein IDs' % (resolved, len(ids)), quiet)
+    else:
+        if not args.target:
+            die('-target <id> is required')
+        gff_file = args.gff3 or args.gtf or args.gff
+        if not gff_file:
+            die('annotation (-gff3|-gtf|-gff) required')
+        gff_type = 'gtf' if args.gtf else ('gff3' if args.gff3 else 'gff')
+
+        log('parsing %s annotation...' % gff_type, quiet)
+        genechrom, genelocationt, location, chrom_counter = parse_gff(gff_file, gff_type)
+        log('  loaded %d chromosomes, %d gene positions' % (len(chrom_counter), len(genechrom)), quiet)
+
+        # Resolve target (nid or protein_id).
+        if re.match(r'^n_+\d+@@\d+$', args.target):
+            target_protein = nid_to_orig.get(args.target)
+            if not target_protein:
+                die("cannot resolve target nid '%s' via Query_sequences_id.txt" % args.target)
+        else:
+            target_protein = args.target
+
+        t_chrom = genechrom.get(target_protein)
+        t_pos = genelocationt.get(t_chrom, {}).get(target_protein) if t_chrom else None
+        if t_chrom is None:
+            die("target '%s' not found in GFF" % target_protein)
+        log('  chrom=%s  pos=%s  protein=%s' % (t_chrom, t_pos, target_protein), quiet)
+
+        # The standalone target interface uses the same hit-aware outward scan.
+        from lib.hgt_context_filter import candidate_context
+        from lib.evidence_flanks import select_flanks
+        import importlib.machinery, importlib.util
+        loader=importlib.machinery.SourceFileLoader('_flank_infer',os.path.join(BASE_DIR,'blocks','inferHGT'))
+        spec=importlib.util.spec_from_loader(loader.name,loader);infer=importlib.util.module_from_spec(spec);loader.exec_module(infer)
+        taxonomy=infer.TaxonomyDB()
+        for name,load in [('nodes.dmp',taxonomy.load_nodes),('names.dmp',taxonomy.load_names),('merged.dmp',taxonomy.load_merged)]:
+            path=os.path.join(args.database,'routinedatabase','taxdump',name)
+            if os.path.isfile(path):load(path)
+        locations=read_gene_locations(gff_file,gff_type)
+        contexts=candidate_context(locations,[target_protein],args.flank);finished=set()
+        def hit_state(chrom,pos):
+            scores = []
+            for protein in locations['position_proteins'][chrom][pos]:
+                nid = orig_to_nid.get(protein)
+                if not nid:
+                    return 'no_hit' if (chrom, pos) in finished else 'unknown'
+                from lib.flank_votes import merged_vote
+                call = merged_vote(filesdir, nid, args.taxid, lambda tid: infer.get_taxonomy_header(str(tid),taxonomy)[2])
+                if call is None:
+                    if (chrom, pos) in finished:
+                        raise RuntimeError('Missing completed round-two flank evidence: ' + nid)
+                    return 'unknown'
+                if call.get('status') == 'unassessed':
+                    return 'unassessed'
+                scores.append((call['bits'], call['taxids']))
+            return 'hit'  # The downstream filter assigns the final majority verdict.
+        def resolve(frontier):
+            proteins=sorted({p for chrom,pos in frontier for p in locations['position_proteins'][chrom][pos]})
+            sub_cmd = ['--protein-ids',','.join(proteins),'-fl',args.file,'-db',args.database,'-w',args.workdir,
+                       '-id',str(args.taxid),'-sst',args.searchtool,'-th',str(args.threads)] + sampling_flags(args)
+            if getattr(args, 'jobs', 0) > 0:
+                sub_cmd += ['--jobs', str(args.jobs)]
+            if getattr(args, 'shared_batch_dir', ''):
+                sub_cmd += ['--shared-batch-dir', args.shared_batch_dir]
+            if quiet:
+                sub_cmd.append('-quiet')
+            main(sub_cmd)
+            finished.update(frontier)
+        select_flanks(locations,contexts,args.flank,hit_state,resolve)
+        from pathlib import Path
+        output=Path(args.workdir)/'flanking_target_selection.json'
+        output.write_text(json.dumps(contexts,indent=2)+'\n')
+        return 0
+
+    # All requested identities must receive a verified case completion receipt.
+    sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+    from flanking_cases import run_search_cases
+    from flanking_cache import partition_completed
+    from flanking_cases import local_config
+    env_cfg = os.environ.get('HGTSTART_FLANK_CASES')
+    eff_jobs = args.jobs if (not env_cfg and getattr(args, 'jobs', 0) > 0) else 1
+    config = local_config(args.threads, env_cfg, jobs=eff_jobs)
+    if config['threads'] != args.threads:
+        die('Flank case threads must match the explicit -th argument')
+    pending=partition_completed(args,flanking,nid_to_seq,config)
+    if pending:
+        run_search_cases(args, pending, nid_to_seq, config,
+                         shared_batch_dir=(getattr(args, 'shared_batch_dir', '') or None))
+    if partition_completed(args,flanking,nid_to_seq,config):
+        die('Incomplete flank case publication')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -875,12 +875,14 @@ def _add_annotations_swissprot(workpath: str, dbpath: str = None, threads: int =
             raise RuntimeError('Swiss-Prot DIAMOND execution failed: %s' % exc) from exc
 
     na9_str = "\t".join(na9)
+    n_rows = 0
     with open(hgt_info_file) as fin, open(anno_file + '.tmp', 'w') as out:
         out.write(anno_header + "\n")
         for raw_l in fin:
             ls = raw_l.strip()
             if not ls or ls.startswith('#'):
                 continue
+            n_rows += 1
             gene_defn = ls.split('\t', 1)[0]
             short = defn_to_short.get(gene_defn, gene_defn)
             seq = seq_of_short.get(short, '')
@@ -888,7 +890,7 @@ def _add_annotations_swissprot(workpath: str, dbpath: str = None, threads: int =
             out.write(ls + "\t" + annot_str + "\n")
     os.replace(anno_file + '.tmp', anno_file)
 
-    print(f"[INFO] Swiss-Prot annotation written: {anno_file} ({len(unique_seqs)} unique queries across {len(data_lines)} rows)", file=sys.stderr)
+    print(f"[INFO] Swiss-Prot annotation written: {anno_file} ({len(unique_seqs)} unique queries across {n_rows} rows)", file=sys.stderr)
 
 
 def _build_hgt_info_placeholder(workpath: str, parent_dir: str):

@@ -276,9 +276,12 @@ def prepare_member_ex_batches(args, groups, my_gids, filesdir, groups_dir,
     import copy
     query_groups = []
     keys = []
+    core_bypass_reps = set(getattr(args, 'core_bypass_reps', None) or ())
     for gid in my_gids:
         _hog, members = groups[gid]
         for member in members:
+            if member in core_bypass_reps:
+                continue
             if member in getattr(args,"flank_ids", ()) and args.sst != "mmseqs":continue
             key = (gid, member)
             if key in keys:
@@ -327,9 +330,12 @@ def prepare(args, groups, my_gids, round1_out):
     # ---- 共享 EX 批 (case_ex_lookup 优先; 否则退回单组 ex_step2.prepare) ----
     ex_batch_lookup = {}
     case_ex = getattr(args, 'case_ex_lookup', None)
+    core_bypass_reps = set(getattr(args, 'core_bypass_reps', None) or ())
     if case_ex is not None:
         for gid in my_gids:
             for member in groups[gid][1]:
+                if member in core_bypass_reps:
+                    continue
                 if member in getattr(args, 'flank_ids', ()) and args.sst != 'mmseqs':
                     continue
                 if member not in case_ex:
@@ -377,14 +383,22 @@ def prepare(args, groups, my_gids, round1_out):
             os.unlink(policy_receipt)
         decisions = {}
         args.early_gate_configs = {}
+        core_bypass_members = getattr(args, 'core_bypass_members', None) or {}
+        grouped = []
         if str(getattr(args, 'prefilter', 'off')).lower() in ('on', '1', 'true', 'yes'):
             import caller_steps as cs
+            import early_prefilter
             rows = {r[0]:r for r in cs.read_qid(args.qid_file)}
             effective_min_rank = getattr(args, 'pfminrank', None)
             if effective_min_rank is None and getattr(args, 'mode_tag', '') == 'multigenomes':
                 effective_min_rank = 'phylum'
             grouped, _ = cs.read_groups_tsv(os.path.join(groups_dir,'g%d' % gid,'groups.tsv'))
             for representative, subgroup, _ in grouped:
+                if representative in core_bypass_reps:
+                    decisions[representative] = early_prefilter.make_core_bypass_record(
+                        representative, members=core_bypass_members.get(representative, subgroup)
+                    )
+                    continue
                 if any(len(rows[n]) > 9 and rows[n][9] == 'FLANKING' for n in subgroup):
                     continue
                 args.early_gate_configs[representative] = dict(
@@ -394,9 +408,10 @@ def prepare(args, groups, my_gids, round1_out):
                     main_is_ex=bool(exdb and os.path.realpath(subdb_dir)==os.path.realpath(exdb)),
                     delta=getattr(args,'pdelta',None), delta_n=getattr(args,'pdelta_n',3),
                     min_rank=effective_min_rank)
+        active_members = [m for m in members if m not in core_bypass_reps]
         reps_info = []
         budget = max(1, getattr(args, 'th', 1))
-        jobs = max(1, min(len(members), getattr(args, 'round1_jobs', 1), budget))
+        jobs = max(1, min(max(1, len(active_members)), getattr(args, 'round1_jobs', 1), budget))
         # Spend spare slots on independent buckets even when a unit has just one representative.
         search_args_base = copy.copy(args)
         search_args_base.bucket_workers = budget // jobs
@@ -455,13 +470,14 @@ def prepare(args, groups, my_gids, round1_out):
             vog_nids = load_nids(base + '.round1.vog.nids')
             return rep_name, gate, (rep_name, hmm_nids, hmm_bm, ex_nids, ex_bm, vog_nids,
                               scandb, exdb, vog_faa)
-        with ExitStack() as stack:
-            run_many = stack.enter_context(ThreadPoolExecutor(jobs)).map if jobs > 1 else map
-            for name, gate, pool_input in run_many(search, members):
-                if gate is not None:
-                    decisions[name] = gate
-                if pool_input is not None:
-                    reps_info.append(pool_input)
+        if active_members:
+            with ExitStack() as stack:
+                run_many = stack.enter_context(ThreadPoolExecutor(jobs)).map if jobs > 1 else map
+                for name, gate, pool_input in run_many(search, active_members):
+                    if gate is not None:
+                        decisions[name] = gate
+                    if pool_input is not None:
+                        reps_info.append(pool_input)
         if only:
             from prefilter_archive import freeze_pool
             n_written, _ = collect_pool(reps_info, round2_faa, threads=budget)
@@ -471,9 +487,9 @@ def prepare(args, groups, my_gids, round1_out):
             fcntl.flock(lock, fcntl.LOCK_UN)
             lock.close()
             continue
-        if args.early_gate_configs:
+        if args.early_gate_configs or decisions:
             _publish(os.path.join(round2_dir, 'early-gates.json'), decisions)
-            if all(r in decisions and decisions[r]['decision']=='reject' for r, _, _ in grouped):
+            if grouped and all(r in decisions and decisions[r]['decision']=='reject' for r, _, _ in grouped):
                 fcntl.flock(lock, fcntl.LOCK_UN)
                 lock.close()
                 print('[round1_pool] all representatives rejected before pool extraction')

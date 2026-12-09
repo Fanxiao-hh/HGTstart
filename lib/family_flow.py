@@ -156,6 +156,7 @@ IGNORED_RUNTIME_PARAMETERS = frozenset({
     'representative_round1', 'case_ex_lookup', 'case_vog_lookup', 'case_main_lookup',
     'case_merged_main_lookup', 'pool_cache_dir', 'unit_worker', 'skip_vogscan', 'partial_trees_dir',
     'au_test', 'au_replicates', 'au_threads',
+    'core_nids', 'core_bypass_reps', 'core_bypass_members',
 })
 
 
@@ -258,7 +259,12 @@ def digest(path):
     return cs.storage_cleanup.digest(str(path))
 
 
-def plan_scans(args, state, gids, families, decisions, scratch):
+def _is_pure_core_members(members, core_nids):
+    """True iff `members` is non-empty and 100% of its members belong to Step-0 foreground `CORE`."""
+    return bool(core_nids and members and all(n in core_nids for n in members))
+
+
+def plan_scans(args, state, gids, families, decisions, scratch, core_nids=frozenset()):
     """Select each representative once, before constructing the Pfam scan FASTA."""
     by_family = {}
     for gid in gids:
@@ -267,6 +273,9 @@ def plan_scans(args, state, gids, families, decisions, scratch):
         hog, members = families[gid]
         if gid in decisions:
             parts = [(g[0], g) for g in decisions[gid]['groups']]
+        elif _is_pure_core_members(members, core_nids):
+            rep = hog.removeprefix('__nohog__:') if hog.startswith('__nohog__:') else members[0]
+            parts = [(rep, members)]
         elif args.clust == 'hog+mmseqs' and len(members) > 1:
             with tempfile.TemporaryDirectory(dir=scratch) as tmp:
                 fa = Path(tmp) / 'members.fa'
@@ -282,21 +291,27 @@ def plan_scans(args, state, gids, families, decisions, scratch):
     return by_family
 
 
-def scan_case(args, state, gids, groups, folder, plans=None, scan_ids=None):
+def scan_case(args, state, gids, groups, folder, plans=None, scan_ids=None, core_nids=frozenset()):
     """Load Pfam once per case and stream hits into family-owned tables."""
     remove(folder)
     pending = [gid for gid in gids if not (state / 'families' / str(gid) / 'outputs.json').exists()]
     if not pending:
         return
+    eff_core = core_nids or getattr(args, 'core_nids', None) or frozenset()
     folder.mkdir()
     source = folder / 'query.faa'
     owners = {}
     with source.open('wb') as dst:
         for gid in pending:
+            if _is_pure_core_members(groups[gid][1], eff_core):
+                continue
             (folder / str(gid)).touch()
-            selected = groups[gid][1] if plans is None else [rep for rep, _ in plans[gid]]
             if scan_ids and gid in scan_ids:
                 selected = scan_ids[gid]
+            elif plans is not None:
+                selected = [rep for rep, sub_m in plans[gid] if not _is_pure_core_members(sub_m, eff_core)]
+            else:
+                selected = groups[gid][1]
             for nid in selected:
                 owners[nid] = gid
                 with (state / 'prepared/filesdir' / nid).open('rb') as src:
@@ -341,6 +356,7 @@ def scan_case(args, state, gids, groups, folder, plans=None, scan_ids=None):
         orphan_gids = [
             gid for gid in pending
             if groups[gid][0].startswith('__nohog__')
+            and not _is_pure_core_members(groups[gid][1], eff_core)
             and gid not in pfam_hit_gids
             and (not scan_ids or gid not in scan_ids)
         ]
@@ -350,7 +366,11 @@ def scan_case(args, state, gids, groups, folder, plans=None, scan_ids=None):
             with vog_src.open('wb') as vdst:
                 for gid in orphan_gids:
                     (folder / ('%d.vog' % gid)).touch()
-                    selected = groups[gid][1] if plans is None else [rep for rep, _ in plans[gid]]
+                    selected = (
+                        groups[gid][1]
+                        if plans is None
+                        else [rep for rep, sub_m in plans[gid] if not _is_pure_core_members(sub_m, eff_core)]
+                    )
                     for nid in selected:
                         vog_owners[nid] = gid
                         with (state / 'prepared/filesdir' / nid).open('rb') as sfp:
@@ -384,6 +404,9 @@ def scan_case(args, state, gids, groups, folder, plans=None, scan_ids=None):
 def _family_diamond_queries(args, rows, members, plan):
     if not members:
         return []
+    core_nids = getattr(args, 'core_nids', None) or frozenset()
+    if _is_pure_core_members(members, core_nids):
+        return []
     is_flank = lambda n: len(rows[n]) > 9 and rows[n][9] == 'FLANKING'
     if all(is_flank(n) for n in members):
         return []
@@ -395,7 +418,7 @@ def _family_diamond_queries(args, rows, members, plan):
     if use_round1 and not rep_r1:
         candidates = members
     elif plan is not None:
-        candidates = [rep for rep, _ in plan]
+        candidates = [rep for rep, sub_m in plan if not _is_pure_core_members(sub_m, core_nids)]
     else:
         return []
     return [q for q in candidates if not is_flank(q)]
@@ -629,9 +652,84 @@ def _copytree_preserve_hardlinks(src, dst):
     shutil.copytree(src, dst, symlinks=True, copy_function=_copy_func)
 
 
+def _bypass_pure_core_scope(args, state, gid, group, rows, scratch, staging, orthology=None, plan=None, dest=None, is_unit=False):
+    """Commit a pure Step-0 CORE family/unit directly without homology search, MSA, or tree building."""
+    import early_prefilter
+    dest = dest or (state / 'families' / str(gid))
+    if (dest / 'outputs.json').is_file():
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    w = scratch / 'family'
+    remove(w)
+    fd = w / 'filesdir'
+    (fd / 'member_projections').mkdir(parents=True)
+    a = scoped(args, w)
+    a.family_group = group
+    a.all_bucket_hits = getattr(args, 'representative_round1', False)
+    archive_run = bool(a.all_bucket_hits and cs.prefilter_core_bypass_enabled(a))
+    a.first_round_archive = w / 'blastdir' if archive_run else None
+    a.savestoragespace = False
+    a.prefilter_workdir = str(state / 'shared')
+    a.step = 'all'
+    ids = list(group[1])
+    for nid in ids:
+        (fd / nid).symlink_to(state / 'prepared/filesdir' / nid)
+    cs.write_qid(a.qid_file, [list(rows[nid]) for nid in ids])
+    if orthology is not None:
+        a.orthology_subgroups = orthology.get('groups', [ids])
+        a.tree_queries = orthology.get('tree_queries', {})
+        a.tree_source = orthology.get('tree_source', {})
+        if not is_unit:
+            atomic(w / 'query_orthology.json', json.dumps(orthology))
+    if plan is not None:
+        subgroups = list(plan)
+    else:
+        hog = group[0]
+        rep = hog.removeprefix('__nohog__:') if hog.startswith('__nohog__:') else ids[0]
+        subgroups = [(rep, ids)]
+    (w / 'groups/g0').mkdir(parents=True, exist_ok=True)
+    with (w / 'groups/g0/groups.tsv').open('w') as g0f, (w / 'groups/groups.tsv').open('w') as gf:
+        for s_idx, (rep, sub_m) in enumerate(subgroups):
+            g0f.write('%d\t%s\t%s\n' % (s_idx, rep, ','.join(sub_m)))
+            gf.write('%d\t%s\t%s\t0\n' % (s_idx, rep, ','.join(sub_m)))
+    cs.stamp_qid_reps(a.qid_file, [group], str(w / 'groups'), a.clust)
+    atomic(w / 'profile_search.json', json.dumps({'method': 'step0_core_bypass', 'queries': []}))
+    for s_idx, (rep, sub_m) in enumerate(subgroups):
+        gate = early_prefilter.make_core_bypass_record(rep, members=sub_m)
+        pf_p = fd / (rep + '.prefilter.json')
+        early_prefilter.write(pf_p, gate)
+        rel_pf = str(pf_p.relative_to(w))
+        proj = {
+            'schema': 1,
+            'gid': s_idx,
+            'representative': rep,
+            'tree_available': False,
+            'search_only': False,
+            'search_evidence_mode': 'round1_rejected',
+            'members': list(sub_m),
+            'outputs': [{
+                'member': rep,
+                'source_query': rep,
+                'source': pf_p.name,
+                'path': rel_pf,
+                'sha256': digest(pf_p),
+            }],
+        }
+        atomic(fd / 'member_projections' / ('g%d.json' % s_idx), json.dumps(proj, sort_keys=True) + '\n')
+    finish_family(a, state, group, rows, w, dest, staging, False, archive_run)
+
+
 def family(args, state, gid, group, rows, scan, scratch, staging, orthology=None, plan=None, dest=None, scan_members=None, case_ex=None, case_vog=None):
     dest = dest or state / 'families' / str(gid)
     if (dest / 'outputs.json').is_file():
+        return
+    core_nids = getattr(args, 'core_nids', None) or frozenset()
+    if cs.prefilter_core_bypass_enabled(args) and _is_pure_core_members(group[1], core_nids):
+        _bypass_pure_core_scope(
+            args, state, gid, group, rows, scratch, staging,
+            orthology=orthology, plan=plan, dest=dest,
+            is_unit=(dest.parent.name == 'units'),
+        )
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
     w = scratch / 'family'
@@ -679,23 +777,49 @@ def family(args, state, gid, group, rows, scan, scratch, staging, orthology=None
         cs.step0_group(a)
     else:
         subgroup_file.parent.mkdir(parents=True)
-        cs.write_members_fasta(fd, scan_members if scan_members is not None else [rep for rep, _ in plan], w/'groups/g0.fa')
+        active_reps = [rep for rep, sub_m in plan if not _is_pure_core_members(sub_m, core_nids)]
+        cs.write_members_fasta(
+            fd,
+            scan_members if scan_members is not None else (active_reps or [rep for rep, _ in plan]),
+            w/'groups/g0.fa',
+        )
         with subgroup_file.open('w') as selected:
             for idx, (rep, members) in enumerate(plan):
                 selected.write('%d\t%s\t%s\n' % (idx, rep, ','.join(members)))
         cs.stamp_qid_reps(a.qid_file, [group], str(w/'groups'), a.clust)
-    members = [nid for _, ids, _ in cs.read_groups_tsv(subgroup_file)[0] for nid in ids]
+    subgroups_g0 = cs.read_groups_tsv(subgroup_file)[0]
+    members = [nid for _, ids, _ in subgroups_g0 for nid in ids]
     if sorted(members) != sorted(ids):
         raise ValueError('Subgroups do not cover every member of family %d' % gid)
+    core_bypass_subgroups = (
+        {rep: list(sub_m) for rep, sub_m, _ in subgroups_g0 if _is_pure_core_members(sub_m, core_nids)}
+        if cs.prefilter_core_bypass_enabled(a) and core_nids
+        else {}
+    )
+    if core_bypass_subgroups and len(core_bypass_subgroups) == len(subgroups_g0):
+        _bypass_pure_core_scope(
+            args, state, gid, group, rows, scratch, staging,
+            orthology=orthology, plan=[(rep, sub_m) for rep, sub_m, _ in subgroups_g0],
+            dest=dest, is_unit=(dest.parent.name == 'units'),
+        )
+        if partial_trees.is_dir():
+            remove(partial_trees)
+        return
     for name in ('.mmtmp', 'clust_all_seqs.fasta', 'clust_rep_seq.fasta', 'clust_cluster.tsv'):
         remove(w / 'groups/g0' / name)
-    os.replace(scan, w / 'groups/g0/hmmscan.tblout')
+    if scan.is_file():
+        os.replace(scan, w / 'groups/g0/hmmscan.tblout')
+    else:
+        (w / 'groups/g0/hmmscan.tblout').write_text('')
     vog_scan_src = scan.parent / ('%d.vog' % gid)
     a.domain_representatives = scan_members is not None
     pool_args = copy.copy(a)
     pool_args.th = a.th * a.pj
     pool_args.pj = 1
     pool_args.pool_cache_dir = getattr(args, 'pool_cache_dir', None)
+    if core_bypass_subgroups:
+        pool_args.core_bypass_reps = set(core_bypass_subgroups)
+        pool_args.core_bypass_members = core_bypass_subgroups
     if scan_members is None and vog_scan_src.is_file():
         os.replace(vog_scan_src, w / 'groups/g0/vogscan.tblout')
         pool_args.skip_vogscan = True
@@ -753,7 +877,7 @@ def finish_family(a, state, group, rows, w, dest, staging, only, archive_run):
     # short2long additions when merging different families in source order.
     primary = w / 'groups/g0/Database_sequences_id.txt'
     is_unit = (dest.parent.name == 'units')
-    if is_unit and not only:
+    if is_unit and not only and (primary.is_file() or (w / 'Database_sequences_id.txt').is_file()):
         import family_id_store
         family_id_store.publish_unit_id_tables(
             dest.parent.parent, w, primary, w / 'Database_sequences_id.txt'
@@ -887,7 +1011,10 @@ def typed_family(args, state, gid, group, rows, scan, scratch, staging, record, 
     if engine == 'diamond' and len(pending_indices) >= 2 and not is_uw:
         pfam_ga_p = str(Path(args.db) / 'idx/pfam_ga.tsv')
         by_pf = {}
+        core_nids = getattr(args, 'core_nids', None) or frozenset()
         for i in pending_indices:
+            if cs.prefilter_core_bypass_enabled(args) and _is_pure_core_members(units[i], core_nids):
+                continue
             d_reps = record['domain_queries'][units[i][0]]
             pf_t = _parse_pf_pool_tbl(scratch / ('ortho-%d.tbl' % i), reps=d_reps, ga_table=pfam_ga_p)
             by_pf.setdefault(pf_t, []).append(i)
@@ -1445,9 +1572,17 @@ def _prepare_global_dest(args, state, data, dest):
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 for start in range(0, len(gate_files), 2048):
                     loaded_gates.extend(pool.map(load, gate_files[start:start + 2048]))
-            early_prefilter.report((g for g in loaded_gates), dest / 'prefilter', 'shared')
+            pf_summary = early_prefilter.report(
+                (g for g in loaded_gates), dest / 'prefilter', 'shared',
+                summary_path=dest / 'prefilter/prefilter_summary.json',
+            )
         else:
-            early_prefilter.report((load(p) for p in gate_files), dest / 'prefilter', 'shared')
+            pf_summary = early_prefilter.report(
+                (load(p) for p in gate_files), dest / 'prefilter', 'shared',
+                summary_path=dest / 'prefilter/prefilter_summary.json',
+            )
+        early_prefilter.write(dest / 'prefilter/shared.HGT_prefilter_summary.json', pf_summary)
+        atomic(state.parent / 'prefilter_summary.json', json.dumps(pf_summary, indent=2, sort_keys=True) + '\n')
     return a, rows, qid, multi, merged
 
 
@@ -1861,6 +1996,39 @@ def _run_sharded_step2(args, mode, root, state, data, dest, result, s2_case_n, s
         atomic(receipt(root, 2), 'DONE\n')
 
 
+def _write_step1_prefilter_summary(root, state, data, workers=1):
+    """Aggregate Step-1 `.prefilter.json` receipts into `<workdir>/prefilter_summary.json` and log `core_skipped`."""
+    scope_pairs = _family_scope_pairs(state, data['families'], threads=workers)
+    gate_files = []
+    for _gid, w in scope_pairs:
+        fd = w / 'filesdir'
+        if fd.is_dir():
+            gate_files.extend(sorted(fd.glob('*.prefilter.json')))
+    if not gate_files:
+        return None
+    import early_prefilter
+    summary = early_prefilter.report(
+        (load(p) for p in gate_files), state / 'shared/prefilter', 'shared',
+        summary_path=state / 'shared/prefilter/prefilter_summary.json',
+    )
+    early_prefilter.write(state / 'shared/prefilter/shared.HGT_prefilter_summary.json', summary)
+    atomic(Path(root) / 'prefilter_summary.json', json.dumps(summary, indent=2, sort_keys=True) + '\n')
+    print(
+        '[prefilter] Step 1 summary: total_subgroups=%d, core_skipped=%d (%d pure-CORE subgroups), '
+        'homology_rejected=%d, passed=%d, unresolved=%d'
+        % (
+            summary['total_representatives'],
+            summary['core_skipped'],
+            summary['core_skipped_representatives'],
+            summary['homology_rejected_representatives'],
+            summary['passed'],
+            summary['unresolved'],
+        ),
+        flush=True,
+    )
+    return summary
+
+
 def receipt(root, step, cid=0):
     return root / '.progress' / ('step%d' % step) / ('case%d' % cid if cid else 'all')
 
@@ -1945,39 +2113,70 @@ def run(args, mode, split):
                         rows = {r[0]: r for r in cs.read_qid(state / 'prepared/Query_sequences_id.txt')}
                         gids = data['cases'][cid-1]
                         scan = scratch / 'scan'
+                        core_nids = (
+                            cs.load_step0_core_nids(
+                                state / 'prepared', rows, fls=getattr(args, 'fls', None),
+                                multi=data['config']['mode'].startswith('multi'),
+                            )
+                            if cs.prefilter_core_bypass_enabled(args)
+                            else frozenset()
+                        )
+                        c_args = copy.copy(args)
+                        c_args.core_nids = core_nids
                         if getattr(args, 'trees_from_off', None):
                             from prefilter_continue import build_case
-                            build_case(args, state, gids, data, rows, scratch, staging)
+                            build_case(c_args, state, gids, data, rows, scratch, staging)
                         else:
                             decisions = {}
                             if 'query_orthology' in data:
                                 import query_orthology
-                                decisions = query_orthology.case_plan(args, gids, data['families'], rows, state, scratch,
+                                decisions = query_orthology.case_plan(c_args, gids, data['families'], rows, state, scratch,
                                                                       data['query_orthology']['query_residues'],
                                                                       cs._storage_lock_fds,
-                                                                      data['query_orthology'].get('representative_policy'))
+                                                                      data['query_orthology'].get('representative_policy'),
+                                                                      core_nids=core_nids)
                             plans = None
                             if data.get('representative_scans'):
-                                plans = plan_scans(args, state, gids, data['families'], decisions, scratch)
+                                plans = plan_scans(c_args, state, gids, data['families'], decisions, scratch,
+                                                   core_nids=core_nids)
+                            if core_nids and plans is not None:
+                                case_core_subs = sum(
+                                    1 for g in gids if g in plans
+                                    for _r, sub_m in plans[g] if _is_pure_core_members(sub_m, core_nids)
+                                )
+                                case_core_qs = sum(
+                                    len(sub_m) for g in gids if g in plans
+                                    for _r, sub_m in plans[g] if _is_pure_core_members(sub_m, core_nids)
+                                )
+                                if case_core_qs:
+                                    print(
+                                        '[prefilter] case %d: bypassing %d Step-0 CORE queries '
+                                        '(%d pure-CORE subgroups) before homology search & tree building'
+                                        % (cid, case_core_qs, case_core_subs),
+                                        flush=True,
+                                    )
                             scan_ids = {}
                             for gid, record in decisions.items():
                                 if 'orthology_groups' not in record:
                                     continue
                                 unit_of = {n:group[0] for group in record['orthology_groups'] for n in group}
                                 domain_queries = {g[0]:[] for g in record['orthology_groups']}
-                                for rep, _ in plans[gid]:
+                                for rep, sub_m in plans[gid]:
+                                    if _is_pure_core_members(sub_m, core_nids):
+                                        continue
                                     domain_queries[unit_of[rep]].extend(record.get('tree_queries', {}).get(rep, [rep]))
                                 record['domain_queries'] = domain_queries
                                 u_root = state / 'families' / str(gid) / 'units'
                                 scan_ids[gid] = [
                                     n for u_i, grp in enumerate(record['orthology_groups'])
                                     if not (u_root / str(u_i) / 'outputs.json').is_file()
+                                    and not _is_pure_core_members(grp, core_nids)
                                     for n in domain_queries[grp[0]]
                                 ]
-                            scan_case(args, state, gids, data['families'], scan, plans, scan_ids)
-                            case_ex = ex_case(args, state, cid, gids, data['families'], rows, plans, decisions, scratch)
-                            case_vog = vog_case(args, state, cid, gids, data['families'], rows, plans, decisions, scratch)
-                            c_args = copy.copy(args)
+                            scan_case(c_args, state, gids, data['families'], scan, plans, scan_ids,
+                                      core_nids=core_nids)
+                            case_ex = ex_case(c_args, state, cid, gids, data['families'], rows, plans, decisions, scratch)
+                            case_vog = vog_case(c_args, state, cid, gids, data['families'], rows, plans, decisions, scratch)
                             c_args.pool_cache_dir = str(scratch / 'case_pool_cache')
                             for gid in gids:
                                 worker = typed_family if gid in scan_ids else family
@@ -1992,6 +2191,8 @@ def run(args, mode, split):
                 if all((state / 'families' / str(g) / 'outputs.json').is_file() for g in data['cases'][cid-1]):
                     atomic(status, 'DONE\n')
         if all(done(receipt(root, 1, i)) for i in range(1, data['case_n'] + 1)):
+            if str(getattr(args, 'prefilter', 'off')).lower() in ('on', '1', 'true', 'yes'):
+                _write_step1_prefilter_summary(root, state, data, workers=max(1, args.th * args.pj))
             cs.write_step_complete_summary(args.workdir, 1)
             (root / '.progress/step1/missing_commands.sh').unlink(missing_ok=True)
     if getattr(args, 'prefilter_only', False):
@@ -2175,6 +2376,14 @@ def reconcile_prefilter_retune(args, mode, root, state, manifest, data):
         qid_p = state / 'prepared/Query_sequences_id.txt'
         if qid_p.is_file():
             rows = {r[0]: r for r in cs.read_qid(qid_p)}
+        retune_core_nids = (
+            cs.load_step0_core_nids(
+                state / 'prepared', rows, fls=getattr(args, 'fls', None),
+                multi=data['config']['mode'].startswith('multi'),
+            )
+            if new_pf_on and not getattr(args, 'prefilter_only', False)
+            else frozenset()
+        )
 
         case_of_gid = {}
         for cid_idx, g_list in enumerate(data.get('cases', ()), 1):
@@ -2257,7 +2466,12 @@ def reconcile_prefilter_retune(args, mode, root, state, manifest, data):
                         continue
 
                     new_gate = None
-                    if ladder_same and old_gate is not None:
+                    proj_members = proj.get('members', [rep])
+                    if (old_gate is not None and (old_gate.get('core_bypass') or old_gate.get('reason') == early_prefilter.STEP0_CORE_BYPASS_REASON)):
+                        new_gate = copy.deepcopy(old_gate)
+                    elif _is_pure_core_members(proj_members, retune_core_nids):
+                        new_gate = early_prefilter.make_core_bypass_record(rep, members=proj_members)
+                    elif ladder_same and old_gate is not None:
                         new_gate = early_prefilter.re_evaluate_record(
                             old_gate, args.pfhu, args.pfai, args.pfchs,
                             pdelta=new_pdelta, pdelta_n=new_pdelta_n,
@@ -2358,6 +2572,8 @@ def reconcile_prefilter_retune(args, mode, root, state, manifest, data):
                         remove(sc)
                     if is_multi_unit:
                         (fam_dir / 'outputs.json').unlink(missing_ok=True)
+                        if units_d.is_dir() and not any(units_d.iterdir()):
+                            remove(fam_dir)
                 elif scope_modified:
                     _refresh_scope_outputs_json(sc)
 

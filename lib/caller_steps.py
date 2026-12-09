@@ -2934,7 +2934,10 @@ def step2_buildtree(args):
                     ex_step2._publish(projection, dict(schema=1,gid=gid,representative=rep,
                         tree_available=False,search_only=False,search_evidence_mode='round1_rejected',
                         members=members,outputs=[output]))
-                    print('[prefilter] GATE skip: no tree for %s' % rep)
+                    if gate.get('core_bypass') or gate.get('reason') == 'step0_core_bypass':
+                        print('[prefilter] CORE skip: Step-0 CORE query %s bypassed alignment & tree building' % rep)
+                    else:
+                        print('[prefilter] GATE skip: no tree for %s' % rep)
                     return {}
         # resume: skip buildtree if this subgroup's tree already exists; the
         # short2long / _2refseq_* / treefile copy below still runs so a --resume
@@ -3506,6 +3509,95 @@ def qid_rows_hid_species(rows, fls=None):
             continue
         out[r[2]] = resolve_fl_path_stem(r[3], path_map=pmap, fallback_map=fmap)
     return out
+
+
+def prefilter_core_bypass_enabled(args):
+    """True when production `-prefilter on` is active (excluding `--prefilter-only` archive runs)."""
+    if getattr(args, 'prefilter_only', False):
+        return False
+    return str(getattr(args, 'prefilter', 'off')).lower() in ('on', '1', 'true', 'yes')
+
+
+def _read_core_id_file(path):
+    ids = set()
+    if not path or not os.path.isfile(path):
+        return ids
+    with open(path) as fh:
+        for raw in fh:
+            s = raw.strip()
+            if s and not s.startswith('#'):
+                ids.add(s.split()[0])
+    return ids
+
+
+def load_step0_core_nids(prepared_dir, rows, fls=None, multi=None):
+    """Resolve Step-0 BUSCO `COREids.txt` back to foreground `TARGET` query NIDs (`n__X@@taxid`).
+
+    Preserves strict species isolation in multi-species runs (`<stem>_dir/COREids.txt`
+    with `coregene/species_%02d/core_ids.txt` fallback) and never marks `FLANKING` rows.
+    """
+    prepared_dir = str(prepared_dir) if prepared_dir else ''
+    if not prepared_dir or not os.path.isdir(prepared_dir):
+        return frozenset()
+    row_list = list(rows.values()) if isinstance(rows, dict) else list(rows or ())
+    if not row_list:
+        return frozenset()
+    distinct_r3 = list(dict.fromkeys(
+        r[3] for r in row_list if len(r) >= 4 and r[3] and r[3] not in ('NA', 'N/A')
+    ))
+    if multi is None:
+        cg_root = os.path.join(prepared_dir, 'coregene')
+        has_multi_cg = os.path.isdir(cg_root) and any(
+            d.startswith('species_') for d in os.listdir(cg_root)
+        )
+        has_sp_dirs = any(
+            d.endswith('_dir') and os.path.isfile(os.path.join(prepared_dir, d, 'COREids.txt'))
+            for d in os.listdir(prepared_dir)
+        )
+        root_core = os.path.isfile(os.path.join(prepared_dir, 'COREids.txt'))
+        is_multi = bool(
+            (fls and len(fls) > 1)
+            or len(distinct_r3) > 1
+            or has_multi_cg
+            or (has_sp_dirs and not root_core)
+        )
+    else:
+        is_multi = bool(multi)
+
+    core_nids = set()
+    if is_multi:
+        nid_stem = qid_nid_species_map(row_list, fls=fls)
+        resolved_stems = resolve_fl_stems(fls) if fls else list(dict.fromkeys(nid_stem.values()))
+        core_by_stem = {}
+        for si, stem in enumerate(resolved_stems):
+            sp_core = os.path.join(prepared_dir, stem + '_dir', 'COREids.txt')
+            ids = _read_core_id_file(sp_core)
+            if not ids:
+                idx_core = os.path.join(prepared_dir, 'coregene', 'species_%02d' % si, 'core_ids.txt')
+                ids = _read_core_id_file(idx_core)
+            if ids:
+                core_by_stem[stem] = ids
+        for r in row_list:
+            if len(r) < 3:
+                continue
+            if len(r) > 9 and r[9] == 'FLANKING':
+                continue
+            stem = nid_stem.get(r[0], '')
+            if stem and r[2] in core_by_stem.get(stem, ()):
+                core_nids.add(r[0])
+    else:
+        single_core = _read_core_id_file(os.path.join(prepared_dir, 'COREids.txt'))
+        if not single_core:
+            single_core = _read_core_id_file(os.path.join(prepared_dir, 'coregene', 'core_ids.txt'))
+        if single_core:
+            for r in row_list:
+                if len(r) < 3:
+                    continue
+                if len(r) > 9 and r[9] == 'FLANKING':
+                    continue
+                if r[2] in single_core:
+                    core_nids.add(r[0])
+    return frozenset(core_nids)
 
 
 # ---------- step 0: coregene ----------

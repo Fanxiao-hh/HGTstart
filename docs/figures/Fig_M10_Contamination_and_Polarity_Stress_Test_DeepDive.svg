@@ -1,0 +1,3025 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="1209.6pt"
+   height="820.8pt"
+   viewBox="0 0 1209.6 820.8"
+   version="1.1"
+   id="svg204"
+   sodipodi:docname="_tmp_norm_Fig_M10_Contamination_and_Polarity_Stress_Test_DeepDive.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview204"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="pt" />
+  <defs
+     id="defs1">
+    <style
+       type="text/css"
+       id="style1">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+  </defs>
+  <g
+     id="figure_1">
+    <g
+       id="patch_1">
+      <path
+         d="M 0 820.8  L 1209.6 820.8  L 1209.6 0  L 0 0  z "
+         style="fill: #ffffff"
+         id="path1" />
+    </g>
+    <g
+       id="axes_1">
+      <g
+         id="patch_2">
+        <path
+           d="M 175.392 363.003152  L 588.547556 363.003152  L 588.547556 105.0624  L 175.392 105.0624  z "
+           style="fill: #ffffff"
+           id="path2" />
+      </g>
+      <g
+         id="matplotlib.axis_1">
+        <g
+           id="xtick_1">
+          <g
+             id="line2d_1">
+            <path
+               d="M 175.392 363.003152  L 175.392 105.0624  "
+               clip-path="url(#pee9af830f4)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path3" />
+          </g>
+          <g
+             id="line2d_2">
+            <defs
+               id="defs3">
+              <path
+                 id="mab214af0d0"
+                 d="M 0 0  L 0 3.2  "
+                 style="stroke: #0f172a; stroke-width: 0.85" />
+            </defs>
+            <g
+               id="g3">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="175.392"
+                 y="363.003152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use3" />
+            </g>
+          </g>
+          <g
+             id="text_1">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="175.392"
+               y="375.787292"
+               transform="rotate(-0 175.392 375.787292)"
+               id="text3">0</text>
+          </g>
+        </g>
+        <g
+           id="xtick_2">
+          <g
+             id="line2d_3">
+            <path
+               d="M 246.625716 363.003152  L 246.625716 105.0624  "
+               clip-path="url(#pee9af830f4)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path4" />
+          </g>
+          <g
+             id="line2d_4">
+            <g
+               id="g4">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="246.625716"
+                 y="363.003152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use4" />
+            </g>
+          </g>
+          <g
+             id="text_2">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="246.625716"
+               y="375.787292"
+               transform="rotate(-0 246.625716 375.787292)"
+               id="text4">20</text>
+          </g>
+        </g>
+        <g
+           id="xtick_3">
+          <g
+             id="line2d_5">
+            <path
+               d="M 317.859433 363.003152  L 317.859433 105.0624  "
+               clip-path="url(#pee9af830f4)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path5" />
+          </g>
+          <g
+             id="line2d_6">
+            <g
+               id="g5">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="317.859433"
+                 y="363.003152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use5" />
+            </g>
+          </g>
+          <g
+             id="text_3">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="317.859433"
+               y="375.787292"
+               transform="rotate(-0 317.859433 375.787292)"
+               id="text5">40</text>
+          </g>
+        </g>
+        <g
+           id="xtick_4">
+          <g
+             id="line2d_7">
+            <path
+               d="M 389.093149 363.003152  L 389.093149 105.0624  "
+               clip-path="url(#pee9af830f4)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path6" />
+          </g>
+          <g
+             id="line2d_8">
+            <g
+               id="g6">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="389.093149"
+                 y="363.003152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use6" />
+            </g>
+          </g>
+          <g
+             id="text_4">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="389.093149"
+               y="375.787292"
+               transform="rotate(-0 389.093149 375.787292)"
+               id="text6">60</text>
+          </g>
+        </g>
+        <g
+           id="xtick_5">
+          <g
+             id="line2d_9">
+            <path
+               d="M 460.326866 363.003152  L 460.326866 105.0624  "
+               clip-path="url(#pee9af830f4)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path7" />
+          </g>
+          <g
+             id="line2d_10">
+            <g
+               id="g7">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="460.326866"
+                 y="363.003152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use7" />
+            </g>
+          </g>
+          <g
+             id="text_5">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="460.326866"
+               y="375.787292"
+               transform="rotate(-0 460.326866 375.787292)"
+               id="text7">80</text>
+          </g>
+        </g>
+        <g
+           id="xtick_6">
+          <g
+             id="line2d_11">
+            <path
+               d="M 531.560582 363.003152  L 531.560582 105.0624  "
+               clip-path="url(#pee9af830f4)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path8" />
+          </g>
+          <g
+             id="line2d_12">
+            <g
+               id="g8">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="531.560582"
+                 y="363.003152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use8" />
+            </g>
+          </g>
+          <g
+             id="text_6">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="531.560582"
+               y="375.787292"
+               transform="rotate(-0 531.560582 375.787292)"
+               id="text8">100</text>
+          </g>
+        </g>
+        <g
+           id="text_7">
+          <text
+             style="fill:#0f172a;font:700 8.6px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="381.969778"
+             y="387.737199"
+             transform="rotate(-0 381.969778 387.737199)"
+             id="text9">Decontamination Rejection / True Nuclear Retention Accuracy (%)</text>
+        </g>
+      </g>
+      <g
+         id="matplotlib.axis_2">
+        <g
+           id="ytick_1">
+          <g
+             id="line2d_13">
+            <defs
+               id="defs9">
+              <path
+                 id="ma8c2928472"
+                 d="M 0 0  L -3.2 0  "
+                 style="stroke: #0f172a; stroke-width: 0.85" />
+            </defs>
+            <g
+               id="g9">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="342.022325"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use9" />
+            </g>
+          </g>
+          <g
+             id="text_8">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="344.897802"
+               transform="rotate(-0 168.692 344.897802)"
+               id="text10">Host BUSCO CORE (40/40)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_2">
+          <g
+             id="line2d_14">
+            <g
+               id="g10">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="311.168168"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use10" />
+            </g>
+          </g>
+          <g
+             id="text_9">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="314.043645"
+               transform="rotate(-0 168.692 314.043645)"
+               id="text11">True Nuclear HGTs (23/23)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_3">
+          <g
+             id="line2d_15">
+            <g
+               id="g11">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="280.314011"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use11" />
+            </g>
+          </g>
+          <g
+             id="text_10">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="283.189488"
+               transform="rotate(-0 168.692 283.189488)"
+               id="text12">100-N Gap Chimeras (45/45)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_4">
+          <g
+             id="line2d_16">
+            <g
+               id="g12">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="249.459854"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use12" />
+            </g>
+          </g>
+          <g
+             id="text_11">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="252.335331"
+               transform="rotate(-0 168.692 252.335331)"
+               id="text13">Scaffold-End Chimeras (60/60)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_5">
+          <g
+             id="line2d_17">
+            <g
+               id="g13">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="218.605697"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use13" />
+            </g>
+          </g>
+          <g
+             id="text_12">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="221.481174"
+               transform="rotate(-0 168.692 221.481174)"
+               id="text14">1-Gene Singleton Decoys (60/60)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_6">
+          <g
+             id="line2d_18">
+            <g
+               id="g14">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="187.75154"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use14" />
+            </g>
+          </g>
+          <g
+             id="text_13">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="190.627017"
+               transform="rotate(-0 168.692 190.627017)"
+               id="text15">7-Gene Bacterial Islands (140/140)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_7">
+          <g
+             id="line2d_19">
+            <g
+               id="g15">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="156.897384"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use15" />
+            </g>
+          </g>
+          <g
+             id="text_14">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="159.77286"
+               transform="rotate(-0 168.692 159.77286)"
+               id="text16">Fungal Contam. Scaffolds (451/451)</text>
+          </g>
+        </g>
+        <g
+           id="ytick_8">
+          <g
+             id="line2d_20">
+            <g
+               id="g16">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="126.043227"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use16" />
+            </g>
+          </g>
+          <g
+             id="text_15">
+            <text
+               style="fill:#0f172a;font:700 7.9px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="128.918703"
+               transform="rotate(-0 168.692 128.918703)"
+               id="text17">Metazoan Cobionts (848/848)</text>
+          </g>
+        </g>
+      </g>
+      <g
+         id="patch_3">
+        <path
+           d="M 175.392 351.278572  L 531.560582 351.278572  L 531.560582 332.766078  L 175.392 332.766078  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #1e3a5f; opacity: 0.9"
+           id="path17" />
+      </g>
+      <g
+         id="patch_4">
+        <path
+           d="M 175.392 320.424415  L 531.560582 320.424415  L 531.560582 301.911921  L 175.392 301.911921  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path18" />
+      </g>
+      <g
+         id="patch_5">
+        <path
+           d="M 175.392 289.570258  L 531.560582 289.570258  L 531.560582 271.057764  L 175.392 271.057764  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #d96b27; opacity: 0.9"
+           id="path19" />
+      </g>
+      <g
+         id="patch_6">
+        <path
+           d="M 175.392 258.716101  L 531.560582 258.716101  L 531.560582 240.203607  L 175.392 240.203607  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #d96b27; opacity: 0.9"
+           id="path20" />
+      </g>
+      <g
+         id="patch_7">
+        <path
+           d="M 175.392 227.861944  L 531.560582 227.861944  L 531.560582 209.34945  L 175.392 209.34945  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #d96b27; opacity: 0.9"
+           id="path21" />
+      </g>
+      <g
+         id="patch_8">
+        <path
+           d="M 175.392 197.007788  L 531.560582 197.007788  L 531.560582 178.495293  L 175.392 178.495293  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #b02a30; opacity: 0.9"
+           id="path22" />
+      </g>
+      <g
+         id="patch_9">
+        <path
+           d="M 175.392 166.153631  L 531.560582 166.153631  L 531.560582 147.641137  L 175.392 147.641137  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #b02a30; opacity: 0.9"
+           id="path23" />
+      </g>
+      <g
+         id="patch_10">
+        <path
+           d="M 175.392 135.299474  L 531.560582 135.299474  L 531.560582 116.78698  L 175.392 116.78698  z "
+           clip-path="url(#pee9af830f4)"
+           style="fill: #b02a30; opacity: 0.9"
+           id="path24" />
+      </g>
+      <g
+         id="patch_11">
+        <path
+           d="M 175.392 363.003152  L 175.392 105.0624  "
+           style="fill: none; stroke: #475569; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"
+           id="path25" />
+      </g>
+      <g
+         id="patch_12">
+        <path
+           d="M 175.392 363.003152  L 588.547556 363.003152  "
+           style="fill: none; stroke: #475569; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"
+           id="path26" />
+      </g>
+      <g
+         id="text_16">
+        <text
+           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="63.84"
+           y="85.778042"
+           transform="rotate(-0 63.84 85.778042)"
+           id="text26">A</text>
+      </g>
+      <g
+         id="text_17">
+        <text
+           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="175.392"
+           y="84.217603"
+           transform="rotate(-0 175.392 84.217603)"
+           id="text27">38-Regime Decoy, Chimera &amp; Cobiont Stress Suite</text>
+      </g>
+      <g
+         id="text_18">
+        <text
+           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="175.392"
+           y="99.725386"
+           transform="rotate(-0 175.392 99.725386)"
+           id="text28">100% contaminant rejection (1,604/1,604) with 100% nuclear HGT &amp; CORE retention</text>
+      </g>
+      <g
+         id="text_19">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="343.96295"
+           transform="rotate(-0 353.476291 343.96295)"
+           id="text29">40/40 retained (38 regimes)</text>
+      </g>
+      <g
+         id="text_20">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="344.044231"
+           transform="rotate(-0 536.903111 344.044231)"
+           id="text30">100.0%</text>
+      </g>
+      <g
+         id="text_21">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="313.108793"
+           transform="rotate(-0 353.476291 313.108793)"
+           id="text31">23/23 retained (100% sensitivity)</text>
+      </g>
+      <g
+         id="text_22">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="313.190074"
+           transform="rotate(-0 536.903111 313.190074)"
+           id="text32">100.0%</text>
+      </g>
+      <g
+         id="text_23">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="282.254636"
+           transform="rotate(-0 353.476291 282.254636)"
+           id="text33">0/45 FP (broken at ≥10-N gaps)</text>
+      </g>
+      <g
+         id="text_24">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="282.335917"
+           transform="rotate(-0 536.903111 282.335917)"
+           id="text34">100.0%</text>
+      </g>
+      <g
+         id="text_25">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="251.400479"
+           transform="rotate(-0 353.476291 251.400479)"
+           id="text35">0/60 FP (missing bilateral flank)</text>
+      </g>
+      <g
+         id="text_26">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="251.481761"
+           transform="rotate(-0 536.903111 251.481761)"
+           id="text36">100.0%</text>
+      </g>
+      <g
+         id="text_27">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="220.546322"
+           transform="rotate(-0 353.476291 220.546322)"
+           id="text37">0/60 FP across all 38 regimes</text>
+      </g>
+      <g
+         id="text_28">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="220.627604"
+           transform="rotate(-0 536.903111 220.627604)"
+           id="text38">100.0%</text>
+      </g>
+      <g
+         id="text_29">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="189.692165"
+           transform="rotate(-0 353.476291 189.692165)"
+           id="text39">0/140 FP (scaffold ≥50% foreign)</text>
+      </g>
+      <g
+         id="text_30">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="189.773447"
+           transform="rotate(-0 536.903111 189.773447)"
+           id="text40">100.0%</text>
+      </g>
+      <g
+         id="text_31">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="158.838009"
+           transform="rotate(-0 353.476291 158.838009)"
+           id="text41">0/451 FP (100% contig purge)</text>
+      </g>
+      <g
+         id="text_32">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="158.91929"
+           transform="rotate(-0 536.903111 158.91929)"
+           id="text42">100.0%</text>
+      </g>
+      <g
+         id="text_33">
+        <text
+           style="fill:#ffffff;font:700 7.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="353.476291"
+           y="127.983852"
+           transform="rotate(-0 353.476291 127.983852)"
+           id="text43">0/848 FP (Wolbachia/gut cobionts)</text>
+      </g>
+      <g
+         id="text_34">
+        <text
+           style="fill:#0f172a;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="536.903111"
+           y="128.065133"
+           transform="rotate(-0 536.903111 128.065133)"
+           id="text44">100.0%</text>
+      </g>
+    </g>
+    <g
+       id="axes_2">
+      <g
+         id="patch_13">
+        <path
+           d="M 707.767723 167.484062  L 1171.691833 167.484062  Q 1180.318521 167.484062 1180.318521 162.841128  L 1180.318521 116.927675  Q 1180.318521 112.284741 1171.691833 112.284741  L 707.767723 112.284741  Q 699.141035 112.284741 699.141035 116.927675  L 699.141035 162.841128  Q 699.141035 167.484062 707.767723 167.484062  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #eff6ff; stroke: #2b5b84; stroke-width: 1.2; stroke-linejoin: miter"
+           id="path44" />
+      </g>
+      <g
+         id="patch_14">
+        <path
+           d="M 707.767723 229.389842  L 1171.691833 229.389842  Q 1180.318521 229.389842 1180.318521 224.746909  L 1180.318521 178.833455  Q 1180.318521 174.190521 1171.691833 174.190521  L 707.767723 174.190521  Q 699.141035 174.190521 699.141035 178.833455  L 699.141035 224.746909  Q 699.141035 229.389842 707.767723 229.389842  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #f5f3ff; stroke: #6d3b82; stroke-width: 1.2; stroke-linejoin: miter"
+           id="path45" />
+      </g>
+      <g
+         id="patch_15">
+        <path
+           d="M 707.767723 291.295623  L 1171.691833 291.295623  Q 1180.318521 291.295623 1180.318521 286.652689  L 1180.318521 240.739235  Q 1180.318521 236.096302 1171.691833 236.096302  L 707.767723 236.096302  Q 699.141035 236.096302 699.141035 240.739235  L 699.141035 286.652689  Q 699.141035 291.295623 707.767723 291.295623  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #fef2f2; stroke: #b02a30; stroke-width: 1.2; stroke-linejoin: miter"
+           id="path46" />
+      </g>
+      <g
+         id="patch_16">
+        <path
+           d="M 707.767723 353.201403  L 1171.691833 353.201403  Q 1180.318521 353.201403 1180.318521 348.55847  L 1180.318521 302.645016  Q 1180.318521 298.002082 1171.691833 298.002082  L 707.767723 298.002082  Q 699.141035 298.002082 699.141035 302.645016  L 699.141035 348.55847  Q 699.141035 353.201403 707.767723 353.201403  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #ecfdf5; stroke: #1f8a70; stroke-width: 1.2; stroke-linejoin: miter"
+           id="path47" />
+      </g>
+      <g
+         id="patch_17">
+        <path
+           d="M 939.729778 164.388773  Q 939.729778 170.837292 939.729778 176.022438  "
+           clip-path="url(#p33d7083489)"
+           style="fill: none; stroke: #64748b; stroke-width: 1.3; stroke-linecap: round"
+           id="path48" />
+        <path
+           d="M 942.729778 171.022438  L 939.729778 176.022438  L 936.729778 171.022438  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #64748b; stroke: #64748b; stroke-width: 1.3; stroke-linecap: round"
+           id="path49" />
+      </g>
+      <g
+         id="patch_18">
+        <path
+           d="M 939.729778 226.294553  Q 939.729778 232.743072 939.729778 237.928218  "
+           clip-path="url(#p33d7083489)"
+           style="fill: none; stroke: #64748b; stroke-width: 1.3; stroke-linecap: round"
+           id="path50" />
+        <path
+           d="M 942.729778 232.928218  L 939.729778 237.928218  L 936.729778 232.928218  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #64748b; stroke: #64748b; stroke-width: 1.3; stroke-linecap: round"
+           id="path51" />
+      </g>
+      <g
+         id="patch_19">
+        <path
+           d="M 939.729778 288.200334  Q 939.729778 294.648852 939.729778 299.833998  "
+           clip-path="url(#p33d7083489)"
+           style="fill: none; stroke: #64748b; stroke-width: 1.3; stroke-linecap: round"
+           id="path52" />
+        <path
+           d="M 942.729778 294.833998  L 939.729778 299.833998  L 936.729778 294.833998  z "
+           clip-path="url(#p33d7083489)"
+           style="fill: #64748b; stroke: #64748b; stroke-width: 1.3; stroke-linecap: round"
+           id="path53" />
+      </g>
+      <g
+         id="text_35">
+        <text
+           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="678.532836"
+           y="85.778042"
+           transform="rotate(-0 678.532836 85.778042)"
+           id="text53">B</text>
+      </g>
+      <g
+         id="text_36">
+        <text
+           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="700.099556"
+           y="84.217603"
+           transform="rotate(-0 700.099556 84.217603)"
+           id="text54">Four-Layer Anti-Contamination &amp; Gap-Break Gatekeeper Cascade</text>
+      </g>
+      <g
+         id="text_37">
+        <text
+           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="700.099556"
+           y="99.725386"
+           transform="rotate(-0 700.099556 99.725386)"
+           id="text55">Why co-assembled cobionts and 100-N scaffolding chimeras cannot leak into HGT_final_info.txt</text>
+      </g>
+      <g
+         id="text_38">
+        <text
+           style="fill:#2b5b84;font:700 8.7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="130.863516"
+           transform="rotate(-0 939.729778 130.863516)"
+           id="text56">LAYER 1 — Reference Database Isolation (hgtstartdb)</text>
+      </g>
+      <g
+         id="text_39">
+        <text
+           style="fill:#0f172a;font:7.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="151.6009"
+           transform="rotate(-0 939.729778 151.6009)"
+           id="text57">RefSeq + GTDB R232 linclust tiers (70%/80%/90%) quarantine chimeric GenBank entries into phylum-bucketed exclude/subdb reservoirs.</text>
+      </g>
+      <g
+         id="text_40">
+        <text
+           style="fill:#6d3b82;font:700 8.7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="192.769296"
+           transform="rotate(-0 939.729778 192.769296)"
+           id="text58">LAYER 2 — Self-Clade MSMH_OUT Leak Guard (inferHGT)</text>
+      </g>
+      <g
+         id="text_41">
+        <text
+           style="fill:#0f172a;font:7.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="213.50668"
+           transform="rotate(-0 939.729778 213.50668)"
+           id="text59">Rejects any candidate whose top external outgroup match resolves back to the recipient's own clade (0 self-clade leaks across 1,565 genomes).</text>
+      </g>
+      <g
+         id="text_42">
+        <text
+           style="fill:#b02a30;font:700 8.7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="254.675076"
+           transform="rotate(-0 939.729778 254.675076)"
+           id="text60">LAYER 3 — Whole-Scaffold Foreign Density Purge (≥ 50% Rule)</text>
+      </g>
+      <g
+         id="text_43">
+        <text
+           style="fill:#0f172a;font:7.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="275.412461"
+           transform="rotate(-0 939.729778 275.412461)"
+           id="text61">Flags entire contigs where ≥50% of coding loci have foreign best hits or &gt;50% are HGT candidates (purges 848/848 cobionts &amp; 451/451 fungal contigs).</text>
+      </g>
+      <g
+         id="text_44">
+        <text
+           style="fill:#1f8a70;font:700 8.7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="316.580857"
+           transform="rotate(-0 939.729778 316.580857)"
+           id="text62">LAYER 4 — ≥10-N Gap Splitting &amp; Bilateral Syntenic Host Flanks (-flank-n, -txr)</text>
+      </g>
+      <g
+         id="text_45">
+        <text
+           style="fill:#0f172a;font:7.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="939.729778"
+           y="337.320554"
+           transform="rotate(-0 939.729778 337.320554)"
+           id="text63">Splits physical contiguity at ≥10 consecutive Ns (blocks 45/45 100-N fusions) and requires ≥-flank-n Swiss-Prot/thin host-rank CDS loci on BOTH sides.</text>
+      </g>
+    </g>
+    <g
+       id="axes_3">
+      <g
+         id="patch_20">
+        <path
+           d="M 175.392 768.2688  L 588.547556 768.2688  L 588.547556 464.17023  L 175.392 464.17023  z "
+           style="fill: #ffffff"
+           id="path63" />
+      </g>
+      <g
+         id="matplotlib.axis_3">
+        <g
+           id="xtick_7">
+          <g
+             id="line2d_21">
+            <g
+               id="g63">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="228.037007"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use63" />
+            </g>
+          </g>
+          <g
+             id="text_46">
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(211.848929 780.265581)"
+               id="text64">Unassisted</text>
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(208.828804 788.082063)"
+               id="text65">MAD Rooting</text>
+          </g>
+        </g>
+        <g
+           id="xtick_8">
+          <g
+             id="line2d_22">
+            <g
+               id="g65">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="330.658854"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use65" />
+            </g>
+          </g>
+          <g
+             id="text_47">
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(315.992979 780.265581)"
+               id="text66">Local DTL</text>
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(309.920932 788.082063)"
+               id="text67">Reconciliation</text>
+          </g>
+        </g>
+        <g
+           id="xtick_9">
+          <g
+             id="line2d_23">
+            <g
+               id="g67">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="433.280701"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use67" />
+            </g>
+          </g>
+          <g
+             id="text_48">
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(405.805311 780.355769)"
+               id="text68">Outgroup-Assisted</text>
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(392.493982 788.3776)"
+               id="text69">(--direction-outgroup-assist)</text>
+          </g>
+        </g>
+        <g
+           id="xtick_10">
+          <g
+             id="line2d_24">
+            <g
+               id="g69">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="535.902548"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use69" />
+            </g>
+          </g>
+          <g
+             id="text_49">
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(510.448282 780.355769)"
+               id="text70">Explicit Outgroup</text>
+            <text
+               style="fill:#0f172a;font:700 7.4px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               transform="translate(499.846048 788.3776)"
+               id="text71">(--root-method outgroup)</text>
+          </g>
+        </g>
+      </g>
+      <g
+         id="matplotlib.axis_4">
+        <g
+           id="ytick_9">
+          <g
+             id="line2d_25">
+            <path
+               d="M 175.392 768.2688  L 588.547556 768.2688  "
+               clip-path="url(#p401c026316)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path71" />
+          </g>
+          <g
+             id="line2d_26">
+            <g
+               id="g71">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use71" />
+            </g>
+          </g>
+          <g
+             id="text_50">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="771.31087"
+               transform="rotate(-0 168.692 771.31087)"
+               id="text72">0</text>
+          </g>
+        </g>
+        <g
+           id="ytick_10">
+          <g
+             id="line2d_27">
+            <path
+               d="M 175.392 711.533992  L 588.547556 711.533992  "
+               clip-path="url(#p401c026316)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path72" />
+          </g>
+          <g
+             id="line2d_28">
+            <g
+               id="g72">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="711.533992"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use72" />
+            </g>
+          </g>
+          <g
+             id="text_51">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="714.576062"
+               transform="rotate(-0 168.692 714.576062)"
+               id="text73">25</text>
+          </g>
+        </g>
+        <g
+           id="ytick_11">
+          <g
+             id="line2d_29">
+            <path
+               d="M 175.392 654.799184  L 588.547556 654.799184  "
+               clip-path="url(#p401c026316)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path73" />
+          </g>
+          <g
+             id="line2d_30">
+            <g
+               id="g73">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="654.799184"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use73" />
+            </g>
+          </g>
+          <g
+             id="text_52">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="657.841255"
+               transform="rotate(-0 168.692 657.841255)"
+               id="text74">50</text>
+          </g>
+        </g>
+        <g
+           id="ytick_12">
+          <g
+             id="line2d_31">
+            <path
+               d="M 175.392 598.064376  L 588.547556 598.064376  "
+               clip-path="url(#p401c026316)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path74" />
+          </g>
+          <g
+             id="line2d_32">
+            <g
+               id="g74">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="598.064376"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use74" />
+            </g>
+          </g>
+          <g
+             id="text_53">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="601.106447"
+               transform="rotate(-0 168.692 601.106447)"
+               id="text75">75</text>
+          </g>
+        </g>
+        <g
+           id="ytick_13">
+          <g
+             id="line2d_33">
+            <path
+               d="M 175.392 541.329568  L 588.547556 541.329568  "
+               clip-path="url(#p401c026316)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path75" />
+          </g>
+          <g
+             id="line2d_34">
+            <g
+               id="g75">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="175.392"
+                 y="541.329568"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use75" />
+            </g>
+          </g>
+          <g
+             id="text_54">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="168.692"
+               y="544.371639"
+               transform="rotate(-0 168.692 544.371639)"
+               id="text76">100</text>
+          </g>
+        </g>
+        <g
+           id="text_55">
+          <text
+             style="fill:#0f172a;font:700 8.8px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="151.209484"
+             y="616.219515"
+             transform="rotate(-90 151.209484 616.219515)"
+             id="text77">Polarity Benchmark Rate (%)</text>
+        </g>
+      </g>
+      <g
+         id="patch_21">
+        <path
+           d="M 194.171798 768.2688  L 228.037007 768.2688  L 228.037007 541.329568  L 194.171798 541.329568  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #2b5b84; opacity: 0.92"
+           id="path77" />
+      </g>
+      <g
+         id="patch_22">
+        <path
+           d="M 296.793645 768.2688  L 330.658854 768.2688  L 330.658854 550.792934  L 296.793645 550.792934  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #d96b27; opacity: 0.92"
+           id="path78" />
+      </g>
+      <g
+         id="patch_23">
+        <path
+           d="M 399.415492 768.2688  L 433.280701 768.2688  L 433.280701 541.329568  L 399.415492 541.329568  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #1f8a70; opacity: 0.92"
+           id="path79" />
+      </g>
+      <g
+         id="patch_24">
+        <path
+           d="M 502.037339 768.2688  L 535.902548 768.2688  L 535.902548 541.329568  L 502.037339 541.329568  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #1e3a5f; opacity: 0.92"
+           id="path80" />
+      </g>
+      <g
+         id="patch_25">
+        <path
+           d="M 228.037007 768.2688  L 261.902217 768.2688  L 261.902217 588.532929  L 228.037007 588.532929  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #64748b; opacity: 0.8"
+           id="path81" />
+      </g>
+      <g
+         id="patch_26">
+        <path
+           d="M 330.658854 768.2688  L 364.524064 768.2688  L 364.524064 560.165525  L 330.658854 560.165525  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #64748b; opacity: 0.8"
+           id="path82" />
+      </g>
+      <g
+         id="patch_27">
+        <path
+           d="M 433.280701 768.2688  L 467.145911 768.2688  L 467.145911 550.861016  L 433.280701 550.861016  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #64748b; opacity: 0.8"
+           id="path83" />
+      </g>
+      <g
+         id="patch_28">
+        <path
+           d="M 535.902548 768.2688  L 569.767758 768.2688  L 569.767758 550.861016  L 535.902548 550.861016  z "
+           clip-path="url(#p401c026316)"
+           style="fill: #64748b; opacity: 0.8"
+           id="path84" />
+      </g>
+      <g
+         id="patch_29">
+        <path
+           d="M 175.392 768.2688  L 175.392 464.17023  "
+           style="fill: none; stroke: #475569; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"
+           id="path85" />
+      </g>
+      <g
+         id="patch_30">
+        <path
+           d="M 175.392 768.2688  L 588.547556 768.2688  "
+           style="fill: none; stroke: #475569; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"
+           id="path86" />
+      </g>
+      <g
+         id="text_56">
+        <text
+           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="63.84"
+           y="439.577722"
+           transform="rotate(-0 63.84 439.577722)"
+           id="text86">C</text>
+      </g>
+      <g
+         id="text_57">
+        <text
+           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="175.392"
+           y="440.00207"
+           transform="rotate(-0 175.392 440.00207)"
+           id="text87">24-Locus Reverse-Transfer Polarity Suite &amp; Root Stability</text>
+      </g>
+      <g
+         id="text_58">
+        <text
+           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="175.392"
+           y="458.187006"
+           transform="rotate(-0 175.392 458.187006)"
+           id="text88">Preventing Eukaryote → Insect/Fungus/Microbe transfers from inverting into false incoming HGT</text>
+      </g>
+      <g
+         id="text_59">
+        <text
+           style="fill:#0f766e;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(199.984246 528.955855)"
+           id="text89">0/24 inv.</text>
+        <text
+           style="fill:#0f766e;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(201.852918 536.452199)"
+           id="text90">(100%)</text>
+      </g>
+      <g
+         id="text_60">
+        <text
+           style="fill:#b02a30;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(302.606093 538.419221)"
+           id="text91">1/24 inv.</text>
+        <text
+           style="fill:#b02a30;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(303.676875 545.915565)"
+           id="text92">(95.8%)</text>
+      </g>
+      <g
+         id="text_61">
+        <text
+           style="fill:#0f766e;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(405.22794 528.955855)"
+           id="text93">0/24 inv.</text>
+        <text
+           style="fill:#0f766e;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(407.096612 536.452199)"
+           id="text94">(100%)</text>
+      </g>
+      <g
+         id="text_62">
+        <text
+           style="fill:#0f766e;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(507.849787 528.955855)"
+           id="text95">0/24 inv.</text>
+        <text
+           style="fill:#0f766e;font:700 7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(509.718459 536.452199)"
+           id="text96">(100%)</text>
+      </g>
+      <g
+         id="text_63">
+        <text
+           style="fill:#475569;font:700 7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="244.969612"
+           y="583.747434"
+           transform="rotate(-0 244.969612 583.747434)"
+           id="text97">79.2%</text>
+      </g>
+      <g
+         id="text_64">
+        <text
+           style="fill:#475569;font:700 7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="347.591459"
+           y="555.38003"
+           transform="rotate(-0 347.591459 555.38003)"
+           id="text98">91.7%</text>
+      </g>
+      <g
+         id="text_65">
+        <text
+           style="fill:#475569;font:700 7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="450.213306"
+           y="546.075521"
+           transform="rotate(-0 450.213306 546.075521)"
+           id="text99">95.8%</text>
+      </g>
+      <g
+         id="text_66">
+        <text
+           style="fill:#475569;font:700 7px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="552.835153"
+           y="546.075521"
+           transform="rotate(-0 552.835153 546.075521)"
+           id="text100">95.8%</text>
+      </g>
+      <g
+         id="text_67">
+        <g
+           id="patch_31">
+          <path
+             d="M 183.655111 484.296704  L 535.676252 484.296704  Q 537.351252 484.296704 537.351252 482.621704  L 537.351252 476.334172  Q 537.351252 474.659172 535.676252 474.659172  L 183.655111 474.659172  Q 181.980111 474.659172 181.980111 476.334172  L 181.980111 482.621704  Q 181.980111 484.296704 183.655111 484.296704  z "
+             style="fill: #f8fafc; stroke: #cbd5e1; stroke-width: 0.75; stroke-linejoin: miter"
+             id="path100" />
+        </g>
+        <text
+           style="fill:#0f172a;font:700 6.7px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="183.655111"
+           y="481.211563"
+           transform="rotate(-0 183.655111 481.211563)"
+           id="text101">Validated reverse loci: Plant→Whitefly (BtPMaT1, BtFAD2-9) | Plant→Fungus (VdAve1) | Plant→Insect (TLP, GH17, PME) | 24-tree suite</text>
+      </g>
+      <g
+         id="legend_1">
+        <g
+           id="patch_32">
+          <path
+             d="M 453.750727 764.7188  L 583.577556 764.7188  Q 584.997556 764.7188 584.997556 763.2988  L 584.997556 743.582988  Q 584.997556 742.162988 583.577556 742.162988  L 453.750727 742.162988  Q 452.330727 742.162988 452.330727 743.582988  L 452.330727 763.2988  Q 452.330727 764.7188 453.750727 764.7188  z "
+             style="fill: #ffffff; opacity: 0.8; stroke: #e2e8f0; stroke-linejoin: miter"
+             id="path101" />
+        </g>
+        <g
+           id="patch_33">
+          <path
+             d="M 455.170727 750.171566  L 469.370727 750.171566  L 469.370727 745.201566  L 455.170727 745.201566  z "
+             style="fill: #2b5b84; opacity: 0.92"
+             id="path102" />
+        </g>
+        <g
+           id="text_68">
+          <text
+             style="font:7.1px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="475.050727"
+             y="750.171566"
+             transform="rotate(-0 475.050727 750.171566)"
+             id="text102">Reverse-Polarity Safety (Non-Inverted %)</text>
+        </g>
+        <g
+           id="patch_34">
+          <path
+             d="M 455.170727 760.384472  L 469.370727 760.384472  L 469.370727 755.414472  L 455.170727 755.414472  z "
+             style="fill: #64748b; opacity: 0.8"
+             id="path103" />
+        </g>
+        <g
+           id="text_69">
+          <text
+             style="font:7.1px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="475.050727"
+             y="760.384472"
+             transform="rotate(-0 475.050727 760.384472)"
+             id="text103">Unambiguous Direction Resolution (%)</text>
+        </g>
+      </g>
+    </g>
+    <g
+       id="axes_4">
+      <g
+         id="patch_35">
+        <path
+           d="M 700.099556 768.2688  L 1179.36 768.2688  L 1179.36 464.17023  L 700.099556 464.17023  z "
+           style="fill: #ffffff"
+           id="path104" />
+      </g>
+      <g
+         id="matplotlib.axis_5">
+        <g
+           id="xtick_11">
+          <g
+             id="line2d_35">
+            <path
+               d="M 700.099556 768.2688  L 700.099556 464.17023  "
+               clip-path="url(#p146d67db69)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path105" />
+          </g>
+          <g
+             id="line2d_36">
+            <g
+               id="g105">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="700.099556"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use105" />
+            </g>
+          </g>
+          <g
+             id="text_70">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="700.099556"
+               y="781.052941"
+               transform="rotate(-0 700.099556 781.052941)"
+               id="text105">0</text>
+          </g>
+        </g>
+        <g
+           id="xtick_12">
+          <g
+             id="line2d_37">
+            <path
+               d="M 784.924413 768.2688  L 784.924413 464.17023  "
+               clip-path="url(#p146d67db69)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path106" />
+          </g>
+          <g
+             id="line2d_38">
+            <g
+               id="g106">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="784.924413"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use106" />
+            </g>
+          </g>
+          <g
+             id="text_71">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="784.924413"
+               y="781.052941"
+               transform="rotate(-0 784.924413 781.052941)"
+               id="text106">1000</text>
+          </g>
+        </g>
+        <g
+           id="xtick_13">
+          <g
+             id="line2d_39">
+            <path
+               d="M 869.74927 768.2688  L 869.74927 464.17023  "
+               clip-path="url(#p146d67db69)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path107" />
+          </g>
+          <g
+             id="line2d_40">
+            <g
+               id="g107">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="869.74927"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use107" />
+            </g>
+          </g>
+          <g
+             id="text_72">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="869.74927"
+               y="781.052941"
+               transform="rotate(-0 869.74927 781.052941)"
+               id="text107">2000</text>
+          </g>
+        </g>
+        <g
+           id="xtick_14">
+          <g
+             id="line2d_41">
+            <path
+               d="M 954.574128 768.2688  L 954.574128 464.17023  "
+               clip-path="url(#p146d67db69)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path108" />
+          </g>
+          <g
+             id="line2d_42">
+            <g
+               id="g108">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="954.574128"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use108" />
+            </g>
+          </g>
+          <g
+             id="text_73">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="954.574128"
+               y="781.052941"
+               transform="rotate(-0 954.574128 781.052941)"
+               id="text108">3000</text>
+          </g>
+        </g>
+        <g
+           id="xtick_15">
+          <g
+             id="line2d_43">
+            <path
+               d="M 1039.398985 768.2688  L 1039.398985 464.17023  "
+               clip-path="url(#p146d67db69)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path109" />
+          </g>
+          <g
+             id="line2d_44">
+            <g
+               id="g109">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="1039.398985"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use109" />
+            </g>
+          </g>
+          <g
+             id="text_74">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="1039.398985"
+               y="781.052941"
+               transform="rotate(-0 1039.398985 781.052941)"
+               id="text109">4000</text>
+          </g>
+        </g>
+        <g
+           id="xtick_16">
+          <g
+             id="line2d_45">
+            <path
+               d="M 1124.223843 768.2688  L 1124.223843 464.17023  "
+               clip-path="url(#p146d67db69)"
+               style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
+               id="path110" />
+          </g>
+          <g
+             id="line2d_46">
+            <g
+               id="g110">
+              <use
+                 xlink:href="#mab214af0d0"
+                 x="1124.223843"
+                 y="768.2688"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use110" />
+            </g>
+          </g>
+          <g
+             id="text_75">
+            <text
+               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="1124.223843"
+               y="781.052941"
+               transform="rotate(-0 1124.223843 781.052941)"
+               id="text110">5000</text>
+          </g>
+        </g>
+        <g
+           id="text_76">
+          <text
+             style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="939.729778"
+             y="792.784456"
+             transform="rotate(-0 939.729778 792.784456)"
+             id="text111">Log-Likelihood Advantage Over Vertical Inheritance Null  ΔlnL = lnL(H1_HGT) − lnL(H0_Vertical)</text>
+        </g>
+      </g>
+      <g
+         id="matplotlib.axis_6">
+        <g
+           id="ytick_14">
+          <g
+             id="line2d_47">
+            <g
+               id="g111">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="480.859343"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use111" />
+            </g>
+          </g>
+          <g
+             id="text_77">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="482.935108"
+               transform="rotate(-0 693.399556 482.935108)"
+               id="text112">CrAIH1</text>
+          </g>
+        </g>
+        <g
+           id="ytick_15">
+          <g
+             id="line2d_48">
+            <g
+               id="g112">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="488.821706"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use112" />
+            </g>
+          </g>
+          <g
+             id="text_78">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="490.897471"
+               transform="rotate(-0 693.399556 490.897471)"
+               id="text113">AIH</text>
+          </g>
+        </g>
+        <g
+           id="ytick_16">
+          <g
+             id="line2d_49">
+            <g
+               id="g113">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="496.784069"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use113" />
+            </g>
+          </g>
+          <g
+             id="text_79">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="498.895178"
+               transform="rotate(-0 693.399556 498.895178)"
+               id="text114">CpAIH</text>
+          </g>
+        </g>
+        <g
+           id="ytick_17">
+          <g
+             id="line2d_50">
+            <g
+               id="g114">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="504.746432"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use114" />
+            </g>
+          </g>
+          <g
+             id="text_80">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="506.822197"
+               transform="rotate(-0 693.399556 506.822197)"
+               id="text115">GH9B11</text>
+          </g>
+        </g>
+        <g
+           id="ytick_18">
+          <g
+             id="line2d_51">
+            <g
+               id="g115">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="512.708795"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use115" />
+            </g>
+          </g>
+          <g
+             id="text_81">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="514.784561"
+               transform="rotate(-0 693.399556 514.784561)"
+               id="text116">beta-CA1</text>
+          </g>
+        </g>
+        <g
+           id="ytick_19">
+          <g
+             id="line2d_52">
+            <g
+               id="g116">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="520.671158"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use116" />
+            </g>
+          </g>
+          <g
+             id="text_82">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="522.746924"
+               transform="rotate(-0 693.399556 522.746924)"
+               id="text117">beta-CA5</text>
+          </g>
+        </g>
+        <g
+           id="ytick_20">
+          <g
+             id="line2d_53">
+            <g
+               id="g117">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="528.633521"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use117" />
+            </g>
+          </g>
+          <g
+             id="text_83">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="530.709287"
+               transform="rotate(-0 693.399556 530.709287)"
+               id="text118">beta-CA6</text>
+          </g>
+        </g>
+        <g
+           id="ytick_21">
+          <g
+             id="line2d_54">
+            <g
+               id="g118">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="536.595884"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use118" />
+            </g>
+          </g>
+          <g
+             id="text_84">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="538.67165"
+               transform="rotate(-0 693.399556 538.67165)"
+               id="text119">CrAIH2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_22">
+          <g
+             id="line2d_55">
+            <g
+               id="g119">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="544.558247"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use119" />
+            </g>
+          </g>
+          <g
+             id="text_85">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="546.634013"
+               transform="rotate(-0 693.399556 546.634013)"
+               id="text120">beta-CA2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_23">
+          <g
+             id="line2d_56">
+            <g
+               id="g120">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="552.52061"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use120" />
+            </g>
+          </g>
+          <g
+             id="text_86">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="554.596376"
+               transform="rotate(-0 693.399556 554.596376)"
+               id="text121">beta-CA3</text>
+          </g>
+        </g>
+        <g
+           id="ytick_24">
+          <g
+             id="line2d_57">
+            <g
+               id="g121">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="560.482973"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use121" />
+            </g>
+          </g>
+          <g
+             id="text_87">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="562.558739"
+               transform="rotate(-0 693.399556 562.558739)"
+               id="text122">beta-CA4</text>
+          </g>
+        </g>
+        <g
+           id="ytick_25">
+          <g
+             id="line2d_58">
+            <g
+               id="g122">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="568.445336"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use122" />
+            </g>
+          </g>
+          <g
+             id="text_88">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="570.521102"
+               transform="rotate(-0 693.399556 570.521102)"
+               id="text123">CHR9</text>
+          </g>
+        </g>
+        <g
+           id="ytick_26">
+          <g
+             id="line2d_59">
+            <g
+               id="g123">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="576.407699"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use123" />
+            </g>
+          </g>
+          <g
+             id="text_89">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="578.483465"
+               transform="rotate(-0 693.399556 578.483465)"
+               id="text124">AHK5</text>
+          </g>
+        </g>
+        <g
+           id="ytick_27">
+          <g
+             id="line2d_60">
+            <g
+               id="g124">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="584.370063"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use124" />
+            </g>
+          </g>
+          <g
+             id="text_90">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="586.445828"
+               transform="rotate(-0 693.399556 586.445828)"
+               id="text125">NRPD1A</text>
+          </g>
+        </g>
+        <g
+           id="ytick_28">
+          <g
+             id="line2d_61">
+            <g
+               id="g125">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="592.332426"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use125" />
+            </g>
+          </g>
+          <g
+             id="text_91">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="594.408191"
+               transform="rotate(-0 693.399556 594.408191)"
+               id="text126">ERS2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_29">
+          <g
+             id="line2d_62">
+            <g
+               id="g126">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="600.294789"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use126" />
+            </g>
+          </g>
+          <g
+             id="text_92">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="602.405898"
+               transform="rotate(-0 693.399556 602.405898)"
+               id="text127">gamma-CA2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_30">
+          <g
+             id="line2d_63">
+            <g
+               id="g127">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="608.257152"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use127" />
+            </g>
+          </g>
+          <g
+             id="text_93">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="610.332917"
+               transform="rotate(-0 693.399556 610.332917)"
+               id="text128">AXE1</text>
+          </g>
+        </g>
+        <g
+           id="ytick_31">
+          <g
+             id="line2d_64">
+            <g
+               id="g128">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="616.219515"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use128" />
+            </g>
+          </g>
+          <g
+             id="text_94">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="618.330624"
+               transform="rotate(-0 693.399556 618.330624)"
+               id="text129">gamma-CA1</text>
+          </g>
+        </g>
+        <g
+           id="ytick_32">
+          <g
+             id="line2d_65">
+            <g
+               id="g129">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="624.181878"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use129" />
+            </g>
+          </g>
+          <g
+             id="text_95">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="626.257644"
+               transform="rotate(-0 693.399556 626.257644)"
+               id="text130">ETR2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_33">
+          <g
+             id="line2d_66">
+            <g
+               id="g130">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="632.144241"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use130" />
+            </g>
+          </g>
+          <g
+             id="text_96">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="634.220007"
+               transform="rotate(-0 693.399556 634.220007)"
+               id="text131">APT2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_34">
+          <g
+             id="line2d_67">
+            <g
+               id="g131">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="640.106604"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use131" />
+            </g>
+          </g>
+          <g
+             id="text_97">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="642.217713"
+               transform="rotate(-0 693.399556 642.217713)"
+               id="text132">gamma-CA3</text>
+          </g>
+        </g>
+        <g
+           id="ytick_35">
+          <g
+             id="line2d_68">
+            <g
+               id="g132">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="648.068967"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use132" />
+            </g>
+          </g>
+          <g
+             id="text_98">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="650.144733"
+               transform="rotate(-0 693.399556 650.144733)"
+               id="text133">GSL05</text>
+          </g>
+        </g>
+        <g
+           id="ytick_36">
+          <g
+             id="line2d_69">
+            <g
+               id="g133">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="656.03133"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use133" />
+            </g>
+          </g>
+          <g
+             id="text_99">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="658.107096"
+               transform="rotate(-0 693.399556 658.107096)"
+               id="text134">GSL11</text>
+          </g>
+        </g>
+        <g
+           id="ytick_37">
+          <g
+             id="line2d_70">
+            <g
+               id="g134">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="663.993693"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use134" />
+            </g>
+          </g>
+          <g
+             id="text_100">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="666.104803"
+               transform="rotate(-0 693.399556 666.104803)"
+               id="text135">alpha-CA2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_38">
+          <g
+             id="line2d_71">
+            <g
+               id="g135">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="671.956056"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use135" />
+            </g>
+          </g>
+          <g
+             id="text_101">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="674.067166"
+               transform="rotate(-0 693.399556 674.067166)"
+               id="text136">alpha-CA6</text>
+          </g>
+        </g>
+        <g
+           id="ytick_39">
+          <g
+             id="line2d_72">
+            <g
+               id="g136">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="679.918419"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use136" />
+            </g>
+          </g>
+          <g
+             id="text_102">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="681.994185"
+               transform="rotate(-0 693.399556 681.994185)"
+               id="text137">GLOX</text>
+          </g>
+        </g>
+        <g
+           id="ytick_40">
+          <g
+             id="line2d_73">
+            <g
+               id="g137">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="687.880782"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use137" />
+            </g>
+          </g>
+          <g
+             id="text_103">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="689.991892"
+               transform="rotate(-0 693.399556 689.991892)"
+               id="text138">alpha-CA8</text>
+          </g>
+        </g>
+        <g
+           id="ytick_41">
+          <g
+             id="line2d_74">
+            <g
+               id="g138">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="695.843146"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use138" />
+            </g>
+          </g>
+          <g
+             id="text_104">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="697.954255"
+               transform="rotate(-0 693.399556 697.954255)"
+               id="text139">alpha-CA1</text>
+          </g>
+        </g>
+        <g
+           id="ytick_42">
+          <g
+             id="line2d_75">
+            <g
+               id="g139">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="703.805509"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use139" />
+            </g>
+          </g>
+          <g
+             id="text_105">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="705.916618"
+               transform="rotate(-0 693.399556 705.916618)"
+               id="text140">alpha-CA3</text>
+          </g>
+        </g>
+        <g
+           id="ytick_43">
+          <g
+             id="line2d_76">
+            <g
+               id="g140">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="711.767872"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use140" />
+            </g>
+          </g>
+          <g
+             id="text_106">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="713.878981"
+               transform="rotate(-0 693.399556 713.878981)"
+               id="text141">alpha-CA5</text>
+          </g>
+        </g>
+        <g
+           id="ytick_44">
+          <g
+             id="line2d_77">
+            <g
+               id="g141">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="719.730235"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use141" />
+            </g>
+          </g>
+          <g
+             id="text_107">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="721.841344"
+               transform="rotate(-0 693.399556 721.841344)"
+               id="text142">alpha-CA4</text>
+          </g>
+        </g>
+        <g
+           id="ytick_45">
+          <g
+             id="line2d_78">
+            <g
+               id="g142">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="727.692598"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use142" />
+            </g>
+          </g>
+          <g
+             id="text_108">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="729.803707"
+               transform="rotate(-0 693.399556 729.803707)"
+               id="text143">alpha-CA7</text>
+          </g>
+        </g>
+        <g
+           id="ytick_46">
+          <g
+             id="line2d_79">
+            <g
+               id="g143">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="735.654961"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use143" />
+            </g>
+          </g>
+          <g
+             id="text_109">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="737.76607"
+               transform="rotate(-0 693.399556 737.76607)"
+               id="text144">gamma-CAL2</text>
+          </g>
+        </g>
+        <g
+           id="ytick_47">
+          <g
+             id="line2d_80">
+            <g
+               id="g144">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="743.617324"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use144" />
+            </g>
+          </g>
+          <g
+             id="text_110">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="745.728433"
+               transform="rotate(-0 693.399556 745.728433)"
+               id="text145">gamma-CAL1</text>
+          </g>
+        </g>
+        <g
+           id="ytick_48">
+          <g
+             id="line2d_81">
+            <g
+               id="g145">
+              <use
+                 xlink:href="#ma8c2928472"
+                 x="700.099556"
+                 y="751.579687"
+                 style="fill: #0f172a; stroke: #0f172a; stroke-width: 0.85"
+                 id="use145" />
+            </g>
+          </g>
+          <g
+             id="text_111">
+            <text
+               style="fill:#0f172a;font:700 5.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               x="693.399556"
+               y="753.655453"
+               transform="rotate(-0 693.399556 753.655453)"
+               id="text146">APT4</text>
+          </g>
+        </g>
+      </g>
+      <g
+         id="patch_36">
+        <path
+           d="M 700.099556 483.725793  L 1117.334368 483.725793  L 1117.334368 477.992892  L 700.099556 477.992892  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path146" />
+      </g>
+      <g
+         id="patch_37">
+        <path
+           d="M 700.099556 491.688156  L 1116.497146 491.688156  L 1116.497146 485.955255  L 700.099556 485.955255  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path147" />
+      </g>
+      <g
+         id="patch_38">
+        <path
+           d="M 700.099556 499.650519  L 1112.85816 499.650519  L 1112.85816 493.917618  L 700.099556 493.917618  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path148" />
+      </g>
+      <g
+         id="patch_39">
+        <path
+           d="M 700.099556 507.612883  L 1056.877147 507.612883  L 1056.877147 501.879981  L 700.099556 501.879981  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path149" />
+      </g>
+      <g
+         id="patch_40">
+        <path
+           d="M 700.099556 515.575246  L 1026.138315 515.575246  L 1026.138315 509.842344  L 700.099556 509.842344  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path150" />
+      </g>
+      <g
+         id="patch_41">
+        <path
+           d="M 700.099556 523.537609  L 1010.164946 523.537609  L 1010.164946 517.804707  L 700.099556 517.804707  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path151" />
+      </g>
+      <g
+         id="patch_42">
+        <path
+           d="M 700.099556 531.499972  L 1001.8572 531.499972  L 1001.8572 525.76707  L 700.099556 525.76707  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path152" />
+      </g>
+      <g
+         id="patch_43">
+        <path
+           d="M 700.099556 539.462335  L 1000.00208 539.462335  L 1000.00208 533.729433  L 700.099556 533.729433  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path153" />
+      </g>
+      <g
+         id="patch_44">
+        <path
+           d="M 700.099556 547.424698  L 995.942363 547.424698  L 995.942363 541.691796  L 700.099556 541.691796  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path154" />
+      </g>
+      <g
+         id="patch_45">
+        <path
+           d="M 700.099556 555.387061  L 995.424931 555.387061  L 995.424931 549.65416  L 700.099556 549.65416  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path155" />
+      </g>
+      <g
+         id="patch_46">
+        <path
+           d="M 700.099556 563.349424  L 994.672534 563.349424  L 994.672534 557.616523  L 700.099556 557.616523  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path156" />
+      </g>
+      <g
+         id="patch_47">
+        <path
+           d="M 700.099556 571.311787  L 891.925881 571.311787  L 891.925881 565.578886  L 700.099556 565.578886  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #7a4e3b; opacity: 0.9"
+           id="path157" />
+      </g>
+      <g
+         id="patch_48">
+        <path
+           d="M 700.099556 579.27415  L 856.066173 579.27415  L 856.066173 573.541249  L 700.099556 573.541249  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path158" />
+      </g>
+      <g
+         id="patch_49">
+        <path
+           d="M 700.099556 587.236513  L 846.215462 587.236513  L 846.215462 581.503612  L 700.099556 581.503612  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #6d3b82; opacity: 0.9"
+           id="path159" />
+      </g>
+      <g
+         id="patch_50">
+        <path
+           d="M 700.099556 595.198876  L 846.045812 595.198876  L 846.045812 589.465975  L 700.099556 589.465975  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path160" />
+      </g>
+      <g
+         id="patch_51">
+        <path
+           d="M 700.099556 603.161239  L 839.325987 603.161239  L 839.325987 597.428338  L 700.099556 597.428338  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path161" />
+      </g>
+      <g
+         id="patch_52">
+        <path
+           d="M 700.099556 611.123602  L 821.490713 611.123602  L 821.490713 605.390701  L 700.099556 605.390701  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path162" />
+      </g>
+      <g
+         id="patch_53">
+        <path
+           d="M 700.099556 619.085966  L 805.630161 619.085966  L 805.630161 613.353064  L 700.099556 613.353064  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path163" />
+      </g>
+      <g
+         id="patch_54">
+        <path
+           d="M 700.099556 627.048329  L 789.468481 627.048329  L 789.468481 621.315427  L 700.099556 621.315427  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path164" />
+      </g>
+      <g
+         id="patch_55">
+        <path
+           d="M 700.099556 635.010692  L 782.63499 635.010692  L 782.63499 629.27779  L 700.099556 629.27779  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path165" />
+      </g>
+      <g
+         id="patch_56">
+        <path
+           d="M 700.099556 642.973055  L 752.189652 642.973055  L 752.189652 637.240153  L 700.099556 637.240153  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path166" />
+      </g>
+      <g
+         id="patch_57">
+        <path
+           d="M 700.099556 650.935418  L 744.867571 650.935418  L 744.867571 645.202516  L 700.099556 645.202516  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #0284c7; opacity: 0.9"
+           id="path167" />
+      </g>
+      <g
+         id="patch_58">
+        <path
+           d="M 700.099556 658.897781  L 740.22341 658.897781  L 740.22341 653.164879  L 700.099556 653.164879  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #0284c7; opacity: 0.9"
+           id="path168" />
+      </g>
+      <g
+         id="patch_59">
+        <path
+           d="M 700.099556 666.860144  L 739.420966 666.860144  L 739.420966 661.127243  L 700.099556 661.127243  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path169" />
+      </g>
+      <g
+         id="patch_60">
+        <path
+           d="M 700.099556 674.822507  L 739.251317 674.822507  L 739.251317 669.089606  L 700.099556 669.089606  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path170" />
+      </g>
+      <g
+         id="patch_61">
+        <path
+           d="M 700.099556 682.78487  L 738.143504 682.78487  L 738.143504 677.051969  L 700.099556 677.051969  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #7a4e3b; opacity: 0.9"
+           id="path171" />
+      </g>
+      <g
+         id="patch_62">
+        <path
+           d="M 700.099556 690.747233  L 734.642782 690.747233  L 734.642782 685.014332  L 700.099556 685.014332  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path172" />
+      </g>
+      <g
+         id="patch_63">
+        <path
+           d="M 700.099556 698.709596  L 733.47644 698.709596  L 733.47644 692.976695  L 700.099556 692.976695  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path173" />
+      </g>
+      <g
+         id="patch_64">
+        <path
+           d="M 700.099556 706.671959  L 729.952816 706.671959  L 729.952816 700.939058  L 700.099556 700.939058  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path174" />
+      </g>
+      <g
+         id="patch_65">
+        <path
+           d="M 700.099556 714.634322  L 726.256997 714.634322  L 726.256997 708.901421  L 700.099556 708.901421  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path175" />
+      </g>
+      <g
+         id="patch_66">
+        <path
+           d="M 700.099556 722.596685  L 724.455317 722.596685  L 724.455317 716.863784  L 700.099556 716.863784  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path176" />
+      </g>
+      <g
+         id="patch_67">
+        <path
+           d="M 700.099556 730.559048  L 719.717 730.559048  L 719.717 724.826147  L 700.099556 724.826147  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path177" />
+      </g>
+      <g
+         id="patch_68">
+        <path
+           d="M 700.099556 738.521412  L 714.064272 738.521412  L 714.064272 732.78851  L 700.099556 732.78851  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path178" />
+      </g>
+      <g
+         id="patch_69">
+        <path
+           d="M 700.099556 746.483775  L 710.675519 746.483775  L 710.675519 740.750873  L 700.099556 740.750873  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path179" />
+      </g>
+      <g
+         id="patch_70">
+        <path
+           d="M 700.099556 754.446138  L 708.716913 754.446138  L 708.716913 748.713236  L 700.099556 748.713236  z "
+           clip-path="url(#p146d67db69)"
+           style="fill: #1f8a70; opacity: 0.9"
+           id="path180" />
+      </g>
+      <g
+         id="patch_71">
+        <path
+           d="M 700.099556 768.2688  L 700.099556 464.17023  "
+           style="fill: none; stroke: #475569; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"
+           id="path181" />
+      </g>
+      <g
+         id="patch_72">
+        <path
+           d="M 700.099556 768.2688  L 1179.36 768.2688  "
+           style="fill: none; stroke: #475569; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"
+           id="path182" />
+      </g>
+      <g
+         id="text_112">
+        <text
+           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="678.532836"
+           y="439.577722"
+           transform="rotate(-0 678.532836 439.577722)"
+           id="text182">D</text>
+      </g>
+      <g
+         id="text_113">
+        <text
+           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="700.099556"
+           y="440.00207"
+           transform="rotate(-0 700.099556 440.00207)"
+           id="text183">35 / 35 Cross-Kingdom IQ-TREE RELL AU Vertical-H0 Rejections</text>
+      </g>
+      <g
+         id="text_114">
+        <text
+           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="700.099556"
+           y="458.187006"
+           transform="rotate(-0 700.099556 458.187006)"
+           id="text184">Constrained vertical monophyly rejected across all 35 focal HGT gene trees (10,000 RELL replicates)</text>
+      </g>
+      <g
+         id="text_115">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="1121.999735"
+           y="482.385968"
+           transform="rotate(-0 1121.999735 482.385968)"
+           id="text185">+4919 (p = 1.6e-78)</text>
+      </g>
+      <g
+         id="text_116">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="1121.162514"
+           y="490.348331"
+           transform="rotate(-0 1121.162514 490.348331)"
+           id="text186">+4909 (p = 1.1e-02)</text>
+      </g>
+      <g
+         id="text_117">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="1061.542514"
+           y="506.273057"
+           transform="rotate(-0 1061.542514 506.273057)"
+           id="text187">+4206 (p = 7.8e-05)</text>
+      </g>
+      <g
+         id="text_118">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="1030.803682"
+           y="514.23542"
+           transform="rotate(-0 1030.803682 514.23542)"
+           id="text188">+3844 (p = 1.5e-45)</text>
+      </g>
+      <g
+         id="text_119">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="896.591248"
+           y="569.971961"
+           transform="rotate(-0 896.591248 569.971961)"
+           id="text189">+2261 (p = 1.1e-22)</text>
+      </g>
+      <g
+         id="text_120">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="860.73154"
+           y="577.934324"
+           transform="rotate(-0 860.73154 577.934324)"
+           id="text190">+1839 (p = 2.4e-04)</text>
+      </g>
+      <g
+         id="text_121">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="850.880829"
+           y="585.896688"
+           transform="rotate(-0 850.880829 585.896688)"
+           id="text191">+1723 (p = 1.3e-53)</text>
+      </g>
+      <g
+         id="text_122">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="843.991354"
+           y="601.821414"
+           transform="rotate(-0 843.991354 601.821414)"
+           id="text192">+1641 (p = 1.5e-76)</text>
+      </g>
+      <g
+         id="text_123">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="749.532938"
+           y="649.595592"
+           transform="rotate(-0 749.532938 649.595592)"
+           id="text193">+528 (p = 1.2e-36)</text>
+      </g>
+      <g
+         id="text_124">
+        <text
+           style="fill:#0f172a;font:700 5.9px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           x="713.38228"
+           y="753.106312"
+           transform="rotate(-0 713.38228 753.106312)"
+           id="text194">+102 (p = 2.3e-02)</text>
+      </g>
+      <g
+         id="legend_2">
+        <g
+           id="patch_73">
+          <path
+             d="M 1057.986609 764.7188  L 1174.39 764.7188  Q 1175.81 764.7188 1175.81 763.2988  L 1175.81 712.662738  Q 1175.81 711.242738 1174.39 711.242738  L 1057.986609 711.242738  Q 1056.566609 711.242738 1056.566609 712.662738  L 1056.566609 763.2988  Q 1056.566609 764.7188 1057.986609 764.7188  z "
+             style="fill: #ffffff; opacity: 0.8; stroke: #e2e8f0; stroke-linejoin: miter"
+             id="path194" />
+        </g>
+        <g
+           id="text_125">
+          <text
+             style="font:7.4px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="1062.130727"
+             y="719.469706"
+             transform="rotate(-0 1062.130727 719.469706)"
+             id="text195">35 / 35 Reject Vertical H0 (p_AU &lt; 0.05)</text>
+        </g>
+        <g
+           id="patch_74">
+          <path
+             d="M 1059.406609 729.745753  L 1073.606609 729.745753  L 1073.606609 724.775753  L 1059.406609 724.775753  z "
+             style="fill: #1f8a70; stroke: #1f8a70; stroke-linejoin: miter"
+             id="path195" />
+        </g>
+        <g
+           id="text_126">
+          <text
+             style="font:7.1px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="1079.286609"
+             y="729.745753"
+             transform="rotate(-0 1079.286609 729.745753)"
+             id="text196">Bacterial Donor (n = 30)</text>
+        </g>
+        <g
+           id="patch_75">
+          <path
+             d="M 1059.406609 739.958659  L 1073.606609 739.958659  L 1073.606609 734.988659  L 1059.406609 734.988659  z "
+             style="fill: #0284c7; stroke: #0284c7; stroke-linejoin: miter"
+             id="path196" />
+        </g>
+        <g
+           id="text_127">
+          <text
+             style="font:7.1px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="1079.286609"
+             y="739.958659"
+             transform="rotate(-0 1079.286609 739.958659)"
+             id="text197">SAR / Chromalveolate Donor (n = 2)</text>
+        </g>
+        <g
+           id="patch_76">
+          <path
+             d="M 1059.406609 750.171566  L 1073.606609 750.171566  L 1073.606609 745.201566  L 1059.406609 745.201566  z "
+             style="fill: #7a4e3b; stroke: #7a4e3b; stroke-linejoin: miter"
+             id="path197" />
+        </g>
+        <g
+           id="text_128">
+          <text
+             style="font:7.1px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="1079.286609"
+             y="750.171566"
+             transform="rotate(-0 1079.286609 750.171566)"
+             id="text198">Fungal Donor (n = 2)</text>
+        </g>
+        <g
+           id="patch_77">
+          <path
+             d="M 1059.406609 760.384472  L 1073.606609 760.384472  L 1073.606609 755.414472  L 1059.406609 755.414472  z "
+             style="fill: #6d3b82; stroke: #6d3b82; stroke-linejoin: miter"
+             id="path198" />
+        </g>
+        <g
+           id="text_129">
+          <text
+             style="font:7.1px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             x="1079.286609"
+             y="760.384472"
+             transform="rotate(-0 1079.286609 760.384472)"
+             id="text199">Viral Donor (n = 1)</text>
+        </g>
+      </g>
+    </g>
+    <g
+       id="text_130">
+      <text
+         style="fill:#1e3a5f;font:700 13.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+         x="30.24"
+         y="27.885178"
+         transform="rotate(-0 30.24 27.885178)"
+         id="text200">Figure M10 | Decontamination, Chimera Immunity, Reverse-Transfer Polarity, and IQ-TREE AU Topology Stress Atlas</text>
+    </g>
+    <g
+       id="text_131">
+      <text
+         style="fill:#475569;font:9.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+         x="30.24"
+         y="46.095712"
+         transform="rotate(-0 30.24 46.095712)"
+         id="text201">Empirical stress validation across 38 decoy regimes (305 spikes), 848 cobionts, 451 fungal scaffolds, 24 reverse-transfer trees, and 35 RELL AU tests</text>
+    </g>
+  </g>
+  <defs
+     id="defs204">
+    <clipPath
+       id="pee9af830f4">
+      <rect
+         x="175.392"
+         y="105.0624"
+         width="413.155556"
+         height="257.940752"
+         id="rect201" />
+    </clipPath>
+    <clipPath
+       id="p33d7083489">
+      <rect
+         x="700.099556"
+         y="105.0624"
+         width="479.260444"
+         height="257.940752"
+         id="rect202" />
+    </clipPath>
+    <clipPath
+       id="p401c026316">
+      <rect
+         x="175.392"
+         y="464.17023"
+         width="413.155556"
+         height="304.09857"
+         id="rect203" />
+    </clipPath>
+    <clipPath
+       id="p146d67db69">
+      <rect
+         x="700.099556"
+         y="464.17023"
+         width="479.260444"
+         height="304.09857"
+         id="rect204" />
+    </clipPath>
+  </defs>
+</svg>

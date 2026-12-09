@@ -293,6 +293,326 @@ def _inparalog_monophyletic_ok(node, clades, nodes, species):
     return True
 
 
+DOMAIN_ORIGIN_CEILING_MYA = {
+    '2': 3936.0,       # Bacteria
+    '2157': 3936.0,    # Archaea
+    '2759': 2101.0,    # Eukaryota
+    '10239': 3936.0,   # Viruses
+}
+
+
+def build_targeted_name_map(db_or_workpath, taxonomy, wanted_names):
+    """Resolve only the taxon names referenced in DonorNode/ReceptorNode from names.dmp."""
+    wanted = set()
+    for raw in wanted_names:
+        if not raw or raw in ('', 'NA', '.'):
+            continue
+        for seg in str(raw).split('.'):
+            s = seg.strip().lower()
+            if s and s != 'na':
+                wanted.add(s)
+                wanted.add(s.replace('_', ' '))
+    if not wanted:
+        return {}
+    candidates = [
+        _rdbase(db_or_workpath) / 'taxdump' / 'names.dmp',
+        Path(db_or_workpath) / 'taxdump' / 'names.dmp',
+    ]
+    names_path = next((p for p in candidates if p.is_file()), None)
+    if names_path is None:
+        return {}
+    mapping = {}
+    with names_path.open(encoding='utf-8', errors='replace') as stream:
+        for line in stream:
+            parts = [x.strip() for x in line.split('|')]
+            if len(parts) < 4:
+                continue
+            nm = parts[1].lower()
+            if nm not in wanted:
+                continue
+            cls = parts[3]
+            if cls not in ('scientific name', 'synonym', 'equivalent name'):
+                continue
+            try:
+                ctid = taxonomy.canonical(parts[0])
+            except ValueError:
+                continue
+            if cls == 'scientific name' or nm not in mapping:
+                mapping[nm] = ctid
+                mapping[nm.replace(' ', '_')] = ctid
+    return mapping
+
+
+def _extract_hit_taxids(hit_str, taxonomy):
+    out = []
+    for tok in (hit_str or '').split(','):
+        m = re.search(r'@@(\d+)$', tok.strip())
+        if m:
+            try:
+                out.append(taxonomy.canonical(m.group(1)))
+            except ValueError:
+                pass
+    return out
+
+
+def infer_geological_bounds(
+    event,
+    taxonomy,
+    timeline,
+    name_map=None,
+    sampled_host_taxids=None,
+    family_carrier_taxids=None,
+    workpath=None,
+    include_unresolved_exogenous=False,
+):
+    """Infer upper-bounded geological transfer interval [T_min, T_max] from Donor x Recipient coexistence.
+
+    When treePL molecular-clock calibration is unavailable (e.g. single-species recipients,
+    2-tip trees, HOG-projected members, or trees lacking single-copy monophyletic TimeLine
+    crown anchors), a transfer from donor clade D to recipient clade R satisfies:
+      - T_min = 0 Mya (single terminal recipient species) or T_crown(R) (multi-species recipient clade);
+      - T_max = min(T_stem(R), T_sister_sampled(R), T_stem(D)), falling back to T_stem(R) when
+                incomplete donor subclade sampling yields T_stem(D) < T_min.
+    If a valid native RootedTree with identifiable recipient stem (child, parent) is available,
+    the lower bound is optionally refined by branch-height proportionality h(child)/h(parent).
+    """
+    name_map = name_map or {}
+    sampled_hosts = set(sampled_host_taxids or ())
+    role = (event.get('Role') or '').strip()
+
+    # Determine query species taxid from GeneName (e.g. ...@@3702)
+    q_tid = None
+    m_q = re.search(r'@@(\d+)$', (event.get('GeneName') or '').strip())
+    if m_q:
+        try:
+            q_tid = taxonomy.canonical(m_q.group(1))
+        except ValueError:
+            q_tid = None
+
+    # Determine host clade roots below top cellular superkingdoms (1, 131567, 2759, 2, 2157)
+    SUPER_ROOTS = {'1', '131567', '2759', '2', '2157', '10239'}
+    host_roots = set()
+    for h_tid in (sampled_hosts or ({q_tid} if q_tid else set())):
+        p = taxonomy.path(h_tid)
+        sub = [t for t in p if t not in SUPER_ROOTS]
+        if sub:
+            host_roots.add(sub[0])
+
+    def _in_host_scope(tid):
+        if not tid or not host_roots:
+            return False
+        try:
+            return bool(host_roots & set(taxonomy.path(tid)))
+        except ValueError:
+            return False
+
+    if role not in ('asReceptor', 'asDonor'):
+        if not include_unresolved_exogenous:
+            raise DatingError('direction unresolved')
+        out_raw = (event.get('MSMH_OUT') or '').strip()
+        out_tids = _extract_hit_taxids(out_raw, taxonomy)
+        ext_out = [t for t in out_tids if not _in_host_scope(t)]
+        has_dnode = (event.get('DonorNode') or '').strip() not in ('', 'NA', '.')
+        has_dtid = (event.get('DonorTaxid') or '').strip() not in ('', 'NA', '.')
+        has_out_prefix = out_raw not in ('', 'NA', '.') and any(
+            out_raw.startswith(pfx) for pfx in ('Bacteria', 'Archaea', 'Viruses', 'Fungi', 'Metazoa', 'Chromalveol', 'Amoebozoa')
+        )
+        if not q_tid or not (ext_out or has_dnode or has_dtid or has_out_prefix):
+            raise DatingError('unresolved event lacks distinct exogenous donor evidence')
+        eff_role = 'asReceptor'
+    else:
+        eff_role = role
+
+    # 1. Resolve Donor taxid & Donor geological emergence ceiling T_max(D)
+    donor_tid = (event.get('DonorTaxid') or '').strip()
+    if donor_tid in ('', 'NA', '.') or donor_tid not in taxonomy.parent:
+        donor_tid = ''
+        dnode = (event.get('DonorNode') or '').strip()
+        if dnode and dnode != 'NA':
+            for seg in reversed(dnode.split('.')):
+                cand = name_map.get(seg.lower()) or name_map.get(seg.replace('_', ' ').lower())
+                if cand and (eff_role == 'asDonor' or not _in_host_scope(cand)):
+                    donor_tid = cand
+                    break
+        if not donor_tid:
+            src_col = 'MSMH_OUT' if eff_role == 'asReceptor' else 'MSMH_IN'
+            cand_tids = _extract_hit_taxids(event.get(src_col, ''), taxonomy)
+            if eff_role == 'asReceptor' and host_roots:
+                cand_tids = [t for t in cand_tids if not _in_host_scope(t)]
+            if cand_tids:
+                donor_tid = taxonomy.lca(cand_tids) if len(cand_tids) > 1 else cand_tids[0]
+            elif eff_role == 'asDonor' and q_tid:
+                donor_tid = q_tid
+
+    d_crown, d_stem, d_fmt = lineage_age_bounds(donor_tid, taxonomy, timeline) if donor_tid else (None, None, 'NA')
+    if d_stem is not None:
+        t_max_donor = d_stem
+    elif d_crown is not None:
+        t_max_donor = d_crown
+    elif donor_tid and donor_tid in taxonomy.parent:
+        t_max_donor = next((DOMAIN_ORIGIN_CEILING_MYA[a] for a in reversed(taxonomy.path(donor_tid))
+                            if a in DOMAIN_ORIGIN_CEILING_MYA), 3936.0)
+    else:
+        t_max_donor = 3936.0
+
+    # 2. Resolve Recipient clade R & bounds [T_min(R), T_max(R)]
+    rec_tids = set(family_carrier_taxids or ())
+    if eff_role == 'asReceptor' and q_tid:
+        rec_tids.add(q_tid)
+    in_col = 'MSMH_IN' if eff_role == 'asReceptor' else 'MSMH_OUT'
+    for t in _extract_hit_taxids(event.get(in_col, ''), taxonomy):
+        if eff_role == 'asDonor':
+            if not donor_tid or donor_tid not in taxonomy.path(t):
+                rec_tids.add(t)
+        elif not host_roots or _in_host_scope(t):
+            rec_tids.add(t)
+
+    rtid_raw = (event.get('ReceptorTaxid') or '').strip()
+    explicit_rec = ''
+    if rtid_raw not in ('', 'NA', '.') and rtid_raw in taxonomy.parent:
+        explicit_rec = taxonomy.canonical(rtid_raw)
+    else:
+        rnode = (event.get('ReceptorNode') or '').strip()
+        if rnode and rnode != 'NA':
+            seg = rnode.split('.')[-1]
+            cand_r = name_map.get(seg.lower()) or name_map.get(seg.replace('_', ' ').lower())
+            if cand_r and cand_r not in ('1', '131567', '2759'):
+                explicit_rec = cand_r
+
+    if explicit_rec and (not donor_tid or (donor_tid not in taxonomy.path(explicit_rec) and explicit_rec not in taxonomy.path(donor_tid))):
+        if len(rec_tids) > 1:
+            lca_obs = taxonomy.lca(list(rec_tids))
+            # Prefer the deeper/broader carrier LCA if HOG/MSMH_IN spans multiple sampled species
+            rec_lca = lca_obs if explicit_rec in taxonomy.path(lca_obs) else explicit_rec
+        else:
+            rec_lca = explicit_rec
+    elif rec_tids:
+        rec_lca = taxonomy.lca(list(rec_tids)) if len(rec_tids) > 1 else next(iter(rec_tids))
+    else:
+        raise DatingError('unable to resolve recipient taxon for geological bounding')
+
+    if donor_tid and (donor_tid in taxonomy.path(rec_lca) or rec_lca in taxonomy.path(donor_tid)):
+        if q_tid and eff_role == 'asReceptor' and donor_tid not in taxonomy.path(q_tid):
+            rec_lca = q_tid
+        else:
+            raise DatingError('donor and recipient taxonomic boundaries overlap in geological fallback')
+
+    r_crown, r_stem, r_fmt = lineage_age_bounds(rec_lca, taxonomy, timeline)
+    rec_species = {
+        next((a for a in reversed(taxonomy.path(t)) if taxonomy.rank.get(a) == 'species'), t)
+        for t in rec_tids
+    }
+    is_single_species = (taxonomy.rank.get(rec_lca) == 'species') or (len(rec_species) <= 1 and r_crown is None)
+
+    if is_single_species:
+        t_min = 0.0
+    elif r_crown is not None:
+        t_min = float(r_crown)
+    else:
+        # Check pairwise LCAs among observed recipient species for any calibrated internal node
+        sub_ages = []
+        rec_list = sorted(rec_tids)
+        for i in range(len(rec_list)):
+            for j in range(i + 1, len(rec_list)):
+                sub_lca = taxonomy.lca([rec_list[i], rec_list[j]])
+                if sub_lca in timeline:
+                    sub_ages.append(float(timeline[sub_lca]['age_mya']))
+        t_min = max(sub_ages) if sub_ages else 0.0
+
+    # Sampled-cohort non-carrier sister divergence upper bound
+    t_sister = None
+    if sampled_hosts and eff_role == 'asReceptor':
+        non_carriers = sampled_hosts - rec_tids
+        if non_carriers:
+            non_carrier_ancs = set()
+            for nc in non_carriers:
+                try:
+                    non_carrier_ancs.update(taxonomy.path(nc))
+                except ValueError:
+                    pass
+            rec_path = taxonomy.path(rec_lca)
+            # Walk from rec_lca upward to the first ancestor shared with >=1 non-carrier species
+            hit_sister = False
+            for anc in reversed(rec_path):
+                if anc in non_carrier_ancs:
+                    hit_sister = True
+                if hit_sister and anc in timeline:
+                    t_sister = float(timeline[anc]['age_mya'])
+                    break
+
+    r_ceil_candidates = [x for x in (r_stem, t_sister) if x is not None and x >= t_min]
+    if r_ceil_candidates:
+        t_max_rec = min(r_ceil_candidates)
+    elif r_crown is not None and r_crown >= t_min:
+        t_max_rec = float(r_crown)
+    else:
+        t_max_rec = next((DOMAIN_ORIGIN_CEILING_MYA[a] for a in reversed(taxonomy.path(rec_lca))
+                          if a in DOMAIN_ORIGIN_CEILING_MYA), 2101.0)
+
+    if t_max_donor >= t_min:
+        t_max = min(t_max_rec, t_max_donor)
+        meaning = 'donor_stem_and_recipient_coexistence_bounded' if t_max_donor < t_max_rec else 'recipient_stem_and_donor_coexistence_bounded'
+    else:
+        t_max = max(t_min, t_max_rec)
+        meaning = 'recipient_stem_bounded_donor_subclade_younger'
+
+    status = 'inferred_coexistence_bounded'
+
+    # 3. Optional phylogenetic branch-ratio refinement when native RootedTree exists
+    rt_ref = (event.get('RootedTree') or '').strip()
+    if workpath and rt_ref not in ('', 'NA'):
+        rt_path = Path(rt_ref) if Path(rt_ref).is_absolute() else (Path(workpath) / rt_ref)
+        if rt_path.is_file():
+            try:
+                root, nodes = parse_newick(rt_path.read_text())
+                ann = annotate_taxa(root, taxonomy)
+                ev_tmp = dict(event, Role=eff_role, DonorTaxid=donor_tid or event.get('DonorTaxid', ''),
+                              ReceptorTaxid=rec_lca)
+                (child_n, parent_n), _, _ = recipient_branch(root, ev_tmp, taxonomy, ann)
+                clades_map = ann[0]
+
+                def _mean_height(nd):
+                    if not nd['children']:
+                        return 0.0
+                    vals = [(_mean_height(ch) + (ch['length'] or 0.0)) for ch in nd['children']]
+                    return sum(vals) / len(vals)
+
+                h_child = _mean_height(child_n)
+                h_parent = _mean_height(parent_n)
+                if h_parent > 1e-9 and 0.0 <= h_child < h_parent:
+                    ratio_min = t_max * (h_child / h_parent)
+                    if t_min < ratio_min <= t_max:
+                        t_min = ratio_min
+                        status = 'inferred_phylo_bounded'
+                        meaning = 'phylo_branch_ratio_within_' + meaning
+            except Exception:
+                pass
+
+    younger = max(0.0, min(t_min, t_max))
+    older = max(younger, t_max)
+    return {
+        'GeneName': event.get('GeneName', ''),
+        'Shortname': event.get('Shortname', ''),
+        'Role': event.get('Role', eff_role),
+        'HGTtime(Mya)': '%.6g-%.6g' % (younger, older),
+        'YoungerBound(Mya)': '%.8g' % younger,
+        'OlderBound(Mya)': '%.8g' % older,
+        'DatingStatus': status,
+        'RootStatus': event.get('RootStatus', 'NA') or 'NA',
+        'RootScenarios': event.get('RootScenarios', 'NA') or 'NA',
+        'CalibrationCount': 0,
+        'CalibrationTaxids': '%s|%s' % (donor_tid or 'NA', rec_lca or 'NA'),
+        'AlignmentSites': 'NA',
+        'AlignmentFile': 'NA',
+        'TimelineSource': 'TimeLine_geological_coexistence',
+        'Smoothing': 'NA',
+        'IntervalMeaning': meaning,
+        'EvidencePath': 'NA',
+        'DNtime_resolved': d_fmt,
+        'RNtime_resolved': r_fmt,
+    }
+
+
 def lineage_age_bounds(raw_tid, taxonomy, timeline):
     """Return `(crown_mya, stem_mya, formatted_range)` for a taxon from TimeLine."""
     if not raw_tid or str(raw_tid) in ('', 'NA', '.'):
@@ -770,16 +1090,53 @@ def date_event(prepared, output_dir, treepl, smooth, timeout, timeline_path):
         raise DatingError(str(error)) from error
 
 
-def _fill_timehgt_column(hgtinfo, results, taxonomy=None, timeline=None):
+def _fill_timehgt_column(hgtinfo, results, taxonomy=None, timeline=None, inferred_results=None, write_inferred_to_timehgt=False):
     events = parse_hgt_info(hgtinfo)
     if not events:
         return
     fields = list(events[0])
     if 'timeHGT' not in fields:
         fields.append('timeHGT')
-    dates = {result['GeneName']: result['HGTtime(Mya)'] for result in results}
+    inferred_map = {r['GeneName']: r for r in (inferred_results or [])}
+    has_inferred_mode = inferred_results is not None
+    if has_inferred_mode:
+        for extra_col in ('TreePLStatus', 'InferredTimeHGT', 'InferredMidpointMya', 'TimeInferenceBasis'):
+            if extra_col not in fields:
+                fields.append(extra_col)
+    dates = {result['GeneName']: result for result in results}
     for event in events:
-        event['timeHGT'] = dates.get(event['GeneName'], 'NA')
+        gn = event.get('GeneName', '')
+        clock_row = dates.get(gn)
+        inf_row = inferred_map.get(gn)
+        if clock_row:
+            clock_val = clock_row['HGTtime(Mya)']
+            event['timeHGT'] = clock_val
+            if has_inferred_mode:
+                y_v = float(clock_row['YoungerBound(Mya)'])
+                o_v = float(clock_row['OlderBound(Mya)'])
+                event['TreePLStatus'] = 'treePL_dated'
+                event['InferredTimeHGT'] = clock_val
+                event['InferredMidpointMya'] = '%.6g' % (0.5 * (y_v + o_v))
+                event['TimeInferenceBasis'] = 'treePL_calibrated_recipient_stem'
+        elif inf_row:
+            y_v = float(inf_row['YoungerBound(Mya)'])
+            o_v = float(inf_row['OlderBound(Mya)'])
+            event['timeHGT'] = ('no_treePL:' + inf_row['HGTtime(Mya)']) if write_inferred_to_timehgt else 'NA'
+            event['TreePLStatus'] = 'no_treePL_inferred_geological_bounds'
+            event['InferredTimeHGT'] = inf_row['HGTtime(Mya)']
+            event['InferredMidpointMya'] = '%.6g' % (0.5 * (y_v + o_v))
+            event['TimeInferenceBasis'] = 'no_treePL:' + inf_row['IntervalMeaning']
+            if 'DNtime' in fields and event.get('DNtime') in (None, '', 'NA', '.') and inf_row.get('DNtime_resolved', 'NA') != 'NA':
+                event['DNtime'] = inf_row['DNtime_resolved']
+            if 'RNtime' in fields and event.get('RNtime') in (None, '', 'NA', '.') and inf_row.get('RNtime_resolved', 'NA') != 'NA':
+                event['RNtime'] = inf_row['RNtime_resolved']
+        else:
+            event['timeHGT'] = 'NA'
+            if has_inferred_mode:
+                event['TreePLStatus'] = 'no_treePL_undated'
+                event['InferredTimeHGT'] = 'NA'
+                event['InferredMidpointMya'] = 'NA'
+                event['TimeInferenceBasis'] = 'no_treePL:unresolved_or_overlapping_lineage'
         if taxonomy is not None and timeline is not None and event.get('Role') in ('asDonor', 'asReceptor'):
             if 'DNtime' in fields and event.get('DonorTaxid') not in (None, '', 'NA', '.'):
                 _, _, dn_fmt = lineage_age_bounds(event['DonorTaxid'], taxonomy, timeline)
@@ -813,6 +1170,12 @@ def main():
     parser.add_argument('-smooth', type=float, default=100.0)
     parser.add_argument('-timeout', type=float, default=900.0, help='treePL timeout per event in seconds')
     parser.add_argument('-treepl', help='explicit treePL executable')
+    parser.add_argument('--infer-geological-bounds', action='store_true',
+                        help='infer upper-bounded geological coexistence intervals [T_min, T_max] for events lacking treePL calibrations')
+    parser.add_argument('--include-exogenous-unresolved', action='store_true',
+                        help='when --infer-geological-bounds is active, also bound unresolved events with distinct exogenous MSMH_OUT donors')
+    parser.add_argument('--fill-inferred-timehgt', action='store_true',
+                        help='populate main HGT_time_info.txt and timeHGT column with inferred geological bounds when treePL is unavailable')
     args = parser.parse_args()
     if not math.isfinite(args.smooth) or args.smooth <= 0 or not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error('smoothing and timeout must be finite positive values')
@@ -864,8 +1227,59 @@ def main():
             taxonomy, timeline = loaded_taxonomy, loaded_timeline
         except Exception:
             pass
-    _fill_timehgt_column(info, results, taxonomy=taxonomy, timeline=timeline)
-    print('[timeHGT] dated %d / %d events; details: %s' % (len(results), len(events), output / 'HGT_time_info.txt'))
+    inferred_results = []
+    if args.infer_geological_bounds and taxonomy is not None and timeline is not None:
+        dated_genes = {r['GeneName'] for r in results}
+        wanted_names = []
+        sampled_hosts = set()
+        fam_carriers = {}
+        for ev in events:
+            wanted_names.extend([ev.get('DonorNode', ''), ev.get('ReceptorNode', '')])
+            m_q = re.search(r'@@(\d+)$', (ev.get('GeneName') or '').strip())
+            if m_q:
+                try:
+                    ct = taxonomy.canonical(m_q.group(1))
+                    sampled_hosts.add(ct)
+                    ck = (ev.get('CoreKey') or ev.get('OG1157Term') or '').strip()
+                    if ck and ck != 'NA':
+                        fam_carriers.setdefault(ck, set()).add(ct)
+                except ValueError:
+                    pass
+        name_map = build_targeted_name_map(args.database, taxonomy, wanted_names)
+        for ev in events:
+            gn = ev.get('GeneName', '')
+            if gn in dated_genes:
+                continue
+            try:
+                ck = (ev.get('CoreKey') or ev.get('OG1157Term') or '').strip()
+                carriers = fam_carriers.get(ck) if ck and ck != 'NA' else None
+                inf = infer_geological_bounds(
+                    ev, taxonomy, timeline,
+                    name_map=name_map,
+                    sampled_host_taxids=sampled_hosts,
+                    family_carrier_taxids=carriers,
+                    workpath=workpath,
+                    include_unresolved_exogenous=args.include_exogenous_unresolved,
+                )
+                inf['TimelineSource'] = str(timeline_path.resolve())
+                inferred_results.append(inf)
+            except (DatingError, ValueError, KeyError):
+                pass
+        combined_bounds = list(results) + inferred_results
+        write_table(output / 'HGT_time_geological_bounds.txt', fields, combined_bounds)
+        if args.fill_inferred_timehgt:
+            write_table(output / 'HGT_time_info.txt', fields, combined_bounds)
+    _fill_timehgt_column(
+        info, results, taxonomy=taxonomy, timeline=timeline,
+        inferred_results=inferred_results if args.infer_geological_bounds else None,
+        write_inferred_to_timehgt=args.fill_inferred_timehgt,
+    )
+    if args.infer_geological_bounds:
+        print('[timeHGT] clock-dated %d + inferred-bounded %d = %d / %d events; bounds: %s'
+              % (len(results), len(inferred_results), len(results) + len(inferred_results), len(events),
+                 output / 'HGT_time_geological_bounds.txt'))
+    else:
+        print('[timeHGT] dated %d / %d events; details: %s' % (len(results), len(events), output / 'HGT_time_info.txt'))
     return 0
 
 

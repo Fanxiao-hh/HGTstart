@@ -17,6 +17,8 @@ blocks/nestedin13c_src/nestedin13c
 # Demo & run outputs
 demo/demo_out/
 demo_out/
+example/example_out/
+example_out/
 *_dir/
 multiseqs_work/
 multigenomes_work/

@@ -90,7 +90,7 @@ def parse_args(argv):
     ap.add_argument('-omamer-db', '--omamer-db')
     ap.add_argument('-pfam-db', '--pfam-db')
     ap.add_argument("-prefilter", "--prefilter", default="off",
-                    help="on|off: enable two-round prefilter gating (default: off)")
+                    help="on|off: enable two-round prefilter gating and Step-0 CORE early bypass (default: off)")
     ap.add_argument('--skip-species', nargs='+', default=[],
                     help=argparse.SUPPRESS)
     ap.add_argument('-pfhu', '-phu', '--phu', '--pfhu', '-pfHU', '--pfHU', dest='pfhu', type=float, default=60,

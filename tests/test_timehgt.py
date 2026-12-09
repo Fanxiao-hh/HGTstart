@@ -367,6 +367,53 @@ class TimeHGTTests(unittest.TestCase):
         with patch.object(TIME.subprocess, 'run', side_effect=bad), self.assertRaisesRegex(TIME.DatingError, 'violates fixed'):
             TIME.date_event(prepared, self.work, '/bin/true', 100, 60, self.timeline_path)
 
+    def test_infer_geological_bounds_donor_and_recipient_coexistence(self):
+        # Kingdom 2 has age 250; Donor genus 10 has crown 60 (so donor stem = 250);
+        # Recipient genus 20 has crown 80, stem 250.
+        self.timeline['2'] = {'taxid': '2', 'age_mya': 250.0, 'name': 'RootClade', 'rank': 'kingdom', 'source_tag': ''}
+        self.timeline['10']['age_mya'] = 60.0
+        # 1) Single-species recipient (201, rank=species) without RootedTree -> [0, min(T_stem(201)=80, T_stem(10)=250)] = 0-80 Mya
+        ev_single = {
+            'GeneName': 'q@@201', 'Shortname': 'q', 'Role': 'asReceptor',
+            'DonorTaxid': '10', 'ReceptorTaxid': '201', 'RootedTree': 'NA',
+            'MSMH_OUT': 'D1@@101', 'MSMH_IN': 'q@@201',
+        }
+        res_s = TIME.infer_geological_bounds(ev_single, self.tx, self.timeline, sampled_host_taxids={'201', '202'})
+        self.assertEqual(res_s['HGTtime(Mya)'], '0-80')
+        self.assertEqual(res_s['DatingStatus'], 'inferred_coexistence_bounded')
+
+        # 2) Young donor stem tightens recipient upper bound:
+        # Add donor subgenus 15 under 10 (crown 60 -> donor stem = 60 Mya!), single recipient species 201 (stem 80 Mya) -> tightened to 0-60 Mya!
+        self.tx.parent['15'] = '10'
+        self.tx.rank['15'] = 'subgenus'
+        self.timeline['15'] = {'taxid': '15', 'age_mya': 25.0, 'name': 'YoungDonor', 'rank': 'subgenus', 'source_tag': ''}
+        ev_young_donor = dict(ev_single, DonorTaxid='15')
+        res_yd = TIME.infer_geological_bounds(ev_young_donor, self.tx, self.timeline, sampled_host_taxids={'201', '202'})
+        self.assertEqual(res_yd['HGTtime(Mya)'], '0-60')
+        self.assertIn('donor_stem', res_yd['IntervalMeaning'])
+
+        # 3) Multi-species recipient clade 20 (crown 80, stem 250) with donor 10 (stem 250) -> 80-250 Mya
+        ev_clade = dict(ev_single, ReceptorTaxid='20', MSMH_IN='q@@201,R@@202')
+        res_c = TIME.infer_geological_bounds(ev_clade, self.tx, self.timeline, sampled_host_taxids={'201', '202'})
+        self.assertEqual(res_c['HGTtime(Mya)'], '80-250')
+
+    def test_cli_infer_geological_bounds_populates_undated_events(self):
+        ev_undated = dict(self.event, RootedTree='NA', ReceptorTaxid='201')
+        TIME.write_table(self.work / 'HGT_final_info.txt', list(ev_undated), [ev_undated])
+        res = subprocess.run(
+            [sys.executable, str(ROOT / 'blocks/timeHGT'),
+             '-dbpath', str(self.db), '-pp', str(self.work),
+             '--infer-geological-bounds', '--fill-inferred-timehgt'],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        rows_out = TIME.parse_hgt_info(self.work / 'HGT_final_info.txt')
+        self.assertEqual(rows_out[0]['timeHGT'], 'no_treePL:0-80')
+        self.assertEqual(rows_out[0]['TreePLStatus'], 'no_treePL_inferred_geological_bounds')
+        self.assertEqual(rows_out[0]['InferredTimeHGT'], '0-80')
+        self.assertEqual(rows_out[0]['InferredMidpointMya'], '40')
+        self.assertTrue(rows_out[0]['TimeInferenceBasis'].startswith('no_treePL:'))
+
 
 if __name__ == '__main__':
     unittest.main()

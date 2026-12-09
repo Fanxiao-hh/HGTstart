@@ -8,6 +8,7 @@ import re
 import runpy
 
 POLICY = 'main-ex-before-pool-v2-species'
+STEP0_CORE_BYPASS_REASON = 'step0_core_bypass'
 pf = runpy.run_path(str(Path(__file__).with_name('prefilter')))
 SCORE = re.compile(r'Score\s*=\s*([\d.eE+-]+)\s*bits.*?Expect\s*=\s*([\d.eE+-]+)')
 NID = re.compile(r'(?:^|\.)(n_\d+@@\d+)$')
@@ -154,14 +155,31 @@ def evaluate(query, inputs, host, taxonomy_data, thresholds, rank_limit, boundar
     return record
 
 
+def make_core_bypass_record(query, members=None):
+    """Build a deterministic prefilter rejection receipt for a pure Step-0 CORE subgroup."""
+    member_list = list(members) if members is not None else [query]
+    return dict(
+        policy=POLICY,
+        query=query,
+        decision='reject',
+        reason=STEP0_CORE_BYPASS_REASON,
+        core_bypass=True,
+        core_skipped_members=len(member_list),
+        members=member_list,
+        all_bucket_hits=True,
+        subjects=0,
+        levels=[],
+    )
+
+
 def write(path, record):
     path = Path(path)
     tmp = path.with_suffix(path.suffix+'.tmp')
     tmp.write_text(json.dumps(record, sort_keys=True)+'\n')
     tmp.replace(path)
 
-def report(records, directory, prefix):
-    """Regenerate public score tables from committed receipts; retries cannot duplicate rows."""
+def report(records, directory, prefix, summary_path=None):
+    """Regenerate public score tables and optional prefilter telemetry summary from committed receipts."""
     from contextlib import ExitStack
     import csv
     directory = Path(directory)
@@ -169,6 +187,8 @@ def report(records, directory, prefix):
     def legacy_padding(row, header):
         return row + ['NA'] * (len(header) - len(row))
 
+    total_reps = passed = rejected = unresolved = 0
+    core_skipped = core_skipped_reps = 0
     with ExitStack() as stack:
         writers = []
         for suffix,header in [('results.txt',pf['HEADER']),('candidates.txt',pf['HEADER']),('annot.tsv',pf['ANN_HEADER'])]:
@@ -178,6 +198,21 @@ def report(records, directory, prefix):
             table.writerow(header)
             writers.append(table)
         for rec in records:
+            total_reps += 1
+            dec = rec.get('decision')
+            if dec == 'pass':
+                passed += 1
+            elif dec == 'reject':
+                rejected += 1
+            else:
+                unresolved += 1
+            if rec.get('core_bypass') or rec.get('reason') == STEP0_CORE_BYPASS_REASON:
+                core_skipped_reps += 1
+                m_cnt = rec.get('core_skipped_members')
+                if isinstance(m_cnt, int) and m_cnt > 0:
+                    core_skipped += m_cnt
+                else:
+                    core_skipped += max(1, len(rec.get('members') or ()))
             levels = rec['levels']
             for level in levels:
                 writers[0].writerow(legacy_padding(level['result'],pf['HEADER']))
@@ -188,6 +223,20 @@ def report(records, directory, prefix):
                 writers[2].writerow(legacy_padding(best['annotation'],pf['ANN_HEADER']))
             else:
                 writers[2].writerow([rec['query']]+['NA']*(len(pf['ANN_HEADER'])-1))
+    summary = dict(
+        policy=POLICY,
+        prefix=prefix,
+        total_representatives=total_reps,
+        passed=passed,
+        rejected=rejected,
+        unresolved=unresolved,
+        core_skipped=core_skipped,
+        core_skipped_representatives=core_skipped_reps,
+        homology_rejected_representatives=max(0, rejected - core_skipped_reps),
+    )
+    if summary_path is not None:
+        write(summary_path, summary)
+    return summary
 
 
 def apply_delta(record, n, hu, cutoff):
@@ -234,6 +283,8 @@ def re_evaluate_record(record, pfhu, pfai, pfchs, pdelta=None, pdelta_n=3):
     import copy
     if not isinstance(record, dict) or record.get('policy') != POLICY:
         return None
+    if record.get('core_bypass') or record.get('reason') == STEP0_CORE_BYPASS_REASON:
+        return copy.deepcopy(record)
     if not record.get('all_bucket_hits'):
         return None
     rec = copy.deepcopy(record)

@@ -1,0 +1,1362 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="1152pt" height="878.4pt" viewBox="0 0 1152 878.4" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-09T09:17:35.093994</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.9.4, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 878.4 
+L 1152 878.4 
+L 1152 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 25.344 47.4336 
+L 1126.656 47.4336 
+Q 1134.72 47.4336 1134.72 41.2848 
+L 1134.72 14.9328 
+Q 1134.72 8.784 1126.656 8.784 
+L 25.344 8.784 
+Q 17.28 8.784 17.28 14.9328 
+L 17.28 41.2848 
+Q 17.28 47.4336 25.344 47.4336 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #0f2942; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 26.496 329.4 
+L 497.664 329.4 
+Q 506.88 329.4 506.88 322.3728 
+L 506.88 64.1232 
+Q 506.88 57.096 497.664 57.096 
+L 26.496 57.096 
+Q 17.28 57.096 17.28 64.1232 
+L 17.28 322.3728 
+Q 17.28 329.4 26.496 329.4 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f6f8fa; stroke: #1b4965; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 34.56 130.8816 
+L 489.6 130.8816 
+Q 495.36 130.8816 495.36 126.4896 
+L 495.36 93.1104 
+Q 495.36 88.7184 489.6 88.7184 
+L 34.56 88.7184 
+Q 28.8 88.7184 28.8 93.1104 
+L 28.8 126.4896 
+Q 28.8 130.8816 34.56 130.8816 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 34.56 178.3152 
+L 489.6 178.3152 
+Q 495.36 178.3152 495.36 173.9232 
+L 495.36 140.544 
+Q 495.36 136.152 489.6 136.152 
+L 34.56 136.152 
+Q 28.8 136.152 28.8 140.544 
+L 28.8 173.9232 
+Q 28.8 178.3152 34.56 178.3152 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 34.56 225.7488 
+L 489.6 225.7488 
+Q 495.36 225.7488 495.36 221.3568 
+L 495.36 187.9776 
+Q 495.36 183.5856 489.6 183.5856 
+L 34.56 183.5856 
+Q 28.8 183.5856 28.8 187.9776 
+L 28.8 221.3568 
+Q 28.8 225.7488 34.56 225.7488 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 34.56 273.1824 
+L 489.6 273.1824 
+Q 495.36 273.1824 495.36 268.7904 
+L 495.36 235.4112 
+Q 495.36 231.0192 489.6 231.0192 
+L 34.56 231.0192 
+Q 28.8 231.0192 28.8 235.4112 
+L 28.8 268.7904 
+Q 28.8 273.1824 34.56 273.1824 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 34.56 320.616 
+L 489.6 320.616 
+Q 495.36 320.616 495.36 316.224 
+L 495.36 282.8448 
+Q 495.36 278.4528 489.6 278.4528 
+L 34.56 278.4528 
+Q 28.8 278.4528 28.8 282.8448 
+L 28.8 316.224 
+Q 28.8 320.616 34.56 320.616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 533.376 329.4 
+L 1125.504 329.4 
+Q 1134.72 329.4 1134.72 322.3728 
+L 1134.72 64.1232 
+Q 1134.72 57.096 1125.504 57.096 
+L 533.376 57.096 
+Q 524.16 57.096 524.16 64.1232 
+L 524.16 322.3728 
+Q 524.16 329.4 533.376 329.4 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f6f8fa; stroke: #0d6e72; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 543.744 120.3408 
+L 1115.136 120.3408 
+Q 1120.896 120.3408 1120.896 115.9488 
+L 1120.896 91.3536 
+Q 1120.896 86.9616 1115.136 86.9616 
+L 543.744 86.9616 
+Q 537.984 86.9616 537.984 91.3536 
+L 537.984 115.9488 
+Q 537.984 120.3408 543.744 120.3408 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #1b4965; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 543.744 174.8016 
+L 643.2768 174.8016 
+Q 649.0368 174.8016 649.0368 170.4096 
+L 649.0368 133.5168 
+Q 649.0368 129.1248 643.2768 129.1248 
+L 543.744 129.1248 
+Q 537.984 129.1248 537.984 133.5168 
+L 537.984 170.4096 
+Q 537.984 174.8016 543.744 174.8016 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 1.05; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 661.7088 174.8016 
+L 761.2416 174.8016 
+Q 767.0016 174.8016 767.0016 170.4096 
+L 767.0016 133.5168 
+Q 767.0016 129.1248 761.2416 129.1248 
+L 661.7088 129.1248 
+Q 655.9488 129.1248 655.9488 133.5168 
+L 655.9488 170.4096 
+Q 655.9488 174.8016 661.7088 174.8016 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 1.05; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 779.6736 174.8016 
+L 879.2064 174.8016 
+Q 884.9664 174.8016 884.9664 170.4096 
+L 884.9664 133.5168 
+Q 884.9664 129.1248 879.2064 129.1248 
+L 779.6736 129.1248 
+Q 773.9136 129.1248 773.9136 133.5168 
+L 773.9136 170.4096 
+Q 773.9136 174.8016 779.6736 174.8016 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-width: 1.05; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 897.6384 174.8016 
+L 997.1712 174.8016 
+Q 1002.9312 174.8016 1002.9312 170.4096 
+L 1002.9312 133.5168 
+Q 1002.9312 129.1248 997.1712 129.1248 
+L 897.6384 129.1248 
+Q 891.8784 129.1248 891.8784 133.5168 
+L 891.8784 170.4096 
+Q 891.8784 174.8016 897.6384 174.8016 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ecfdf3; stroke: #15803d; stroke-width: 1.05; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 1015.6032 174.8016 
+L 1115.136 174.8016 
+Q 1120.896 174.8016 1120.896 170.4096 
+L 1120.896 133.5168 
+Q 1120.896 129.1248 1115.136 129.1248 
+L 1015.6032 129.1248 
+Q 1009.8432 129.1248 1009.8432 133.5168 
+L 1009.8432 170.4096 
+Q 1009.8432 174.8016 1015.6032 174.8016 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-width: 1.05; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 543.744 320.616 
+L 672.768 320.616 
+Q 678.528 320.616 678.528 316.224 
+L 678.528 186.2208 
+Q 678.528 181.8288 672.768 181.8288 
+L 543.744 181.8288 
+Q 537.984 181.8288 537.984 186.2208 
+L 537.984 316.224 
+Q 537.984 320.616 543.744 320.616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #3b75a6; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 542.592 201.1536 
+L 673.92 201.1536 
+Q 678.528 201.1536 678.528 197.64 
+L 678.528 185.3424 
+Q 678.528 181.8288 673.92 181.8288 
+L 542.592 181.8288 
+Q 537.984 181.8288 537.984 185.3424 
+L 537.984 197.64 
+Q 537.984 201.1536 542.592 201.1536 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 691.2 320.616 
+L 820.224 320.616 
+Q 825.984 320.616 825.984 316.224 
+L 825.984 186.2208 
+Q 825.984 181.8288 820.224 181.8288 
+L 691.2 181.8288 
+Q 685.44 181.8288 685.44 186.2208 
+L 685.44 316.224 
+Q 685.44 320.616 691.2 320.616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #0d6e72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 690.048 201.1536 
+L 821.376 201.1536 
+Q 825.984 201.1536 825.984 197.64 
+L 825.984 185.3424 
+Q 825.984 181.8288 821.376 181.8288 
+L 690.048 181.8288 
+Q 685.44 181.8288 685.44 185.3424 
+L 685.44 197.64 
+Q 685.44 201.1536 690.048 201.1536 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 838.656 320.616 
+L 967.68 320.616 
+Q 973.44 320.616 973.44 316.224 
+L 973.44 186.2208 
+Q 973.44 181.8288 967.68 181.8288 
+L 838.656 181.8288 
+Q 832.896 181.8288 832.896 186.2208 
+L 832.896 316.224 
+Q 832.896 320.616 838.656 320.616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #6d28d9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_21">
+    <path d="M 837.504 201.1536 
+L 968.832 201.1536 
+Q 973.44 201.1536 973.44 197.64 
+L 973.44 185.3424 
+Q 973.44 181.8288 968.832 181.8288 
+L 837.504 181.8288 
+Q 832.896 181.8288 832.896 185.3424 
+L 832.896 197.64 
+Q 832.896 201.1536 837.504 201.1536 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f4f0ff; stroke: #6d28d9; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_22">
+    <path d="M 986.112 320.616 
+L 1115.136 320.616 
+Q 1120.896 320.616 1120.896 316.224 
+L 1120.896 186.2208 
+Q 1120.896 181.8288 1115.136 181.8288 
+L 986.112 181.8288 
+Q 980.352 181.8288 980.352 186.2208 
+L 980.352 316.224 
+Q 980.352 320.616 986.112 320.616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #15803d; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_23">
+    <path d="M 984.96 201.1536 
+L 1116.288 201.1536 
+Q 1120.896 201.1536 1120.896 197.64 
+L 1120.896 185.3424 
+Q 1120.896 181.8288 1116.288 181.8288 
+L 984.96 181.8288 
+Q 980.352 181.8288 980.352 185.3424 
+L 980.352 197.64 
+Q 980.352 201.1536 984.96 201.1536 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ecfdf3; stroke: #15803d; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_24">
+    <path d="M 26.496 597.312 
+L 1125.504 597.312 
+Q 1134.72 597.312 1134.72 590.2848 
+L 1134.72 351.36 
+Q 1134.72 344.3328 1125.504 344.3328 
+L 26.496 344.3328 
+Q 17.28 344.3328 17.28 351.36 
+L 17.28 590.2848 
+Q 17.28 597.312 26.496 597.312 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f6f8fa; stroke: #0f2942; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_25">
+    <path d="M 40.32 558.6624 
+L 350.208 558.6624 
+Q 359.424 558.6624 359.424 551.6352 
+L 359.424 382.9824 
+Q 359.424 375.9552 350.208 375.9552 
+L 40.32 375.9552 
+Q 31.104 375.9552 31.104 382.9824 
+L 31.104 551.6352 
+Q 31.104 558.6624 40.32 558.6624 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #3b75a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_26">
+    <path d="M 44.928 442.7136 
+L 345.6 442.7136 
+Q 350.208 442.7136 350.208 439.2 
+L 350.208 407.5776 
+Q 350.208 404.064 345.6 404.064 
+L 44.928 404.064 
+Q 40.32 404.064 40.32 407.5776 
+L 40.32 439.2 
+Q 40.32 442.7136 44.928 442.7136 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_27">
+    <path d="M 44.928 485.7552 
+L 345.6 485.7552 
+Q 350.208 485.7552 350.208 482.2416 
+L 350.208 450.6192 
+Q 350.208 447.1056 345.6 447.1056 
+L 44.928 447.1056 
+Q 40.32 447.1056 40.32 450.6192 
+L 40.32 482.2416 
+Q 40.32 485.7552 44.928 485.7552 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_28">
+    <path d="M 44.928 528.7968 
+L 345.6 528.7968 
+Q 350.208 528.7968 350.208 525.2832 
+L 350.208 493.6608 
+Q 350.208 490.1472 345.6 490.1472 
+L 44.928 490.1472 
+Q 40.32 490.1472 40.32 493.6608 
+L 40.32 525.2832 
+Q 40.32 528.7968 44.928 528.7968 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_29">
+    <path d="M 384.768 558.6624 
+L 763.776 558.6624 
+Q 772.992 558.6624 772.992 551.6352 
+L 772.992 382.9824 
+Q 772.992 375.9552 763.776 375.9552 
+L 384.768 375.9552 
+Q 375.552 375.9552 375.552 382.9824 
+L 375.552 551.6352 
+Q 375.552 558.6624 384.768 558.6624 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #0d6e72; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_30">
+    <path d="M 391.68 493.6608 
+L 756.864 493.6608 
+Q 761.472 493.6608 761.472 490.1472 
+L 761.472 455.0112 
+Q 761.472 451.4976 756.864 451.4976 
+L 391.68 451.4976 
+Q 387.072 451.4976 387.072 455.0112 
+L 387.072 490.1472 
+Q 387.072 493.6608 391.68 493.6608 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_31">
+    <path d="M 391.68 535.824 
+L 756.864 535.824 
+Q 761.472 535.824 761.472 532.3104 
+L 761.472 504.2016 
+Q 761.472 500.688 756.864 500.688 
+L 391.68 500.688 
+Q 387.072 500.688 387.072 504.2016 
+L 387.072 532.3104 
+Q 387.072 535.824 391.68 535.824 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f6f8fa; stroke: #94a3b8; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_32">
+    <path d="M 798.336 558.6624 
+L 1125.504 558.6624 
+Q 1134.72 558.6624 1134.72 551.6352 
+L 1134.72 382.9824 
+Q 1134.72 375.9552 1125.504 375.9552 
+L 798.336 375.9552 
+Q 789.12 375.9552 789.12 382.9824 
+L 789.12 551.6352 
+Q 789.12 558.6624 798.336 558.6624 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #6d28d9; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_33">
+    <path d="M 802.944 436.5648 
+L 1120.896 436.5648 
+Q 1125.504 436.5648 1125.504 433.0512 
+L 1125.504 405.8208 
+Q 1125.504 402.3072 1120.896 402.3072 
+L 802.944 402.3072 
+Q 798.336 402.3072 798.336 405.8208 
+L 798.336 433.0512 
+Q 798.336 436.5648 802.944 436.5648 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f4f0ff; stroke: #6d28d9; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_34">
+    <path d="M 802.944 474.336 
+L 1120.896 474.336 
+Q 1125.504 474.336 1125.504 470.8224 
+L 1125.504 443.592 
+Q 1125.504 440.0784 1120.896 440.0784 
+L 802.944 440.0784 
+Q 798.336 440.0784 798.336 443.592 
+L 798.336 470.8224 
+Q 798.336 474.336 802.944 474.336 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f4f0ff; stroke: #6d28d9; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_35">
+    <path d="M 802.944 512.1072 
+L 1120.896 512.1072 
+Q 1125.504 512.1072 1125.504 508.5936 
+L 1125.504 481.3632 
+Q 1125.504 477.8496 1120.896 477.8496 
+L 802.944 477.8496 
+Q 798.336 477.8496 798.336 481.3632 
+L 798.336 508.5936 
+Q 798.336 512.1072 802.944 512.1072 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f4f0ff; stroke: #6d28d9; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_36">
+    <path d="M 802.944 549.8784 
+L 1120.896 549.8784 
+Q 1125.504 549.8784 1125.504 546.3648 
+L 1125.504 519.1344 
+Q 1125.504 515.6208 1120.896 515.6208 
+L 802.944 515.6208 
+Q 798.336 515.6208 798.336 519.1344 
+L 798.336 546.3648 
+Q 798.336 549.8784 802.944 549.8784 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f4f0ff; stroke: #6d28d9; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_37">
+    <path d="M 35.712 590.2848 
+L 1116.288 590.2848 
+Q 1120.896 590.2848 1120.896 586.7712 
+L 1120.896 568.3248 
+Q 1120.896 564.8112 1116.288 564.8112 
+L 35.712 564.8112 
+Q 31.104 564.8112 31.104 568.3248 
+L 31.104 586.7712 
+Q 31.104 590.2848 35.712 590.2848 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #1b4965; stroke-width: 0.9; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_38">
+    <path d="M 26.496 866.1024 
+L 647.424 866.1024 
+Q 656.64 866.1024 656.64 859.0752 
+L 656.64 618.3936 
+Q 656.64 611.3664 647.424 611.3664 
+L 26.496 611.3664 
+Q 17.28 611.3664 17.28 618.3936 
+L 17.28 859.0752 
+Q 17.28 866.1024 26.496 866.1024 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f6f8fa; stroke: #15803d; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_39">
+    <path d="M 34.56 857.3184 
+L 301.824 857.3184 
+Q 307.584 857.3184 307.584 852.9264 
+L 307.584 647.3808 
+Q 307.584 642.9888 301.824 642.9888 
+L 34.56 642.9888 
+Q 28.8 642.9888 28.8 647.3808 
+L 28.8 852.9264 
+Q 28.8 857.3184 34.56 857.3184 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #15803d; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_40">
+    <path d="M 322.56 857.3184 
+L 639.36 857.3184 
+Q 645.12 857.3184 645.12 852.9264 
+L 645.12 647.3808 
+Q 645.12 642.9888 639.36 642.9888 
+L 322.56 642.9888 
+Q 316.8 642.9888 316.8 647.3808 
+L 316.8 852.9264 
+Q 316.8 857.3184 322.56 857.3184 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #1b4965; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_41">
+    <path d="M 327.744 694.8144 
+L 634.176 694.8144 
+Q 638.208 694.8144 638.208 691.74 
+L 638.208 668.9016 
+Q 638.208 665.8272 634.176 665.8272 
+L 327.744 665.8272 
+Q 323.712 665.8272 323.712 668.9016 
+L 323.712 691.74 
+Q 323.712 694.8144 327.744 694.8144 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #edf4fa; stroke: #3b75a6; stroke-width: 0.85; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_42">
+    <path d="M 327.744 726.876 
+L 634.176 726.876 
+Q 638.208 726.876 638.208 723.8016 
+L 638.208 700.9632 
+Q 638.208 697.8888 634.176 697.8888 
+L 327.744 697.8888 
+Q 323.712 697.8888 323.712 700.9632 
+L 323.712 723.8016 
+Q 323.712 726.876 327.744 726.876 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-width: 0.85; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_43">
+    <path d="M 327.744 758.9376 
+L 634.176 758.9376 
+Q 638.208 758.9376 638.208 755.8632 
+L 638.208 733.0248 
+Q 638.208 729.9504 634.176 729.9504 
+L 327.744 729.9504 
+Q 323.712 729.9504 323.712 733.0248 
+L 323.712 755.8632 
+Q 323.712 758.9376 327.744 758.9376 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ecfdf3; stroke: #15803d; stroke-width: 0.85; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_44">
+    <path d="M 327.744 790.9992 
+L 634.176 790.9992 
+Q 638.208 790.9992 638.208 787.9248 
+L 638.208 765.0864 
+Q 638.208 762.012 634.176 762.012 
+L 327.744 762.012 
+Q 323.712 762.012 323.712 765.0864 
+L 323.712 787.9248 
+Q 323.712 790.9992 327.744 790.9992 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-width: 0.85; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_45">
+    <path d="M 327.744 823.0608 
+L 634.176 823.0608 
+Q 638.208 823.0608 638.208 819.9864 
+L 638.208 797.148 
+Q 638.208 794.0736 634.176 794.0736 
+L 327.744 794.0736 
+Q 323.712 794.0736 323.712 797.148 
+L 323.712 819.9864 
+Q 323.712 823.0608 327.744 823.0608 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f4f0ff; stroke: #6d28d9; stroke-width: 0.85; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_46">
+    <path d="M 327.744 855.1224 
+L 634.176 855.1224 
+Q 638.208 855.1224 638.208 852.048 
+L 638.208 829.2096 
+Q 638.208 826.1352 634.176 826.1352 
+L 327.744 826.1352 
+Q 323.712 826.1352 323.712 829.2096 
+L 323.712 852.048 
+Q 323.712 855.1224 327.744 855.1224 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fff1f2; stroke: #be123c; stroke-width: 0.85; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_47">
+    <path d="M 679.68 866.1024 
+L 1125.504 866.1024 
+Q 1134.72 866.1024 1134.72 859.0752 
+L 1134.72 618.3936 
+Q 1134.72 611.3664 1125.504 611.3664 
+L 679.68 611.3664 
+Q 670.464 611.3664 670.464 618.3936 
+L 670.464 859.0752 
+Q 670.464 866.1024 679.68 866.1024 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #f6f8fa; stroke: #d97706; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_48">
+    <path d="M 687.744 744.8832 
+L 1117.44 744.8832 
+Q 1123.2 744.8832 1123.2 740.4912 
+L 1123.2 647.3808 
+Q 1123.2 642.9888 1117.44 642.9888 
+L 687.744 642.9888 
+Q 681.984 642.9888 681.984 647.3808 
+L 681.984 740.4912 
+Q 681.984 744.8832 687.744 744.8832 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_49">
+    <path d="M 687.744 857.3184 
+L 1117.44 857.3184 
+Q 1123.2 857.3184 1123.2 852.9264 
+L 1123.2 756.3024 
+Q 1123.2 751.9104 1117.44 751.9104 
+L 687.744 751.9104 
+Q 681.984 751.9104 681.984 756.3024 
+L 681.984 852.9264 
+Q 681.984 857.3184 687.744 857.3184 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #ffffff; stroke: #1b4965; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_50">
+    <path d="M 24.192 81.6912 
+L 499.968 81.6912 
+Q 506.88 81.6912 506.88 76.4208 
+L 506.88 62.3664 
+Q 506.88 57.096 499.968 57.096 
+L 24.192 57.096 
+Q 17.28 57.096 17.28 62.3664 
+L 17.28 76.4208 
+Q 17.28 81.6912 24.192 81.6912 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_51">
+    <path d="M 531.072 81.6912 
+L 1127.808 81.6912 
+Q 1134.72 81.6912 1134.72 76.4208 
+L 1134.72 62.3664 
+Q 1134.72 57.096 1127.808 57.096 
+L 531.072 57.096 
+Q 524.16 57.096 524.16 62.3664 
+L 524.16 76.4208 
+Q 524.16 81.6912 531.072 81.6912 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0d6e72; stroke: #0d6e72; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_52">
+    <path d="M 24.192 368.928 
+L 1127.808 368.928 
+Q 1134.72 368.928 1134.72 363.6576 
+L 1134.72 349.6032 
+Q 1134.72 344.3328 1127.808 344.3328 
+L 24.192 344.3328 
+Q 17.28 344.3328 17.28 349.6032 
+L 17.28 363.6576 
+Q 17.28 368.928 24.192 368.928 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #0f2942; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_53">
+    <path d="M 38.016 397.0368 
+L 352.512 397.0368 
+Q 359.424 397.0368 359.424 391.7664 
+L 359.424 381.2256 
+Q 359.424 375.9552 352.512 375.9552 
+L 38.016 375.9552 
+Q 31.104 375.9552 31.104 381.2256 
+L 31.104 391.7664 
+Q 31.104 397.0368 38.016 397.0368 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #3b75a6; stroke: #3b75a6; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_54">
+    <path d="M 382.464 397.0368 
+L 766.08 397.0368 
+Q 772.992 397.0368 772.992 391.7664 
+L 772.992 381.2256 
+Q 772.992 375.9552 766.08 375.9552 
+L 382.464 375.9552 
+Q 375.552 375.9552 375.552 381.2256 
+L 375.552 391.7664 
+Q 375.552 397.0368 382.464 397.0368 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0d6e72; stroke: #0d6e72; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_55">
+    <path d="M 796.032 397.0368 
+L 1127.808 397.0368 
+Q 1134.72 397.0368 1134.72 391.7664 
+L 1134.72 381.2256 
+Q 1134.72 375.9552 1127.808 375.9552 
+L 796.032 375.9552 
+Q 789.12 375.9552 789.12 381.2256 
+L 789.12 391.7664 
+Q 789.12 397.0368 796.032 397.0368 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #6d28d9; stroke: #6d28d9; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_56">
+    <path d="M 24.192 635.9616 
+L 649.728 635.9616 
+Q 656.64 635.9616 656.64 630.6912 
+L 656.64 616.6368 
+Q 656.64 611.3664 649.728 611.3664 
+L 24.192 611.3664 
+Q 17.28 611.3664 17.28 616.6368 
+L 17.28 630.6912 
+Q 17.28 635.9616 24.192 635.9616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #15803d; stroke: #15803d; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_57">
+    <path d="M 677.376 635.9616 
+L 1127.808 635.9616 
+Q 1134.72 635.9616 1134.72 630.6912 
+L 1134.72 616.6368 
+Q 1134.72 611.3664 1127.808 611.3664 
+L 677.376 611.3664 
+Q 670.464 611.3664 670.464 616.6368 
+L 670.464 630.6912 
+Q 670.464 635.9616 677.376 635.9616 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #92400e; stroke: #d97706; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="fill: #ffffff; font: 700 12.4px 'Arial Narrow'; text-anchor: start" x="32.256" y="26.0469" transform="rotate(-0 32.256 26.0469)">Figure M7 | HGTstart v1.0.0 CLI Execution Modes, Input/Output Contracts, Distributed HPC Sharding &amp; Visual Studio Ecosystem</text>
+   </g>
+   <g id="text_2">
+    <text style="fill: #cbd5e1; font: 8.8px 'Arial Narrow'; text-anchor: start" x="32.256" y="40.9266" transform="rotate(-0 32.256 40.9266)">Unified Single-Entrypoint Architecture (./hgtstart)  •  5 Callers &amp; 16 Modular Blocks  •  3-Stage SLURM/PBS/LSF Array Topology  •  63-Column Schema &amp; Interactive Reporting</text>
+   </g>
+   <g id="text_3">
+    <text style="fill: #ffffff; font: 700 10.4px 'Arial Narrow'; text-anchor: start" x="28.8" y="72.0846" transform="rotate(-0 28.8 72.0846)">A. Input File Contracts, Reference Tiers &amp; Pre-Flight Validation</text>
+   </g>
+   <g id="text_4">
+    <text style="fill: #0f2942; font: 700 8.8px 'Arial Narrow'; text-anchor: start" x="38.016" y="104.909256" transform="rotate(-0 38.016 104.909256)">1. Proteome FASTA  (-fl *.faa | peplist)</text>
+   </g>
+   <g id="text_5">
+    <text style="fill: #0f172a; font: 7.6px 'Arial Narrow'; text-anchor: start" x="38.016" y="121.466411" transform="rotate(-0 38.016 121.466411)">Primary longest isoform per gene; &gt;=40 aa QC (query_quality.json); control-char scrub (&lt;path&gt;.2)</text>
+   </g>
+   <g id="text_6">
+    <text style="fill: #0f2942; font: 700 8.8px 'Arial Narrow'; text-anchor: start" x="38.016" y="152.342856" transform="rotate(-0 38.016 152.342856)">2. Genome Assembly  (-gnm *.fna | fnalist)</text>
+   </g>
+   <g id="text_7">
+    <text style="fill: #0f172a; font: 7.6px 'Arial Narrow'; text-anchor: start" x="38.016" y="168.897636" transform="rotate(-0 38.016 168.897636)">Chromosome/scaffold DNA; &gt;=10 consecutive N gap-break screen (--prefilter-flanks); circular aware</text>
+   </g>
+   <g id="text_8">
+    <text style="fill: #0f2942; font: 700 8.8px 'Arial Narrow'; text-anchor: start" x="38.016" y="199.776456" transform="rotate(-0 38.016 199.776456)">3. Gene Annotation  (-gff3 | -gtf | -gff | gfflist)</text>
+   </g>
+   <g id="text_9">
+    <text style="fill: #0f172a; font: 7.6px 'Arial Narrow'; text-anchor: start" x="38.016" y="216.331236" transform="rotate(-0 38.016 216.331236)">gene -&gt; mRNA -&gt; CDS hierarchy &amp; protein_id linkage; non-destructive fixformat.py normalization</text>
+   </g>
+   <g id="text_10">
+    <text style="fill: #0d6e72; font: 700 8.8px 'Arial Narrow'; text-anchor: start" x="38.016" y="247.210056" transform="rotate(-0 38.016 247.210056)">4. TaxIDs &amp; Species Lists  (-id &lt;int&gt; | taxlist | -target)</text>
+   </g>
+   <g id="text_11">
+    <text style="fill: #0f172a; font: 7.6px 'Arial Narrow'; text-anchor: start" x="38.016" y="263.764836" transform="rotate(-0 38.016 263.764836)">Positional comma-lists or 1-per-line manifests; auto-patched NCBI taxdump (Archaeplastida/SAR)</text>
+   </g>
+   <g id="text_12">
+    <text style="fill: #92400e; font: 700 8.8px 'Arial Narrow'; text-anchor: start" x="38.016" y="294.643656" transform="rotate(-0 38.016 294.643656)">5. Tiered Reference DB  (-db thin [70%] | middle [80%] | fat [90%])</text>
+   </g>
+   <g id="text_13">
+    <text style="fill: #0f172a; font: 7.6px 'Arial Narrow'; text-anchor: start" x="38.016" y="311.198436" transform="rotate(-0 38.016 311.198436)">RefSeq + GTDB R232 subdb/, exclude/subdb/, idx/ (pfidx/hogidx), omamerdb.h5, Pfam.hmm, TimeLine.txt</text>
+   </g>
+   <g id="text_14">
+    <text style="fill: #ffffff; font: 700 10.4px 'Arial Narrow'; text-anchor: start" x="535.68" y="72.0846" transform="rotate(-0 535.68 72.0846)">B. Master Dispatcher (./hgtstart), Five Callers &amp; Sixteen Modular Sub-Blocks</text>
+   </g>
+   <g id="text_15">
+    <text style="fill: #ffffff; font: 700 8.9px 'Arial Narrow'; text-anchor: start" x="549.504" y="101.562075" transform="rotate(-0 549.504 101.562075)">./hgtstart  —  Single POSIX Entrypoint &amp; Isolated Runtime Dispatcher (vendor/ CPython + Tool Shims)</text>
+   </g>
+   <g id="text_16">
+    <text style="fill: #bae6fd; font: 7.6px 'Arial Narrow'; text-anchor: start" x="549.504" y="114.404075" transform="rotate(-0 549.504 114.404075)">Pre-dispatch Diagnostics:  --version  |  --check-runtime (JSON)  |  --status --workdir  |  --check-step 0|1|2  |  --prefilter-flanks</text>
+   </g>
+   <g id="text_17">
+    <text style="fill: #0f2942; font: 700 8.8px 'Arial Narrow'; text-anchor: middle" x="593.5104" y="144.524175" transform="rotate(-0 593.5104 144.524175)">singleseq</text>
+   </g>
+   <g id="text_18">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(573.926048 159.710902)">1 target protein</text>
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(570.775978 167.149095)">-clust none (&lt;2m)</text>
+   </g>
+   <g id="text_19">
+    <text style="fill: #0f2942; font: 700 8.8px 'Arial Narrow'; text-anchor: middle" x="711.4752" y="144.581925" transform="rotate(-0 711.4752 144.581925)">multiseqs</text>
+   </g>
+   <g id="text_20">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(684.29052 159.710902)">Target list x 1..N spp.</text>
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(687.36238 167.149095)">Shared family pool</text>
+   </g>
+   <g id="text_21">
+    <text style="fill: #0d6e72; font: 700 8.8px 'Arial Narrow'; text-anchor: middle" x="829.44" y="144.524175" transform="rotate(-0 829.44 144.524175)">singlegenome</text>
+   </g>
+   <g id="text_22">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(810.18125 159.876587)">1 full proteome</text>
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(800.047109 167.132066)">CORE + HGT + Omics</text>
+   </g>
+   <g id="text_23">
+    <text style="fill: #14532d; font: 700 8.8px 'Arial Narrow'; text-anchor: middle" x="947.4048" y="144.524175" transform="rotate(-0 947.4048 144.524175)">multigenomes</text>
+   </g>
+   <g id="text_24">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(926.207972 159.876587)">N full proteomes</text>
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(914.960019 167.132066)">Joint HOG -&gt; &lt;stem&gt;_dir</text>
+   </g>
+   <g id="text_25">
+    <text style="fill: #92400e; font: 700 8.8px 'Arial Narrow'; text-anchor: middle" x="1065.3696" y="144.524175" transform="rotate(-0 1065.3696 144.524175)">hgtstartdb</text>
+   </g>
+   <g id="text_26">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(1035.271147 159.833321)">12 DB build commands</text>
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'" transform="translate(1039.320366 167.0888)">acquire..slim..run-all</text>
+   </g>
+   <g id="text_27">
+    <text style="fill: #0f2942; font: 700 7.9px 'Arial Narrow'; text-anchor: middle" x="608.256" y="193.535325" transform="rotate(-0 608.256 193.535325)">Prep &amp; Orthology (3)</text>
+   </g>
+   <g id="text_28">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="544.896" y="216.025445" transform="rotate(-0 544.896 216.025445)">• coregene  (BUSCO COREids)</text>
+   </g>
+   <g id="text_29">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="544.896" y="232.275845" transform="rotate(-0 544.896 232.275845)">• annotate  (OMAmer HOGs)</text>
+   </g>
+   <g id="text_30">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="544.896" y="248.526245" transform="rotate(-0 544.896 248.526245)">• buildhog  (Pfam/vOG scandb)</text>
+   </g>
+   <g id="text_31">
+    <text style="fill: #0d6e72; font: 700 7.9px 'Arial Narrow'; text-anchor: middle" x="755.712" y="193.535325" transform="rotate(-0 755.712 193.535325)">Search &amp; ML Trees (2)</text>
+   </g>
+   <g id="text_32">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="692.352" y="216.020977" transform="rotate(-0 692.352 216.020977)">• exsearch  (EX subdb cascade)</text>
+   </g>
+   <g id="text_33">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'" transform="translate(692.352 232.271377)">• buildtree (Balanced sampling,</text>
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'" transform="translate(692.352 239.610807)">  FAMSA/MAFFT + FastTree/IQ)</text>
+   </g>
+   <g id="text_34">
+    <text style="fill: #4c1d95; font: 700 7.9px 'Arial Narrow'; text-anchor: middle" x="903.168" y="193.535325" transform="rotate(-0 903.168 193.535325)">Inference &amp; Chronology (6)</text>
+   </g>
+   <g id="text_35">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="839.808" y="216.020977" transform="rotate(-0 839.808 216.020977)">• inferHGT  (3-set + flank filter)</text>
+   </g>
+   <g id="text_36">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="839.808" y="232.271377" transform="rotate(-0 839.808 232.271377)">• native/nestedin13c  (C engine)</text>
+   </g>
+   <g id="text_37">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="839.808" y="248.521777" transform="rotate(-0 839.808 248.521777)">• nestedIn13.py / nestedIn13.jar</text>
+   </g>
+   <g id="text_38">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="839.808" y="264.776645" transform="rotate(-0 839.808 264.776645)">• auTest  (IQ-TREE RELL AU H0)</text>
+   </g>
+   <g id="text_39">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="839.808" y="281.022577" transform="rotate(-0 839.808 281.022577)">• timeHGT (treePL + GeolBounds)</text>
+   </g>
+   <g id="text_40">
+    <text style="fill: #14532d; font: 700 7.9px 'Arial Narrow'; text-anchor: middle" x="1050.624" y="193.535325" transform="rotate(-0 1050.624 193.535325)">Omics &amp; Visual Studio (5)</text>
+   </g>
+   <g id="text_41">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="987.264" y="216.020977" transform="rotate(-0 987.264 216.020977)">• codonUsage (CodonW CAI/ENC)</text>
+   </g>
+   <g id="text_42">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="987.264" y="232.271377" transform="rotate(-0 987.264 232.271377)">• compare (Exon/GC/Pfam/KaKs)</text>
+   </g>
+   <g id="text_43">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="987.264" y="248.521777" transform="rotate(-0 987.264 248.521777)">• intron  (Splice logo &amp; gain)</text>
+   </g>
+   <g id="text_44">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="987.264" y="264.772177" transform="rotate(-0 987.264 264.772177)">• visualization (HTML + SVG/PDF)</text>
+   </g>
+   <g id="text_45">
+    <text style="fill: #0f172a; font: 7.15px 'Arial Narrow'; text-anchor: start" x="987.264" y="281.022577" transform="rotate(-0 987.264 281.022577)">• acrossgenomes (4 ECharts skills)</text>
+   </g>
+   <g id="text_46">
+    <text style="fill: #ffffff; font: 700 10.4px 'Arial Narrow'; text-anchor: start" x="28.8" y="359.3214" transform="rotate(-0 28.8 359.3214)">C. Three-Stage Distributed HPC Execution &amp; Lock-Free NVMe/RAM-Disk Sharding Topology (SLURM / PBS / LSF)</text>
+   </g>
+   <g id="text_47">
+    <text style="fill: #ffffff; font: 700 9.2px 'Arial Narrow'; text-anchor: start" x="42.624" y="388.8765" transform="rotate(-0 42.624 388.8765)">Stage 0: Prepare, QC &amp; Partition  (-step 0)</text>
+   </g>
+   <g id="text_48">
+    <text style="fill: #0f2942; font: 700 8.2px 'Arial Narrow'; text-anchor: start" x="47.232" y="418.537163" transform="rotate(-0 47.232 418.537163)">--step0-part plan / inputs</text>
+   </g>
+   <g id="text_49">
+    <text style="fill: #0f172a; font: 7.3px 'Arial Narrow'; text-anchor: start" x="47.232" y="434.063956" transform="rotate(-0 47.232 434.063956)">Normalize GFF/FASTA; build global Query_sequences_id.txt</text>
+   </g>
+   <g id="text_50">
+    <text style="fill: #0f2942; font: 700 8.2px 'Arial Narrow'; text-anchor: start" x="47.232" y="461.540966" transform="rotate(-0 47.232 461.540966)">--step0-part assemblies 1..M</text>
+   </g>
+   <g id="text_51">
+    <text style="fill: #0f172a; font: 7.3px 'Arial Narrow'; text-anchor: start" x="47.232" y="477.105556" transform="rotate(-0 47.232 477.105556)">Per-assembly parallel OMAmer HOGs + BUSCO COREids.txt</text>
+   </g>
+   <g id="text_52">
+    <text style="fill: #0f2942; font: 700 8.2px 'Arial Narrow'; text-anchor: start" x="47.232" y="504.56655" transform="rotate(-0 47.232 504.56655)">--step0-part merge &amp; --case N</text>
+   </g>
+   <g id="text_53">
+    <text style="fill: #0f172a; font: 7.3px 'Arial Narrow'; text-anchor: start" x="47.232" y="520.147156" transform="rotate(-0 47.232 520.147156)">Cross-species HOG/BMG grouping -&gt; case_commands/*.sh</text>
+   </g>
+   <g id="text_54">
+    <text style="fill: #1b4965; font: 700 7.3px 'Arial Narrow'; text-anchor: start" x="42.624" y="550.010475" transform="rotate(-0 42.624 550.010475)">Checkpoint Lock: case_commands/manifest.json &amp; .hgtstart6/prepared</text>
+   </g>
+   <g id="text_55">
+    <text style="fill: #ffffff; font: 700 9.2px 'Arial Narrow'; text-anchor: start" x="387.072" y="388.8765" transform="rotate(-0 387.072 388.8765)">Stage 1: Sharded Family Pools &amp; ML Gene Trees  (-step 1)</text>
+   </g>
+   <g id="patch_58">
+    <path d="M 392.832 444.4704 
+L 470.592 444.4704 
+Q 476.352 444.4704 476.352 440.0784 
+L 476.352 408.456 
+Q 476.352 404.064 470.592 404.064 
+L 392.832 404.064 
+Q 387.072 404.064 387.072 408.456 
+L 387.072 440.0784 
+Q 387.072 444.4704 392.832 444.4704 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_59">
+    <path d="M 487.872 444.4704 
+L 565.632 444.4704 
+Q 571.392 444.4704 571.392 440.0784 
+L 571.392 408.456 
+Q 571.392 404.064 565.632 404.064 
+L 487.872 404.064 
+Q 482.112 404.064 482.112 408.456 
+L 482.112 440.0784 
+Q 482.112 444.4704 487.872 444.4704 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_60">
+    <path d="M 582.912 444.4704 
+L 660.672 444.4704 
+Q 666.432 444.4704 666.432 440.0784 
+L 666.432 408.456 
+Q 666.432 404.064 660.672 404.064 
+L 582.912 404.064 
+Q 577.152 404.064 577.152 408.456 
+L 577.152 440.0784 
+Q 577.152 444.4704 582.912 444.4704 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_61">
+    <path d="M 677.952 444.4704 
+L 755.712 444.4704 
+Q 761.472 444.4704 761.472 440.0784 
+L 761.472 408.456 
+Q 761.472 404.064 755.712 404.064 
+L 677.952 404.064 
+Q 672.192 404.064 672.192 408.456 
+L 672.192 440.0784 
+Q 672.192 444.4704 677.952 444.4704 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #e6f4f4; stroke: #0d6e72; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_56">
+    <text style="fill: #92400e; font: 700 8.1px 'Arial Narrow'; text-anchor: start" x="393.984" y="466.769475" transform="rotate(-0 393.984 466.769475)">--node-scratch Ephemeral NVMe / RAM-Disk Slot Staging (flock slot0..K)</text>
+   </g>
+   <g id="text_57">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="393.984" y="483.237438" transform="rotate(-0 393.984 483.237438)">Resolves HGTSTART_NODE_SCRATCH -&gt; SLURM_TMPDIR -&gt; LSB_JOB_TMPDIR -&gt; TMPDIR</text>
+   </g>
+   <g id="text_58">
+    <text style="fill: #0f172a; font: 700 7.45px 'Arial Narrow'; text-anchor: start" x="393.984" y="514.034887" transform="rotate(-0 393.984 514.034887)">REvolutionH-tl S/D BMG -&gt; Pfam/vOG scandb -&gt; Balanced Sampling (-tt/-py/-cs/-sf)</text>
+   </g>
+   <g id="text_59">
+    <text style="fill: #475569; font: 7.25px 'Arial Narrow'; text-anchor: start" x="393.984" y="528.918203" transform="rotate(-0 393.984 528.918203)">MSA (FAMSA / MAFFT / MUSCLE) + TrimAl -&gt; FastTree / IQ-TREE2 -&gt; Atomic Case Receipts</text>
+   </g>
+   <g id="text_60">
+    <text style="fill: #0d6e72; font: 700 7.3px 'Arial Narrow'; text-anchor: start" x="387.072" y="551.767275" transform="rotate(-0 387.072 551.767275)">Live Audit:  ./hgtstart --check-step 1 --workdir &lt;dir&gt;   |   Idempotent Retry:  -resume</text>
+   </g>
+   <g id="text_61">
+    <text style="fill: #ffffff; font: 700 9.2px 'Arial Narrow'; text-anchor: start" x="800.64" y="388.8765" transform="rotate(-0 800.64 388.8765)">Stage 2: Infer, Decontaminate, Date &amp; Collate  (-step 2)</text>
+   </g>
+   <g id="text_62">
+    <text style="fill: #4c1d95; font: 700 7.9px 'Arial Narrow'; text-anchor: start" x="805.248" y="415.785955" transform="rotate(-0 805.248 415.785955)">--step2-part prepare -&gt; 1..N</text>
+   </g>
+   <g id="text_63">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'; text-anchor: start" x="805.248" y="429.620144" transform="rotate(-0 805.248 429.620144)">nestedin13c 3-set metrics (AI/hU/hBL) + MAD/OA rooting</text>
+   </g>
+   <g id="text_64">
+    <text style="fill: #4c1d95; font: 700 7.9px 'Arial Narrow'; text-anchor: start" x="805.248" y="453.593569" transform="rotate(-0 805.248 453.593569)">--step2-part flank:1..M</text>
+   </g>
+   <g id="text_65">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'; text-anchor: start" x="805.248" y="467.389125" transform="rotate(-0 805.248 467.389125)">2-stage Swiss-Prot + MMseqs2 (-s 5.7) synteny &amp; &gt;=50% chimera gate</text>
+   </g>
+   <g id="text_66">
+    <text style="fill: #4c1d95; font: 700 7.9px 'Arial Narrow'; text-anchor: start" x="805.248" y="491.328355" transform="rotate(-0 805.248 491.328355)">--step2-part annotate</text>
+   </g>
+   <g id="text_67">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'; text-anchor: start" x="805.248" y="505.160325" transform="rotate(-0 805.248 505.160325)">WGD EventKey dedup + optional --au-test &amp; -timeHGT (treePL)</text>
+   </g>
+   <g id="text_68">
+    <text style="fill: #4c1d95; font: 700 7.9px 'Arial Narrow'; text-anchor: start" x="805.248" y="529.047711" transform="rotate(-0 805.248 529.047711)">--step2-part species:1..M -&gt; merge</text>
+   </g>
+   <g id="text_69">
+    <text style="fill: #0f172a; font: 7.1px 'Arial Narrow'; text-anchor: start" x="805.248" y="542.931525" transform="rotate(-0 805.248 542.931525)">codonUsage, compare, intron, HGT_report.html &amp; -sss/--finalize</text>
+   </g>
+   <g id="text_70">
+    <text style="fill: #e2e8f0; font: 700 7.65px 'Arial Narrow'; text-anchor: start" x="40.32" y="579.527437" transform="rotate(-0 40.32 579.527437)">Auto-Detected HPC Environment Variables (-th -1 &amp; --node-scratch):   SLURM_CPUS_PER_TASK / SLURM_ARRAY_TASK_ID / SLURM_TMPDIR   •   PBS_NUM_PPN / PBS_ARRAYID   •   LSB_DJOB_NUMPROC / LSB_JOBINDEX / LSB_JOB_TMPDIR   •   HGTSTART_NODE_SCRATCH</text>
+   </g>
+   <g id="text_71">
+    <text style="fill: #ffffff; font: 700 10.2px 'Arial Narrow'; text-anchor: start" x="28.8" y="626.30325" transform="rotate(-0 28.8 626.30325)">D1. Output Workspace Anatomy &amp; Complete 63-Column HGT_final_info.txt Schema</text>
+   </g>
+   <g id="text_72">
+    <text style="fill: #14532d; font: 700 8.2px 'Arial Narrow'; text-anchor: start" x="38.016" y="658.28655" transform="rotate(-0 38.016 658.28655)">Normalized &lt;species_stem&gt;_dir/ (9 Items):</text>
+   </g>
+   <g id="text_73">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="673.851937" transform="rotate(-0 38.016 673.851937)">1. HGT_final_info.txt  (Master HGT table)</text>
+   </g>
+   <g id="text_74">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="690.102337" transform="rotate(-0 38.016 690.102337)">2. HGTids.txt  (Prefix-free HGT IDs)</text>
+   </g>
+   <g id="text_75">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="706.355003" transform="rotate(-0 38.016 706.355003)">3. COREids.txt  (BUSCO vertical controls)</text>
+   </g>
+   <g id="text_76">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="722.603138" transform="rotate(-0 38.016 722.603138)">4. HGT_report.html  (Interactive dashboard)</text>
+   </g>
+   <g id="text_77">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="738.853537" transform="rotate(-0 38.016 738.853537)">5. reportdir/  (SVG/PDF + direction/*.json)</text>
+   </g>
+   <g id="text_78">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="755.103938" transform="rotate(-0 38.016 755.103938)">6. compare/  (codonusage/, intron/, enrich/)</text>
+   </g>
+   <g id="text_79">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="771.354337" transform="rotate(-0 38.016 771.354337)">7. alignmentdir.tar.gz  (Trimmed .fas MSAs)</text>
+   </g>
+   <g id="text_80">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="787.604737" transform="rotate(-0 38.016 787.604737)">8. blastdir.tar.gz  (Round-2 hit tables)</text>
+   </g>
+   <g id="text_81">
+    <text style="fill: #0f172a; font: 7.25px 'Arial Narrow'; text-anchor: start" x="38.016" y="803.855137" transform="rotate(-0 38.016 803.855137)">9. treedir.tar.gz  (ML .treefile Newicks)</text>
+   </g>
+   <g id="text_82">
+    <text style="fill: #0f2942; font: 700 7.8px 'Arial Narrow'; text-anchor: start" x="38.016" y="832.109906" transform="rotate(-0 38.016 832.109906)">Global Workdir Cohort Audits:</text>
+   </g>
+   <g id="text_83">
+    <text style="fill: #475569; font: 7px 'Arial Narrow'; text-anchor: start" x="38.016" y="846.83205" transform="rotate(-0 38.016 846.83205)">HGT_events.txt • HGT_time_info.txt • query_orthology/</text>
+   </g>
+   <g id="text_84">
+    <text style="fill: #0f2942; font: 700 8.2px 'Arial Narrow'; text-anchor: start" x="326.016" y="658.28655" transform="rotate(-0 326.016 658.28655)">63-Column Master Schema Groups (+ Opt. --au-test):</text>
+   </g>
+   <g id="text_85">
+    <text style="fill: #0f172a; font: 700 7.55px 'Arial Narrow'; text-anchor: start" x="329.472" y="677.056666" transform="rotate(-0 329.472 677.056666)">Cols 1–5 | Identity &amp; Polarity</text>
+   </g>
+   <g id="text_86">
+    <text style="fill: #475569; font: 6.85px 'Arial Narrow'; text-anchor: start" x="329.472" y="689.338432" transform="rotate(-0 329.472 689.338432)">#GeneName, Shortname, Role, DirectionScore, DirectionPvalue</text>
+   </g>
+   <g id="text_87">
+    <text style="fill: #0f172a; font: 700 7.55px 'Arial Narrow'; text-anchor: start" x="329.472" y="709.118267" transform="rotate(-0 329.472 709.118267)">Cols 6–12 | Lineage &amp; Ages</text>
+   </g>
+   <g id="text_88">
+    <text style="fill: #475569; font: 6.85px 'Arial Narrow'; text-anchor: start" x="329.472" y="721.443915" transform="rotate(-0 329.472 721.443915)">DonorNode, DNtime, ReceptorNode, RNtime, timeHGT, MSMH_OUT/IN</text>
+   </g>
+   <g id="text_89">
+    <text style="fill: #0f172a; font: 700 7.55px 'Arial Narrow'; text-anchor: start" x="329.472" y="741.179867" transform="rotate(-0 329.472 741.179867)">Cols 13–16 | 3-Set Surrogates</text>
+   </g>
+   <g id="text_90">
+    <text style="fill: #475569; font: 6.85px 'Arial Narrow'; text-anchor: start" x="329.472" y="753.463237" transform="rotate(-0 329.472 753.463237)">AI(CHE), hU(CHS), hBL(CHBL) [empty-ingroup E=1,S=0], NodeLevel</text>
+   </g>
+   <g id="text_91">
+    <text style="fill: #0f172a; font: 700 7.55px 'Arial Narrow'; text-anchor: start" x="329.472" y="773.241467" transform="rotate(-0 329.472 773.241467)">Cols 17–26 | Functional Terms</text>
+   </g>
+   <g id="text_92">
+    <text style="fill: #475569; font: 6.85px 'Arial Narrow'; text-anchor: start" x="329.472" y="785.526978" transform="rotate(-0 329.472 785.526978)">OG1157Term/OGFamily, EGGNOG, PANTHER, InterPro, GO, KEGG, Pfam, KO, ParalogRep</text>
+   </g>
+   <g id="text_93">
+    <text style="fill: #0f172a; font: 700 7.55px 'Arial Narrow'; text-anchor: start" x="329.472" y="805.303066" transform="rotate(-0 329.472 805.303066)">Cols 27–58 | Rooting &amp; s4b Audit</text>
+   </g>
+   <g id="text_94">
+    <text style="fill: #475569; font: 6.85px 'Arial Narrow'; text-anchor: start" x="329.472" y="817.584832" transform="rotate(-0 329.472 817.584832)">DirectionMethod/Status/Reason, Taxids, MAD/Votes, RootedTree, JSON Members, GTDB</text>
+   </g>
+   <g id="text_95">
+    <text style="fill: #0f172a; font: 700 7.55px 'Arial Narrow'; text-anchor: start" x="329.472" y="837.364666" transform="rotate(-0 329.472 837.364666)">Cols 59–63 | Chronology Bounds</text>
+   </g>
+   <g id="text_96">
+    <text style="fill: #475569; font: 6.85px 'Arial Narrow'; text-anchor: start" x="329.472" y="849.650178" transform="rotate(-0 329.472 849.650178)">OrphanAIPseudocount, TreePLStatus, InferredTimeHGT, MidpointMya, Basis (+4 AU_*)</text>
+   </g>
+   <g id="text_97">
+    <text style="fill: #ffffff; font: 700 10.2px 'Arial Narrow'; text-anchor: start" x="681.984" y="626.30325" transform="rotate(-0 681.984 626.30325)">D2. AcrossGenomes Interactive Visual Studio &amp; iTOL Track Ecosystem</text>
+   </g>
+   <g id="text_98">
+    <text style="fill: #92400e; font: 700 8.2px 'Arial Narrow'; text-anchor: start" x="691.2" y="658.28655" transform="rotate(-0 691.2 658.28655)">blocks/acrossgenomes — Cross-Species Comparative ECharts HTML5 + Vector Studio:</text>
+   </g>
+   <g id="patch_62">
+    <path d="M 696.96 701.8416 
+L 892.224 701.8416 
+Q 897.984 701.8416 897.984 697.4496 
+L 897.984 671.976 
+Q 897.984 667.584 892.224 667.584 
+L 696.96 667.584 
+Q 691.2 667.584 691.2 671.976 
+L 691.2 697.4496 
+Q 691.2 701.8416 696.96 701.8416 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_63">
+    <path d="M 912.96 701.8416 
+L 1108.224 701.8416 
+Q 1113.984 701.8416 1113.984 697.4496 
+L 1113.984 671.976 
+Q 1113.984 667.584 1108.224 667.584 
+L 912.96 667.584 
+Q 907.2 667.584 907.2 671.976 
+L 907.2 697.4496 
+Q 907.2 701.8416 912.96 701.8416 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_64">
+    <path d="M 696.96 740.4912 
+L 892.224 740.4912 
+Q 897.984 740.4912 897.984 736.0992 
+L 897.984 710.6256 
+Q 897.984 706.2336 892.224 706.2336 
+L 696.96 706.2336 
+Q 691.2 706.2336 691.2 710.6256 
+L 691.2 736.0992 
+Q 691.2 740.4912 696.96 740.4912 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_65">
+    <path d="M 912.96 740.4912 
+L 1108.224 740.4912 
+Q 1113.984 740.4912 1113.984 736.0992 
+L 1113.984 710.6256 
+Q 1113.984 706.2336 1108.224 706.2336 
+L 912.96 706.2336 
+Q 907.2 706.2336 907.2 710.6256 
+L 907.2 736.0992 
+Q 907.2 740.4912 912.96 740.4912 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #fef6e7; stroke: #d97706; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_99">
+    <text style="fill: #0f2942; font: 700 8.1px 'Arial Narrow'; text-anchor: start" x="691.2" y="767.182275" transform="rotate(-0 691.2 767.182275)">Publication Vector Figures, Web Sandbox &amp; Automated iTOL Multi-Ring Bundles:</text>
+   </g>
+   <g id="text_100">
+    <text style="fill: #0f172a; font: 7.2px 'Arial Narrow'; text-anchor: start" x="691.2" y="783.64125" transform="rotate(-0 691.2 783.64125)">• blocks/visualization: Offline HGT_report.html + 5 publication SVG/PDF/XLS figure suites</text>
+   </g>
+   <g id="text_101">
+    <text style="fill: #0f172a; font: 7.2px 'Arial Narrow'; text-anchor: start" x="691.2" y="800.7678" transform="rotate(-0 691.2 800.7678)">• Web Portal &amp; Reviewer Sandbox (https://hgtstart.cn): Zero-install interactive browser runs</text>
+   </g>
+   <g id="text_102">
+    <text style="fill: #0f172a; font: 7.2px 'Arial Narrow'; text-anchor: start" x="691.2" y="817.89885" transform="rotate(-0 691.2 817.89885)">• Automated iTOL Track Bundle: DATASET_COLORSTRIP (Donor Phylum), DATASET_GRADIENT (AI/hBL),</text>
+   </g>
+   <g id="text_103">
+    <text style="fill: #0f172a; font: 7.2px 'Arial Narrow'; text-anchor: start" x="691.2" y="835.02765" transform="rotate(-0 691.2 835.02765)">  DATASET_SIMPLEBAR (Event/Paralog Depth), DATASET_CONNECTION (Dated Donor-&gt;Receptor Arcs)</text>
+   </g>
+   <g id="patch_66">
+    <path d="M 593.5104 122.343792 
+Q 593.5104 124.732707 593.5104 125.891784 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 595.7104 121.491784 
+L 593.5104 125.891784 
+L 591.3104 121.491784 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_67">
+    <path d="M 711.4752 122.343792 
+Q 711.4752 124.732707 711.4752 125.891784 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 713.6752 121.491784 
+L 711.4752 125.891784 
+L 709.2752 121.491784 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_68">
+    <path d="M 829.44 122.343792 
+Q 829.44 124.732707 829.44 125.891784 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 831.64 121.491784 
+L 829.44 125.891784 
+L 827.24 121.491784 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_69">
+    <path d="M 947.4048 122.343792 
+Q 947.4048 124.732707 947.4048 125.891784 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 949.6048 121.491784 
+L 947.4048 125.891784 
+L 945.2048 121.491784 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_70">
+    <path d="M 1065.3696 122.343792 
+Q 1065.3696 124.732707 1065.3696 125.891784 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+    <path d="M 1067.5696 121.491784 
+L 1065.3696 125.891784 
+L 1063.1696 121.491784 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.1; stroke-linecap: round"/>
+   </g>
+   <g id="patch_71">
+    <path d="M 510.031969 187.80192 
+Q 515.520488 187.80192 518.772939 187.80192 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #0f2942; stroke-width: 2; stroke-linecap: round"/>
+    <path d="M 514.372939 185.60192 
+L 518.772939 187.80192 
+L 514.372939 190.00192 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #0f2942; stroke-width: 2; stroke-linecap: round"/>
+   </g>
+   <g id="text_104">
+    <text style="fill: #0d6e72; font: 700 8px 'Arial Narrow'; text-anchor: middle" x="431.712" y="420.27999" transform="rotate(-0 431.712 420.27999)">--case-id 1</text>
+   </g>
+   <g id="text_105">
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(414.819844 431.228808)">HOG Shard 1</text>
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(414.361375 438.520533)">-th x -pj CPUs</text>
+   </g>
+   <g id="text_106">
+    <text style="fill: #0d6e72; font: 700 8px 'Arial Narrow'; text-anchor: middle" x="526.752" y="420.27999" transform="rotate(-0 526.752 420.27999)">--case-id 2</text>
+   </g>
+   <g id="text_107">
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(509.859844 431.228808)">HOG Shard 2</text>
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(509.401375 438.520533)">-th x -pj CPUs</text>
+   </g>
+   <g id="text_108">
+    <text style="fill: #0d6e72; font: 700 8px 'Arial Narrow'; text-anchor: middle" x="621.792" y="420.27999" transform="rotate(-0 621.792 420.27999)">...</text>
+   </g>
+   <g id="text_109">
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(606.764 431.199058)">Array 3..N-1</text>
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(596.3855 438.570471)">(--max-active-cases)</text>
+   </g>
+   <g id="text_110">
+    <text style="fill: #0d6e72; font: 700 8px 'Arial Narrow'; text-anchor: middle" x="716.832" y="420.27999" transform="rotate(-0 716.832 420.27999)">--case-id N</text>
+   </g>
+   <g id="text_111">
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(699.478187 431.318377)">HOG Shard N</text>
+    <text style="fill: #475569; font: 6.8px 'Arial Narrow'" transform="translate(694.040844 438.510652)">100..10,000 cases</text>
+   </g>
+   <g id="patch_72">
+    <path d="M 362.577375 467.3088 
+Q 367.488556 467.3088 370.387275 467.3088 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #0f2942; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 365.987275 465.1088 
+L 370.387275 467.3088 
+L 365.987275 469.5088 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #0f2942; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_73">
+    <path d="M 776.145375 467.3088 
+Q 781.056556 467.3088 783.955275 467.3088 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #0f2942; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 779.555275 465.1088 
+L 783.955275 467.3088 
+L 779.555275 469.5088 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0f2942; stroke: #0f2942; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_74">
+    <path d="M 829.44 331.401491 
+Q 829.44 336.867937 829.44 340.321921 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #0d6e72; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 831.64 335.921921 
+L 829.44 340.321921 
+L 827.24 335.921921 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #0d6e72; stroke: #0d6e72; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="text_112">
+    <text style="fill: #92400e; font: 700 7.7px 'Arial Narrow'; text-anchor: middle" x="794.592" y="681.570144" transform="rotate(-0 794.592 681.570144)">--skill distribution</text>
+   </g>
+   <g id="text_113">
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(759.051387 690.45179)">NCBI Tree + Presence Matrix</text>
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(763.796785 697.485412)">+ Prok/Euk HGT Bar/Line</text>
+   </g>
+   <g id="text_114">
+    <text style="fill: #92400e; font: 700 7.7px 'Arial Narrow'; text-anchor: middle" x="1010.592" y="681.570144" transform="rotate(-0 1010.592 681.570144)">--skill codonadaptation</text>
+   </g>
+   <g id="text_115">
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(974.226891 690.365756)">Receptor-Age CAI/GC3s/ENC</text>
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(978.353527 697.574563)">Violin &amp; Regression Studio</text>
+   </g>
+   <g id="text_116">
+    <text style="fill: #92400e; font: 700 7.7px 'Arial Narrow'; text-anchor: middle" x="794.592" y="720.219744" transform="rotate(-0 794.592 720.219744)">--skill connection</text>
+   </g>
+   <g id="text_117">
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(758.851887 729.141913)">Tree-of-Life Donor-&gt;Receptor</text>
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(756.903645 736.175535)">Chords &amp; EGT/HGT Quadrants</text>
+   </g>
+   <g id="text_118">
+    <text style="fill: #92400e; font: 700 7.7px 'Arial Narrow'; text-anchor: middle" x="1010.592" y="720.219744" transform="rotate(-0 1010.592 720.219744)">--skill splittree</text>
+   </g>
+   <g id="text_119">
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(975.739246 729.015356)">Neighbor-Net / Split-Decomp</text>
+    <text style="fill: #475569; font: 6.65px 'Arial Narrow'" transform="translate(972.706742 736.224163)">Gene Sharing Network (--seed)</text>
+   </g>
+   <g id="patch_75">
+    <path d="M 336.96 599.312419 
+Q 336.96 604.340306 336.96 607.355732 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #15803d; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 339.16 602.955732 
+L 336.96 607.355732 
+L 334.76 602.955732 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #15803d; stroke: #15803d; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_76">
+    <path d="M 902.592 599.312419 
+Q 902.592 604.340306 902.592 607.355732 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #92400e; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 904.792 602.955732 
+L 902.592 607.355732 
+L 900.392 602.955732 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #92400e; stroke: #92400e; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="patch_77">
+    <path d="M 659.791687 743.82912 
+Q 663.550073 743.82912 665.519603 743.82912 
+" clip-path="url(#p5b69862fa0)" style="fill: none; stroke: #1b4965; stroke-width: 1.6; stroke-linecap: round"/>
+    <path d="M 661.119603 741.62912 
+L 665.519603 743.82912 
+L 661.119603 746.02912 
+z
+" clip-path="url(#p5b69862fa0)" style="fill: #1b4965; stroke: #1b4965; stroke-width: 1.6; stroke-linecap: round"/>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p5b69862fa0">
+   <rect x="0" y="0" width="1152" height="878.4"/>
+  </clipPath>
+ </defs>
+</svg>

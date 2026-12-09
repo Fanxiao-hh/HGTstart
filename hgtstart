@@ -133,7 +133,8 @@ SEARCH & TREES
   -tbt <name>         FastTree (default) | iqtree.
 
 PREFILTER (two-round gate; default: off)
-  -prefilter <on|off> Enable two-round MAIN/EX prefilter gating before tree pool construction.
+  -prefilter <on|off> Enable two-round MAIN/EX prefilter gating and early Step-0 CORE bypass
+                      before homology alignment and tree construction (`off` preserves unmasked CORE).
   -pfhu <num>         Prefilter hU candidate threshold (default: 60; -1 disables).
   -pfai <num>         Prefilter AI candidate threshold (default: 10; -1 disables).
   -pfchs <num>        Prefilter CHS candidate threshold (default: 80; -1 disables).

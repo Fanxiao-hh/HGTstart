@@ -35,7 +35,7 @@ def database_info(args, rows):
                 oma_release=release or None, oma_sha256=digest(db) if db.is_file() else None)
 
 
-def case_plan(args, gids, families, rows, state, scratch, dbsize, lock_fds=(), policy=None):
+def case_plan(args, gids, families, rows, state, scratch, dbsize, lock_fds=(), policy=None, core_nids=frozenset()):
     """Run only pending HOGs. Explicitly carry untyped and FLANKING members forward."""
     if policy is not None and (policy['method'] != 'mmseqs-joint-v1' or policy['max_tips'] not in (1, 2, 3)):
         raise ValueError('Unknown representative policy: ' + str(policy))
@@ -46,6 +46,10 @@ def case_plan(args, gids, families, rows, state, scratch, dbsize, lock_fds=(), p
             continue
         hog, members = families[gid]
         targets = [n for n in members if len(rows[n]) < 10 or rows[n][9] == 'TARGET']
+        if core_nids and members and all(n in core_nids for n in members):
+            grp = [[n] for n in members] if hog.startswith('__nohog__:') else [list(members)]
+            records[gid] = dict(status='step0_core_bypass', groups=grp, tree=None)
+            continue
         status = 'no_oma_hog' if hog.startswith('__nohog__:') else 'single_species'
         records[gid] = dict(status=status, groups=[[n] for n in members], tree=None)
         if status != 'no_oma_hog' and len({n.rsplit('@@', 1)[1] for n in targets}) > 1:

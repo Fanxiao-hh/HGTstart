@@ -72,10 +72,14 @@ def restore_unit(args,state,source,dest,group,rows,scratch,staging,ortho):
     sequence_db=r2/'round2.faa'
     gates={}
     a.first_round_archive.mkdir()
+    core_nids = getattr(args, 'core_nids', None) or frozenset()
     for rep,members,_ in groups:
         for member in members:
             (fd/member).symlink_to(state/'prepared/filesdir'/member)
         if len(rows[rep])>9 and rows[rep][9]=='FLANKING':
+            continue
+        if core_nids and members and all(m in core_nids for m in members):
+            gates[rep] = early_prefilter.make_core_bypass_record(rep, members=members)
             continue
         paths=prefilter_archive.read(archive,rep)
         min_rank = getattr(args, 'pfminrank', None)
@@ -116,6 +120,11 @@ def restore_unit(args,state,source,dest,group,rows,scratch,staging,ortho):
 
 
 def build_case(args,state,gids,data,rows,scratch,staging):
+    if cs.prefilter_core_bypass_enabled(args) and getattr(args, 'core_nids', None) is None:
+        args.core_nids = cs.load_step0_core_nids(
+            state / 'prepared', rows, fls=getattr(args, 'fls', None),
+            multi=data['config']['mode'].startswith('multi'),
+        )
     source=Path(args.trees_from_off)/'.hgtstart6/families'
     for gid in gids:
         dest=state/'families'/str(gid)

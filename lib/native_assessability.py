@@ -133,8 +133,11 @@ def collect_cases(root, cases):
     states, case_hashes = {}, {}
     for label, work in cases:
         case_states, case_hashes[label] = verified_case(work)
-        if states.keys() & case_states.keys():
-            raise ValueError("Duplicate tree across cases at " + str(work))
+        overlap = states.keys() & case_states.keys()
+        if overlap:
+            disagree = [k for k in overlap if states[k] != case_states[k]]
+            if disagree:
+                raise ValueError("Duplicate tree disagrees across cases at " + str(work))
         states.update(case_states)
     if not case_hashes:
         raise ValueError("No complete benchmark cases")

@@ -119,7 +119,7 @@ def _nested_dbpath(dbpath, workdir):
 
     Returns the directory to pass as -dbpath.
     """
-    rdbase = os.path.abspath(_rdbase(dbpath))
+    rdbase = _rdbase(dbpath)
     taxdump = os.path.join(rdbase, 'taxdump')
     # Nothing to adapt when the database already exposes taxonomy/.
     if os.path.isdir(os.path.join(rdbase, 'taxonomy')) or not os.path.isdir(taxdump):
@@ -754,28 +754,34 @@ def _add_annotations_swissprot(workpath: str, dbpath: str = None, threads: int =
     if not os.path.exists(hgt_info_file):
         return
 
+    has_data = False
     with open(hgt_info_file) as f:
         header = f.readline().strip()
-        data_lines = [l.strip() for l in f if l.strip() and not l.startswith('#')]
+        for l in f:
+            if l.strip() and not l.startswith('#'):
+                has_data = True
+                break
 
     anno_header = (header + "\tOG1157Term\tEGGNOGTerm\tPANTHERTerm\tSuperFamilyTerm\t"
                    "InterproscanTerm\tGOTerm\tKEGGTerm\tPfamTerm\tKO")
 
-    if not data_lines:
+    if not has_data:
         with open(anno_file, 'w') as out:
             out.write(anno_header + "\n")
         return
 
-    rdbase = os.path.abspath(_rdbase(dbpath)) if dbpath else None
+    rdbase = _rdbase(dbpath) if dbpath else None
     sp_map = os.path.join(rdbase, 'uniprot', 'sp_annotation.tsv.gz') if rdbase else ''
     sp_dmnd = os.path.join(rdbase, 'uniprot', 'uniprot_sprot.dmnd') if rdbase else ''
 
     if not (sp_map and sp_dmnd and os.path.exists(sp_map) and os.path.exists(sp_dmnd)):
         print(f"[WARN] Swiss-Prot annotation DB missing ({sp_map} / {sp_dmnd}); annotation columns filled with NA", file=sys.stderr)
-        with open(anno_file, 'w') as out:
+        with open(hgt_info_file) as fin, open(anno_file, 'w') as out:
             out.write(anno_header + "\n")
-            for line in data_lines:
-                out.write(line + "\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\n")
+            for l in fin:
+                ls = l.strip()
+                if ls and not ls.startswith('#'):
+                    out.write(ls + "\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\tNA\n")
         return
 
     import gzip as _gzip
@@ -816,14 +822,15 @@ def _add_annotations_swissprot(workpath: str, dbpath: str = None, threads: int =
 
     na9 = ['NA'] * 9
     unique_seqs = {}
-    row_seqs = []
-    for line in data_lines:
-        gene_defn = line.split('\t')[0]
-        short = defn_to_short.get(gene_defn, gene_defn)
-        seq = seq_of_short.get(short, '')
-        row_seqs.append(seq)
-        if seq and seq not in unique_seqs:
-            unique_seqs[seq] = f'q{len(unique_seqs)}'
+    with open(hgt_info_file) as fin:
+        for raw_l in fin:
+            if not raw_l.strip() or raw_l.startswith('#'):
+                continue
+            gene_defn = raw_l.split('\t', 1)[0]
+            short = defn_to_short.get(gene_defn, gene_defn)
+            seq = seq_of_short.get(short, '')
+            if seq and seq not in unique_seqs:
+                unique_seqs[seq] = f'q{len(unique_seqs)}'
 
     seq_to_annot = {}
     if unique_seqs and diamond and os.path.exists(sp_dmnd):
@@ -867,11 +874,19 @@ def _add_annotations_swissprot(workpath: str, dbpath: str = None, threads: int =
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise RuntimeError('Swiss-Prot DIAMOND execution failed: %s' % exc) from exc
 
-    with open(anno_file, 'w') as out:
+    na9_str = "\t".join(na9)
+    with open(hgt_info_file) as fin, open(anno_file + '.tmp', 'w') as out:
         out.write(anno_header + "\n")
-        for line, seq in zip(data_lines, row_seqs):
-            annot = seq_to_annot.get(seq, na9) if seq else na9
-            out.write(line + "\t" + "\t".join(annot) + "\n")
+        for raw_l in fin:
+            ls = raw_l.strip()
+            if not ls or ls.startswith('#'):
+                continue
+            gene_defn = ls.split('\t', 1)[0]
+            short = defn_to_short.get(gene_defn, gene_defn)
+            seq = seq_of_short.get(short, '')
+            annot_str = "\t".join(seq_to_annot[seq]) if (seq and seq in seq_to_annot) else na9_str
+            out.write(ls + "\t" + annot_str + "\n")
+    os.replace(anno_file + '.tmp', anno_file)
 
     print(f"[INFO] Swiss-Prot annotation written: {anno_file} ({len(unique_seqs)} unique queries across {len(data_lines)} rows)", file=sys.stderr)
 
@@ -996,34 +1011,49 @@ def run_add_annotation(filedir: str, dbpath: str,
               'rows only. Previously removed rows cannot be recovered without %s'
               % info_file, file=sys.stderr)
 
-    output_lines = []
-    metric_audit = []
+    # O(1)-memory streaming metric filter: stream passed rows & audit rows directly to disk!
+    import csv, tempfile
     orphan_rows = []
     if orphan_policy is not None and os.path.isfile(cache_file):
         orphan_policy.preload_from_table(filedir, cache_file)
-    with open(cache_file, 'r') as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith('#'):
-                output_lines.append(line)
-                continue
-            parts = line.split('\t')
-            if len(parts) < 12:
-                continue
-            reasons = metric_rejection_reasons(parts[8:11], thresholds)
-            status, policy = ('excluded' if reasons else 'passed'), METRIC_CUTOFF_POLICY
-            if reasons and orphan_policy is not None:
-                rescued, audit_row = orphan_policy.evaluate(filedir, parts, reasons, thresholds)
-                if audit_row['Status'] != 'not_orphan':
-                    orphan_rows.append(audit_row)
-                if rescued is not None:
-                    line = rescued
-                    status, policy = 'passed_orphan_ai_pseudocount', METRIC_CUTOFF_POLICY + '+' + orphan_ai.POLICY
-            metric_audit.append([parts[0]] + parts[8:11] + list(thresholds) +
+    audit_path = os.path.join(filedir, 'HGT_metric_filter.tsv')
+    fd, temporary = tempfile.mkstemp(prefix='.annotation-', dir=filedir)
+    n_written = 0
+    try:
+        with open(cache_file, 'r') as f,              open(audit_path + '.tmp', 'w', newline='') as astream,              os.fdopen(fd, 'w') as fout:
+            writer = csv.writer(astream, delimiter='\t')
+            writer.writerow(['GeneName','AI(CHE)','hU(CHS)','hBL(CHBL)',
+                             'minAI','minHU','minHBL','minCH','status','reasons','policy'])
+            for line in f:
+                line = line.strip()
+                if line.startswith('#'):
+                    fout.write(line + '\n')
+                    n_written += 1
+                    continue
+                parts = line.split('\t')
+                if len(parts) < 12:
+                    continue
+                reasons = metric_rejection_reasons(parts[8:11], thresholds)
+                status, policy = ('excluded' if reasons else 'passed'), METRIC_CUTOFF_POLICY
+                if reasons and orphan_policy is not None:
+                    rescued, audit_row = orphan_policy.evaluate(filedir, parts, reasons, thresholds)
+                    if audit_row['Status'] != 'not_orphan':
+                        orphan_rows.append(audit_row)
+                    if rescued is not None:
+                        line = rescued
+                        status, policy = 'passed_orphan_ai_pseudocount', METRIC_CUTOFF_POLICY + '+' + orphan_ai.POLICY
+                writer.writerow([parts[0]] + parts[8:11] + list(thresholds) +
                                 [status, ';'.join(reasons) or '.', policy])
-            if status == 'excluded':
-                continue
-            output_lines.append(line)
+                if status == 'excluded':
+                    continue
+                fout.write(line + '\n')
+                n_written += 1
+        os.replace(audit_path + '.tmp', audit_path)
+        os.replace(temporary, output_file)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
     if orphan_policy is not None:
         orphan_ai.write_audit(filedir, orphan_rows)
         print('[orphan-ai] %d orphan AI=NA row(s) rescued with pseudocount E_in=1.0 (of %d evaluated)'
@@ -1031,27 +1061,7 @@ def run_add_annotation(filedir: str, dbpath: str,
     elif os.path.isfile(os.path.join(filedir, orphan_ai.AUDIT)):
         os.unlink(os.path.join(filedir, orphan_ai.AUDIT))
 
-    import csv
-    audit_path = os.path.join(filedir, 'HGT_metric_filter.tsv')
-    with open(audit_path + '.tmp', 'w', newline='') as stream:
-        writer = csv.writer(stream, delimiter='\t')
-        writer.writerow(['GeneName','AI(CHE)','hU(CHS)','hBL(CHBL)',
-                         'minAI','minHU','minHBL','minCH','status','reasons','policy'])
-        writer.writerows(metric_audit)
-    os.replace(audit_path + '.tmp', audit_path)
-
-    import tempfile
-    fd, temporary = tempfile.mkstemp(prefix='.annotation-', dir=filedir)
-    try:
-        with os.fdopen(fd, 'w') as f:
-            for out_line in output_lines:
-                f.write(out_line + '\n')
-        os.replace(temporary, output_file)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-    print(f"Done! {len(output_lines)} lines written to {output_file} (filtered)")
+    print(f"Done! {n_written} lines written to {output_file} (filtered)")
     return output_file
 
 
@@ -2629,9 +2639,9 @@ Mode hierarchy:
                 Required: -dbpath, -dir or -pp, -gnm.
 
 nestedin13c discovery order (for Step 3):
-  1) -nestedin13c argument (absolute path inside this package only)
-  2) blocks/native/<platform>/nestedin13c or vendor/<platform>/nestedin13c
-  3) compiled fallback from blocks/nestedin13c_src/
+  1) -nestedin13c argument (absolute path inside this vendor only)
+  2) vendor/mac/nestedin13c or vendor/linux/nestedin13c
+  3) vendor/nestedin13c; no PATH fallback
 """,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f"""
@@ -2643,7 +2653,7 @@ Examples:
   inferHGT -mode hog-by-seq -dbpath database -dir treedir -pp sample.faa_dir -gnm sample.fna -don Fungi
 
   # Specify alternate nestedin13c binary
-  inferHGT -dbpath database -dir treedir -pp workdir -nestedin13c /path/to/HGTstart/blocks/native/linux/nestedin13c
+  inferHGT -dbpath database -dir treedir -pp workdir -nestedin13c /path/to/hgtstart5/vendor/linux/nestedin13c
 
 {VERSION}
 """)
@@ -2653,7 +2663,7 @@ Examples:
     parser.add_argument('-dir', '--directory', default=None, help='Input directory containing newick trees (default: <pp>/treedir)')
     parser.add_argument('-don', '--donor', default=None, help='Donor keywords, comma-separated; default separates Fungi and Metazoa (no Opisthokonta)' )
     parser.add_argument('-opt', '--optional', default=None, help='Optional taxa allowed in monophyletic ingroup')
-    parser.add_argument('-cut', '--cutoff', type=float, default=0.0, help='Support cutoff 0-100; use 70 for 70%%; legacy 0<x<=1 is a fraction (default 0)')
+    parser.add_argument('-cut', '--cutoff', type=float, default=0.0, help='Support cutoff 0-100; use 70 for 70%; legacy 0<x<=1 is a fraction (default 0)')
     parser.add_argument('-ign', '--ignore', default='', help='Taxa to be ignored while screening trees')
     parser.add_argument('-ssn', '--ssnode', type=int, default=2, help='Minimal strongly supported nodes (default=2)')
     parser.add_argument('-asn', '--asnode', type=int, default=2, help='Minimal all supporting nodes (default=2)')
@@ -2694,19 +2704,21 @@ Examples:
     parser.add_argument('--gtdb-tip-taxa', default=None, help='Optional TSV mapping exact prokaryotic tree tip labels to GTDB species clusters')
     parser.add_argument('--timetree-dir', default=None, help='Optional TimeTree boundary JSON cache directory for Factor D coexistence time windows')
     parser.add_argument('--direction-outgroup-assist', action='store_true', default=False,
-                        help='Opt-in: allow unanimous external monophyletic outgroup clades to resolve 0:0 MAD rooting ties')
+                        help='Opt-in candidate mode (S4b): allow unanimous external monophyletic outgroup clades to assist 0:0 MAD ties')
     parser.add_argument('--direction-local-dtl', action='store_true', default=False,
-                        help=argparse.SUPPRESS)
+                        help='Opt-in candidate mode (S5a/S5b): enable exact local DL vs DTL reconciliation on unresolved compact local clades')
     orphan_ai.add_cli_options(parser)
     parser.add_argument('-nestedin13c', '--nestedin13c', default=None,
                        help='Bundled nestedin13c path; external binaries are rejected')
-    parser.add_argument('-runid', '--runid', default='', help=argparse.SUPPRESS)
+    parser.add_argument('-runid', '--runid', default='', help='Per-run log identifier injected by hgtstart')
     parser.add_argument('--case', type=int, default=0, help='number of cases: integer >=0; 0 = no split (default)')
     parser.add_argument('--case-id', type=int, default=0, help='Process case X of --case (1..N); used with --case')
     parser.add_argument('--annotate-only', action='store_true', default=False,
-                        help=argparse.SUPPRESS)
+                        help='internal: run only the global annotation pass '
+                             '(build HGT_<stem>.info.txt + Swiss-Prot annotation), '
+                             'then exit. Called by hgtstart step4 after every step3 case finishes.')
     parser.add_argument('--flank-only-species', type=int, default=0,
-                        help=argparse.SUPPRESS)
+                        help='internal: 1-based species index for distributed per-species flank pre-screening')
     
     args = parser.parse_args()
 

@@ -216,50 +216,76 @@ def collate_step3_shards(
         except (OSError, ValueError, KeyError):
             pass
 
+    # O(1)-memory streaming collation: detect headers first, then stream rows directly to disk with incremental SHA256.
     info_header = DEFAULT_INFO_HEADER
     native_header = None
-    info_rows = []
-    native_rows = []
-
+    valid_cids = []
     for cid in cids:
         sroot = sbase / ('case%d' % cid)
         if not sroot.is_dir():
             if allow_incomplete:
                 continue
             raise RuntimeError('Missing isolated step3 shard directory for case %d: %s' % (cid, sroot))
-
+        valid_cids.append(cid)
         p_info = sroot / ('HGT_case%d.info.txt' % cid)
         if p_info.is_file():
             with p_info.open() as f:
                 for raw in f:
-                    line = raw.rstrip('\n')
-                    if not line.strip():
-                        continue
-                    if line.startswith('#'):
-                        info_header = line
-                    else:
-                        info_rows.append(line)
+                    if raw.startswith('#'):
+                        info_header = raw.rstrip('\n')
+                        break
+        if native_header is None:
+            p_nat = sroot / ('HGT_case%d.info.txt.native.tsv' % cid)
+            if p_nat.is_file():
+                with p_nat.open() as f:
+                    for raw in f:
+                        if raw.startswith('#'):
+                            native_header = raw.rstrip('\n')
+                            break
 
-        p_nat = sroot / ('HGT_case%d.info.txt.native.tsv' % cid)
-        if p_nat.is_file():
-            with p_nat.open() as f:
+    info_tmp = info_out.with_name(info_out.name + '.tmp')
+    nat_tmp = native_out.with_name(native_out.name + '.tmp')
+    info_hash = hashlib.sha256()
+    nat_hash = hashlib.sha256()
+    n_info_rows = 0
+    n_native_rows = 0
+
+    with info_tmp.open('wb') as fout:
+        hb = (info_header + '\n').encode()
+        fout.write(hb); info_hash.update(hb)
+        for cid in valid_cids:
+            p_info = sbase / ('case%d' % cid) / ('HGT_case%d.info.txt' % cid)
+            if not p_info.is_file():
+                continue
+            with p_info.open('rb') as f:
                 for raw in f:
-                    line = raw.rstrip('\n')
-                    if not line.strip():
+                    s = raw.strip()
+                    if not s or s.startswith(b'#'):
                         continue
-                    if line.startswith('#'):
-                        if native_header is None:
-                            native_header = line
-                    else:
-                        native_rows.append(line)
+                    out_b = raw.rstrip(b'\r\n') + b'\n'
+                    fout.write(out_b); info_hash.update(out_b)
+                    n_info_rows += 1
+    os.replace(info_tmp, info_out)
 
-    info_text = info_header + '\n' + ('\n'.join(info_rows) + '\n' if info_rows else '')
-    _atomic_write_text(info_out, info_text)
     native_sha = None
     if native_header is not None:
-        nat_text = native_header + '\n' + ('\n'.join(native_rows) + '\n' if native_rows else '')
-        _atomic_write_text(native_out, nat_text)
-        native_sha = hashlib.sha256(nat_text.encode()).hexdigest()
+        with nat_tmp.open('wb') as nout:
+            hb = (native_header + '\n').encode()
+            nout.write(hb); nat_hash.update(hb)
+            for cid in valid_cids:
+                p_nat = sbase / ('case%d' % cid) / ('HGT_case%d.info.txt.native.tsv' % cid)
+                if not p_nat.is_file():
+                    continue
+                with p_nat.open('rb') as f:
+                    for raw in f:
+                        s = raw.strip()
+                        if not s or s.startswith(b'#'):
+                            continue
+                        out_b = raw.rstrip(b'\r\n') + b'\n'
+                        nout.write(out_b); nat_hash.update(out_b)
+                        n_native_rows += 1
+        os.replace(nat_tmp, native_out)
+        native_sha = nat_hash.hexdigest()
     else:
         native_out.unlink(missing_ok=True)
 
@@ -269,9 +295,9 @@ def collate_step3_shards(
         'schema': 1,
         'work_name': work_name,
         'cases': len(cids),
-        'info_rows': len(info_rows),
-        'native_rows': len(native_rows),
-        'info_sha256': hashlib.sha256(info_text.encode()).hexdigest(),
+        'info_rows': n_info_rows,
+        'native_rows': n_native_rows,
+        'info_sha256': info_hash.hexdigest(),
         'native_sha256': native_sha,
         'shard_signature': cur_sig,
     }
@@ -281,6 +307,6 @@ def collate_step3_shards(
         'collated': True,
         'up_to_date': True,
         'cases': len(cids),
-        'info_rows': len(info_rows),
-        'native_rows': len(native_rows),
+        'info_rows': n_info_rows,
+        'native_rows': n_native_rows,
     }

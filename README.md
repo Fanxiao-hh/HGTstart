@@ -89,16 +89,21 @@ Expected output reports `HGTstart v1.0.0` and `"status": "ready"` in `--check-ru
 
 ---
 
-## Quick Reproducible Reviewer Demo (< 1 minute, Self-Contained)
+## Quick Test with Built-in `example/` (< 1 minute)
 
-The repository ships a complete, structurally authentic miniature database (`demo/mini_thin_db/`, `< 2 MB`) and a canonical *Arabidopsis thaliana* (`taxid: 3702`) genome demo dataset (`demo/data/Ath_demo.faa`, `Ath_demo.fna`, `Ath_demo.gff3`) containing:
-- **`Ath_HGT_01`**: A high-confidence bacterial-to-Viridiplantae horizontal transfer locus possessing **both** a finite vertical Viridiplantae ingroup (`Physcomitrium`, `Marchantia`, `Chlamydomonas`) and a strongly nested `Bacteria.Bacillota` donor clade, flanked by native host genes on both sides;
-- **`Ath_flank_up1`, `Ath_flank_dn1`, `Ath_CORE_01`**: Native vertical plant flanking and conserved eukaryotic control genes (expected `0` false positives).
-
-Run the complete end-to-end pipeline (`Step 0` → `Step 1` → `Step 2`) and automated assertions in one command:
+HGTstart ships with a self-contained `example/` dataset (`example/data/Ath_demo.{faa,fna,gff3}` + miniature database `example/mini_thin_db/`, `< 2 MB`) so you can verify your installation end-to-end before downloading full reference databases:
 
 ```bash
-bash demo/run_demo.sh
+# Option A: One-command automated example test (Step 0 -> Step 1 -> Step 2 + assertions)
+bash example/run_example.sh
+
+# Option B: Run the example directly with ./hgtstart
+./hgtstart -mode singlegenome \
+  -db example/mini_thin_db \
+  -fl example/data/Ath_demo.faa -id 3702 \
+  -gnm example/data/Ath_demo.fna -gff3 example/data/Ath_demo.gff3 \
+  -sst mmseqs -tbt FastTree -cut 70 -flank-n 1 \
+  -minAI 10 -minHU 25 -minHBL 1 -minCH 80 -th 2 -workdir example/example_out
 ```
 
 Expected verified output (in ~30–60 seconds on 2 cores):
@@ -106,12 +111,9 @@ Expected verified output (in ~30–60 seconds on 2 cores):
 [PASS] Verified HGT call: Ath_HGT_01 | Role=asReceptor | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | hBL(CHBL)=73.2(100.0) | Negative controls FP=0
 ```
 
-Inspect all generated deliverables in `demo/demo_out/results/`:
-- `HGT_final_info.txt` — Master TSV table of verified HGT calls and directional metrics
-- `HGTids.txt` — Retained HGT protein IDs (`Ath_HGT_01`)
-- `HGT_report.html` — Self-contained interactive HTML visualization report
-- `reportdir/` — Vector `.svg`/`.pdf` plots, `.points.tsv` source tables, and `direction_evidence/*.json`
-- `alignmentdir.tar.gz`, `blastdir.tar.gz`, `treedir.tar.gz` — Retained sequence evidence and ML gene trees
+Outputs are written to `example/example_out/results/` (`HGT_final_info.txt`, `HGTids.txt`, interactive `HGT_report.html`, and `reportdir/` vector plots). *(The identical verification script is also available at `bash demo/run_demo.sh`.)*
+
+> **Need full parameter details, database tier guides, or HPC sharding instructions?** Please refer to the **[User Manual (Markdown)](docs/USER_MANUAL.md)** or **[User Manual Monograph (PDF)](docs/HGTstart_User_Manual_v5.0_Monograph.pdf)**.
 
 ---
 

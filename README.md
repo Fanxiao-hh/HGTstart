@@ -4,7 +4,7 @@
 
 [![Version](https://img.shields.io/badge/version-v1.0.0-blue.svg)](#)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Code DOI](https://img.shields.io/badge/Code%20DOI-10.5281%2Fzenodo.XXXXXXX-orange.svg)](#citation--data-availability)
+[![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25031157.svg)](https://doi.org/10.5281/zenodo.25031157)
 [![Data DOI](https://img.shields.io/badge/Data%20DOI-10.5281%2Fzenodo.YYYYYYY-orange.svg)](#citation--data-availability)
 [![Web Portal](https://img.shields.io/badge/Web%20%26%20Reviewer%20Sandbox-hgtstart.cn-teal.svg)](https://hgtstart.cn)
 
@@ -194,7 +194,7 @@ python3 -m unittest discover -s tests -p "test_*.py"
 
 - **Manuscript:** *HGTstart: phylogeny-coupled, contamination-aware detection of horizontal gene transfer across the tree of life* (submitted to *Nature Methods*, 2026).
 - **Source Code Repository:** `https://github.com/Fanxiao-hh/HGTstart`
-- **Source Code Archive (Zenodo / Code Ocean):** `https://doi.org/10.5281/zenodo.XXXXXXX` *(placeholder — mint upon release tag v1.0.0)*
+- **Source Code Archive (Zenodo):** [https://doi.org/10.5281/zenodo.25031157](https://doi.org/10.5281/zenodo.25031157) (`v1.0.0`)
 - **Reference Databases & Benchmark Datasets (Zenodo):** `https://doi.org/10.5281/zenodo.YYYYYYY` *(placeholder — mint upon submission)*
 - **Web Portal & Reviewer Sandbox:** [https://hgtstart.cn](https://hgtstart.cn)
 

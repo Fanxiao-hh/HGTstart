@@ -121,11 +121,11 @@ Outputs are written to `example/example_out/results/` (`HGT_final_info.txt`, `HG
 
 For full genome-scale analyses, HGTstart decouples the software from the reference database (`-db /path/to/db`). Pre-built databases integrate curated NCBI RefSeq and GTDB R232 taxonomy/clusters in three redundancy-reduced tiers:
 
-| Tier | Clustering Level & Identity | Recommended Use Case |
-|---|---|---|
-| **`thin`** | Phylum-level bucketed, `70%` identity (`mmseqs linclust`) | Fast screening, CI/Reviewer Demo, resource-limited workstations |
-| **`middle`** | Class-level grouping, `80%` identity | Balanced sensitivity & runtime for clade-level genome scans |
-| **`fat`** | Genus-level grouping, `90%` identity | Maximum taxonomic resolution for fine-grained donor assignment & confirmation |
+| Tier | Clustering Level & Identity | Retained Proteins | Recommended Use Case |
+|---|---|---|---|
+| **`thin`** | Phylum-level (`124` taxonomic buckets), `70%` identity (`mmseqs linclust`) | `69.59M` (`69,588,659`) | Fast screening, CI/Reviewer Demo, resource-limited workstations |
+| **`middle`** | Class-level grouping, `80%` identity (`mmseqs linclust`) | `94.14M` (`94,135,707`) | Balanced sensitivity & runtime for clade-level genome scans |
+| **`fat`** | Genus-level grouping, `90%` identity (`mmseqs linclust`) | `136.38M` (`136,382,592`) | Maximum taxonomic resolution for fine-grained donor assignment & confirmation |
 
 Download and verify any tier with SHA-256 checking using `scripts/download_db.sh`:
 
@@ -142,7 +142,7 @@ Every valid `-db` directory contains:
 ```text
 <db>/
 ├── subdb/            # Taxon-bucketed protein archives (sub_*.pep / .offset or dual layout)
-├── exclude/subdb/    # Phylum-bucketed excluded sequence reservoirs (subdb_list.txt)
+├── exclude/subdb/    # 124-bucket excluded sequence reservoirs (subdb_list.txt)
 ├── idx/              # Global Pfam/HOG indexes (pfidx.gz, hogidx.gz, pfam_ga.tsv)
 └── routinedatabase/  # NCBI taxdump (auto-patched), oma/omamerdb.h5, pfam/Pfam.hmm,
                       # uniprot/ (Swiss-Prot), TimeLine.txt, gtdb_phylum_map.tsv

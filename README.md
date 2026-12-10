@@ -103,7 +103,7 @@ bash example/run_example.sh
   -fl example/data/Ath_demo.faa -id 3702 \
   -gnm example/data/Ath_demo.fna -gff3 example/data/Ath_demo.gff3 \
   -sst mmseqs -tbt FastTree -cut 70 -flank-n 1 \
-  -minAI 10 -minHU 25 -minHBL 1 -minCH 80 -th 2 -workdir example/example_out
+  -preset M3 -minHBL 1 -minCH 80 -th 2 -workdir example/example_out
 ```
 
 Expected verified output (in ~30–60 seconds on 2 cores):

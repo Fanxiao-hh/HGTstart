@@ -28,7 +28,7 @@ rm -rf "$OUT_DIR"
   -tbt FastTree \
   -cut 70 \
   -flank-n 1 \
-  -minAI 10 -minHU 25 -minHBL 1 -minCH 80 \
+  -preset M3 -minHBL 1 -minCH 80 \
   -th "$THREADS" \
   -workdir "$OUT_DIR"
 

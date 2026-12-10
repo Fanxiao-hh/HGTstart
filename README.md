@@ -163,16 +163,16 @@ Every valid `-db` directory contains:
   -fl spA.faa,spB.faa -id 3702,3055 -target targets.txt \
   -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 -cut 70 -flank-n 1 -th 4 -workdir out_multiseqs
 
-# 3. Complete single-genome HGT scan with AU test and dating
+# 3. Complete single-genome HGT scan with calibrated M3 preset, AU test, and dating
 #    (tip: add `-prefilter on` to bypass pure Step-0 CORE queries & prune non-candidate vertical trees upfront)
 ./hgtstart -mode singlegenome -db /path/to/hgtstart_db_thin \
   -fl proteome.faa -id 3702 -gnm genome.fna -gff3 genes.gff3 \
-  -cut 70 -flank-n 1 -minHBL 1 -timeHGT -au-test -th 8 -workdir out_singlegenome
+  -preset M3 -cut 70 -flank-n 1 -timeHGT -au-test -th 8 -workdir out_singlegenome
 
-# 4. Multi-genome comparative scan
+# 4. Multi-genome comparative scan (Dual-Scope Cohort-LCA M3 enabled automatically under -preset M3)
 ./hgtstart -mode multigenomes -db /path/to/hgtstart_db_thin \
   -fl spA.faa,spB.faa -id 3702,3055 -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 \
-  -cut 70 -flank-n 1 -minHBL 1 -th 8 -workdir out_multigenomes
+  -preset M3 -cut 70 -flank-n 1 -th 8 -workdir out_multigenomes
 ```
 
 ### Running the Test Suite

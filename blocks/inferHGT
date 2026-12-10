@@ -2710,6 +2710,8 @@ Examples:
     parser.add_argument('--direction-local-dtl', action='store_true', default=False,
                         help='Opt-in candidate mode (S5a/S5b): enable exact local DL vs DTL reconciliation on unresolved compact local clades')
     orphan_ai.add_cli_options(parser)
+    import presets
+    presets.add_preset_options(parser)
     parser.add_argument('-nestedin13c', '--nestedin13c', default=None,
                        help='Bundled nestedin13c path; external binaries are rejected')
     parser.add_argument('-runid', '--runid', default='', help='Per-run log identifier injected by hgtstart')
@@ -2723,6 +2725,7 @@ Examples:
                         help='internal: 1-based species index for distributed per-species flank pre-screening')
     
     args = parser.parse_args()
+    presets.apply_preset_and_dual_scope(args, sys.argv[1:])
 
     global KEEP_INTERMEDIATE
     if args.keep:

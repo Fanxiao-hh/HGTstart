@@ -154,6 +154,11 @@ HGT INFERENCE
   -ogs <int>          Minimum outgroup size: integer >=0 (default: 3).
   -mrn <int>          Minimum receptor count: integer >=0 (default: 2).
   -mdn <int>          Minimum donor count: integer >=0 (default: 2).
+  -preset <M1..M4>    Calibrated stringency preset: M1 (minHBL=1), M2 (minHU=20, minCH=50),
+                      M3 (minAI=10, minHU=25 + dual-scope Cohort-LCA in multi-species runs),
+                      M4 (minAI=45, minHU=70, minHBL=1, minCH=80). Explicit -min* flags override.
+  -dual-scope <mode>  auto | on | off: run Cohort-LCA ancestral pass alongside focal-species
+                      scope in multi-species runs (default: auto under M1/M2/M3; off otherwise).
   -minAI <num>        AI lower bound: >=0 (default: 0).
   -minHU <num>        hU lower bound: >=0 (default: 0).
   -minHBL <num>       hBL lower bound: >=0 (default: 0).

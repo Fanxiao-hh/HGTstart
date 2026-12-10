@@ -393,6 +393,14 @@ def prepare(args, groups, my_gids, round1_out):
             if effective_min_rank is None and getattr(args, 'mode_tag', '') == 'multigenomes':
                 effective_min_rank = 'phylum'
             grouped, _ = cs.read_groups_tsv(os.path.join(groups_dir,'g%d' % gid,'groups.tsv'))
+            cohort_lca_taxid = getattr(args, 'cohort_lca_taxid', None)
+            cohort_taxids = getattr(args, 'cohort_distinct_taxids', None) or set()
+            dual_core_nids = getattr(args, 'dual_scope_core_nids', None) or frozenset()
+            eff_pfskip_for_family = args.pfskip
+            if args.pfskip == -1 and cohort_lca_taxid and cohort_taxids:
+                import dual_scope
+                if dual_scope.is_multispecies_noncore_subgroup(members, rows, cohort_taxids, dual_core_nids):
+                    eff_pfskip_for_family = int(cohort_lca_taxid)
             for representative, subgroup, _ in grouped:
                 if representative in core_bypass_reps:
                     decisions[representative] = early_prefilter.make_core_bypass_record(
@@ -404,7 +412,7 @@ def prepare(args, groups, my_gids, round1_out):
                 args.early_gate_configs[representative] = dict(
                     db=args.db, cache=os.path.join(getattr(args,'prefilter_workdir',args.workdir),'taxonomy-cache'),
                     thresholds=[args.pfhu,args.pfai,args.pfchs], rank=args.pfrank,
-                    boundary=args.pft, skip=args.pfskip, sole=len(members)==1,
+                    boundary=args.pft, skip=eff_pfskip_for_family, sole=len(members)==1,
                     main_is_ex=bool(exdb and os.path.realpath(subdb_dir)==os.path.realpath(exdb)),
                     delta=getattr(args,'pdelta',None), delta_n=getattr(args,'pdelta_n',3),
                     min_rank=effective_min_rank)

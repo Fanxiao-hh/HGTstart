@@ -177,9 +177,11 @@ def parse_args(argv):
     ap.add_argument('-case-id', '--case-id', type=int, default=0,
                     help='process case X of --case (1..N); used with --case')
     cs.orphan_and_au_options(ap)
+    import presets
+    presets.add_preset_options(ap)
     family_flow.storage_options(ap)
     args = ap.parse_args(argv)
-    return args
+    return presets.apply_preset_and_dual_scope(args, argv)
 
 
 def main():

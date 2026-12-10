@@ -157,6 +157,7 @@ IGNORED_RUNTIME_PARAMETERS = frozenset({
     'case_merged_main_lookup', 'pool_cache_dir', 'unit_worker', 'skip_vogscan', 'partial_trees_dir',
     'au_test', 'au_replicates', 'au_threads',
     'core_nids', 'core_bypass_reps', 'core_bypass_members',
+    '_cached_cohort_lca', 'dual_scope_core_nids', 'cohort_lca_taxid', 'cohort_distinct_taxids',
 })
 
 
@@ -2113,16 +2114,22 @@ def run(args, mode, split):
                         rows = {r[0]: r for r in cs.read_qid(state / 'prepared/Query_sequences_id.txt')}
                         gids = data['cases'][cid-1]
                         scan = scratch / 'scan'
-                        core_nids = (
+                        import presets
+                        cohort_lca = presets.resolve_run_cohort_lca(args)
+                        all_step0_cores = (
                             cs.load_step0_core_nids(
                                 state / 'prepared', rows, fls=getattr(args, 'fls', None),
                                 multi=data['config']['mode'].startswith('multi'),
                             )
-                            if cs.prefilter_core_bypass_enabled(args)
+                            if (cs.prefilter_core_bypass_enabled(args) or cohort_lca is not None)
                             else frozenset()
                         )
+                        core_nids = all_step0_cores if cs.prefilter_core_bypass_enabled(args) else frozenset()
                         c_args = copy.copy(args)
                         c_args.core_nids = core_nids
+                        c_args.dual_scope_core_nids = all_step0_cores
+                        c_args.cohort_lca_taxid = cohort_lca.taxid if cohort_lca is not None else None
+                        c_args.cohort_distinct_taxids = set(cohort_lca.distinct_taxids) if cohort_lca is not None else set()
                         if getattr(args, 'trees_from_off', None):
                             from prefilter_continue import build_case
                             build_case(c_args, state, gids, data, rows, scratch, staging)
@@ -2256,6 +2263,8 @@ LEGACY_PARAMETER_DEFAULTS = {
     'orphan_ai_pseudocount': False,
     'orphan_ai_max_eout': 1e-10,
     'orphan_ai_donor_domains': 'Bacteria,Archaea,Fungi,Viruses',
+    'preset': None,
+    'dual_scope': 'off',
 }
 
 
@@ -2645,6 +2654,7 @@ STEP2_RETUNABLE_PARAMETERS = frozenset({
     'orphan_ai_pseudocount', 'orphan_ai_max_eout', 'orphan_ai_donor_domains',
     'direction_outgroup_assist', 'direction_local_dtl',
     'timeHGT', 'savestoragespace', 'sss', 'target',
+    'preset', 'dual_scope',
 })
 
 def check_config(args, mode, data):

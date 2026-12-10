@@ -147,9 +147,11 @@ def parse_args(argv):
     ap.add_argument('--step0-part', metavar='plan|inputs|NUMBER|merge', default=argparse.SUPPRESS,
                     help='distributed Step 0: list commands, prepare shared IDs, annotate one assembly (1-based), or merge')
     cs.orphan_and_au_options(ap)
+    import presets
+    presets.add_preset_options(ap)
     family_flow.storage_options(ap)
     args = ap.parse_args(argv)
-    return args
+    return presets.apply_preset_and_dual_scope(args, argv)
 
 
 def main():

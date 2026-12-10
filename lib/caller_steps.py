@@ -3333,6 +3333,9 @@ def step3_inferhgt(args):
               % (case_id, case_n))
         return
 
+    import dual_scope
+    dual_scope.run_cohort_lca_scope2(args)
+
     # paralog merge: count HGT events, not genes (merge WGD/small-scale duplicates).
     dedup_hgt_events(args)
 
@@ -3779,6 +3782,14 @@ def dedup_hgt_events(args):
           % (n_hgt_genes, len(events)))
 
 
+def _dual_scope_policy_entry(args):
+    import presets
+    lca = presets.resolve_run_cohort_lca(args)
+    if lca is None:
+        return {}
+    return {'dual_scope': {'lca_taxid': int(lca.taxid), 'lca_name': str(lca.name)}}
+
+
 def _step3_filter_policy(args):
     return {'donor_policy': donor_policy.signature(args),
             'flank_hit_policy': 'round2-best-bits-outward-v2',
@@ -3788,7 +3799,8 @@ def _step3_filter_policy(args):
             'taxonresolution': int(getattr(args, 'taxonresolution', 3)),
             'nofilter': bool(getattr(args, 'nofilter', False)),
             'thresholds': {k: float(getattr(args, k, 0.0)) for k in ('minAI','minHU','minHBL','minCH')},
-            **_orphan_policy_entry(args)}
+            **_orphan_policy_entry(args),
+            **_dual_scope_policy_entry(args)}
 
 
 def _orphan_policy_entry(args):
@@ -3879,6 +3891,8 @@ def merge_step3(args):
         # candidate outputs — the filter needs the full merged candidate set + global
         # GFF/blast maps, so it runs here.
         step4_annotate(args)
+        import dual_scope
+        dual_scope.run_cohort_lca_scope2(args)
         # Dedup paralogs into HGT events (needs the merged HGT_final_info.txt).
         dedup_hgt_events(args)
         # Match the non-sharded Step 3 order. Keep the merge marker absent on

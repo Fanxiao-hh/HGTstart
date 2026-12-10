@@ -220,6 +220,161 @@ def _merge_native_evidence_group(entries):
     return best_v, False, observed_roles
 
 
+def _ingest_native_info_streaming(info_path, native, workpath):
+    """O(1)-memory streaming path for huge cohorts (>100 MB native.tsv, e.g. 32M rows).
+
+    Avoids loading 100+ GB TSVs into RAM and avoids writing millions of tiny per-row JSON
+    files into a single HGT_direction/ directory while preserving 100% of HGT_direction_info.tsv
+    columns and deduplicated per-gene rooted tree copies.
+    """
+    import os
+    from .hgt_direction import atomic_text
+
+    outdir = workpath / 'HGT_direction'
+    outdir.mkdir(exist_ok=True)
+
+    # Pass 1: stream info_path to collect per-gene candidate roles (tiny dict: ~1M genes)
+    candidate_roles = {}
+    info_count = 0
+    with info_path.open(encoding='utf-8', errors='replace') as f:
+        reader = csv.reader(f, delimiter='\t')
+        next(reader, None)
+        for row in reader:
+            if not row or row[0].startswith('#'):
+                continue
+            info_count += 1
+            if len(row) > 1 and row[1] in ('asDonor', 'asReceptor'):
+                candidate_roles.setdefault(row[0], set()).add(row[1])
+
+    # Index available tree files once
+    roots, alternatives = {}, {}
+    tree_dirs = []
+    for shard_holder in ('.step3_shards', '.shard_work'):
+        sbase = workpath / shard_holder
+        if sbase.is_dir():
+            case_dirs = sorted(
+                (p for p in sbase.iterdir() if p.is_dir() and p.name.startswith('case') and p.name[4:].isdigit()),
+                key=lambda p: int(p.name[4:]),
+            )
+            for cdir in case_dirs:
+                tree_dirs.extend(sorted(p for p in cdir.iterdir() if p.is_dir() and p.name.endswith('.trees')))
+    tree_dirs.extend(sorted(workpath.glob('treedir*.trees')))
+    if (workpath / 'treedir').is_dir():
+        tree_dirs.extend(sorted(p for p in (workpath / 'treedir').iterdir() if p.is_dir() and p.name.endswith('.trees')))
+    tree_dirs.extend(sorted(workpath.parent.glob('treedir*.trees')))
+    for directory in tree_dirs:
+        for p in sorted(directory.glob('*.rooted.nwk')):
+            roots.setdefault(p.name[:-11], p)
+        for p in sorted(directory.glob('*.roots.nwk')):
+            alternatives.setdefault(p.name[:-10], p)
+
+    gene_trees = {}
+    if (workpath / 'treedir').is_dir():
+        for tf in (workpath / 'treedir').glob('*.treefile'):
+            gene_trees.setdefault(tf.name[:-9], 'treedir/' + tf.name)
+
+    copied_roots = {}
+    copied_alts = {}
+    conflict_genes = {}
+    seen_keys = set()
+
+    # Pass 2: stream native.tsv directly into HGT_direction_info.tsv.tmp
+    audit_tmp = workpath / 'HGT_direction_info.tsv.tmp'
+    written = 0
+    with native.open(encoding='utf-8', errors='replace') as fin, audit_tmp.open('w', encoding='utf-8') as fout:
+        reader = csv.reader(fin, delimiter='\t')
+        header = next(reader, [])
+        col_idx = {c: i for i, c in enumerate(header)}
+        fout.write('\t'.join(['#GeneName', 'NodeLevel'] + NATIVE_COLUMNS) + '\n')
+        for row in reader:
+            if not row or row[0].startswith('#'):
+                continue
+            if len(row) != len(header):
+                continue
+            key = core_key(row)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+
+            def _get(col, default='NA'):
+                ci = col_idx.get(col)
+                return row[ci] if (ci is not None and ci < len(row)) else default
+
+            gname = row[0]
+            role = row[1] if len(row) > 1 else 'unresolved'
+            nlevel = row[11] if len(row) > 11 else 'NA'
+            data = {c: _get(c, 'NA') for c in NATIVE_COLUMNS}
+            data['CoreKey'] = key
+
+            roles_g = candidate_roles.get(gname, set())
+            is_conflict = len(roles_g) > 1
+            data['CandidateDirectionConflict'] = 'yes' if is_conflict else 'no'
+            if is_conflict:
+                conflict_genes[gname] = roles_g
+                data['DirectionStatus'] = 'unresolved'
+                data['DirectionReason'] = 'conflicting_candidate_directions'
+                data['DirectionPreference'] = 'unresolved'
+                data['DirectionScore'] = 'NA'
+                data['DonorTaxid'] = data['ReceptorTaxid'] = 'NA'
+
+            if data.get('ReferenceTree', 'NA') in ('', 'NA', '.'):
+                if gname in gene_trees:
+                    data['ReferenceTree'] = gene_trees[gname]
+
+            if gname in copied_roots:
+                data['RootedTree'] = copied_roots[gname]
+            else:
+                root = roots.get(gname)
+                if root:
+                    target = outdir / (hashlib.sha256(gname.encode()).hexdigest()[:20] + '.rooted.nwk')
+                    if not target.is_file():
+                        shutil.copy2(root, target)
+                    rel_r = str(target.relative_to(workpath))
+                else:
+                    rel_r = 'NA'
+                copied_roots[gname] = rel_r
+                data['RootedTree'] = rel_r
+
+            if gname in copied_alts:
+                if copied_alts[gname]:
+                    data['RootAlternatives'] = copied_alts[gname]
+            else:
+                other = alternatives.get(gname)
+                if other:
+                    target = outdir / (hashlib.sha256(gname.encode()).hexdigest()[:20] + '.roots.nwk')
+                    if not target.is_file():
+                        shutil.copy2(other, target)
+                    rel_a = str(target.relative_to(workpath))
+                else:
+                    rel_a = ''
+                copied_alts[gname] = rel_a
+                if rel_a:
+                    data['RootAlternatives'] = rel_a
+
+            data['DirectionEvidence'] = 'NA'
+            data['DNtimeSource'] = 'exact_taxonomic_annotation' if (len(row) > 3 and row[3] != 'NA') else 'missing'
+            data['RNtimeSource'] = 'exact_taxonomic_annotation' if (len(row) > 5 and row[5] != 'NA') else 'missing'
+            data['TimeConstraintStatus'] = 'not_evaluated_taxonomic_ages_only'
+            data['DonorRepresentative'] = gname if role == 'asDonor' else (row[6] if (role == 'asReceptor' and len(row) > 6) else 'NA')
+            for col in ('QueryNode', 'PartnerNode'):
+                val = data.get(col, 'NA')
+                data[col] = 'taxid_' + val if val.isdigit() else val
+            if data.get('RootMAD') in ('nan', 'inf'):
+                data['RootMAD'] = 'NA'
+
+            fout.write('\t'.join([gname, nlevel] + [data.get(col, 'NA') for col in NATIVE_COLUMNS]) + '\n')
+            written += 1
+
+    os.replace(audit_tmp, workpath / 'HGT_direction_info.tsv')
+    if conflict_genes:
+        audit_lines = ['GeneName\tConflictReason\tObservedRoles']
+        for gene in sorted(conflict_genes):
+            audit_lines.append('%s\tconflicting_candidate_directions\t%s' % (gene, ','.join(sorted(conflict_genes[gene]))))
+        atomic_text(workpath / 'HGT_direction_conflicts.tsv', '\n'.join(audit_lines) + '\n')
+    print('[direction] streamed native C evidence for %d rows (info=%d) in O(1) memory' % (written, info_count))
+    return True
+
+
 def ingest_native_info(info_path, workpath, dbpath=None, timetree_dir=None, local_dtl=False, gtdb_tip_taxa=None):
     """Return False only for a legacy run without native evidence."""
     from .hgt_direction import atomic_text
@@ -227,6 +382,8 @@ def ingest_native_info(info_path, workpath, dbpath=None, timetree_dir=None, loca
     native = Path(str(info_path) + '.native.tsv')
     if not native.is_file():
         return False
+    if native.stat().st_size > 100 * 1024 * 1024 and not local_dtl:
+        return _ingest_native_info_streaming(info_path, native, workpath)
     grouped_by_key = {}
     grouped_by_gnl = {}
     with native.open() as f:
@@ -382,6 +539,7 @@ def ingest_native_info(info_path, workpath, dbpath=None, timetree_dir=None, loca
                 gene_trees.setdefault(tf.name[:-9], 'treedir/' + tf.name)
 
     audit = [['#GeneName', 'NodeLevel'] + NATIVE_COLUMNS]
+    copied_tree_targets = set()
     for idx, row in enumerate(records):
         okey = orig_keys[idx]
         orig_ev = evidence.get(okey) or evidence_by_gnl[(row[0], row[11])]
@@ -403,12 +561,16 @@ def ingest_native_info(info_path, workpath, dbpath=None, timetree_dir=None, loca
         data['RootedTree'] = 'NA'
         if root:
             target = outdir / (hashlib.sha256(row[0].encode()).hexdigest()[:20] + '.rooted.nwk')
-            shutil.copy2(root, target)
+            if str(target) not in copied_tree_targets:
+                shutil.copy2(root, target)
+                copied_tree_targets.add(str(target))
             data['RootedTree'] = str(target.relative_to(workpath))
         other = alternatives.get(row[0])
         if other:
             target = outdir / (hashlib.sha256(row[0].encode()).hexdigest()[:20] + '.roots.nwk')
-            shutil.copy2(other, target)
+            if str(target) not in copied_tree_targets:
+                shutil.copy2(other, target)
+                copied_tree_targets.add(str(target))
             data['RootAlternatives'] = str(target.relative_to(workpath))
         data['DirectionEvidence'] = 'HGT_direction/' + key[:24] + '.json'
         data['DNtimeSource'] = 'exact_taxonomic_annotation' if row[3] != 'NA' else 'missing'

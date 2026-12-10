@@ -708,14 +708,7 @@ def append_direction_columns(final_file, workpath):
     audit = Path(workpath) / 'HGT_direction_info.tsv'
     if not audit.is_file() or not Path(final_file).is_file():
         return
-    with audit.open() as f:
-        rows = list(csv.reader(f, delimiter='\t'))
-    if not rows:
-        return
-    extra = rows[0][2:]
-    index = {(r[0], r[1]): dict(zip(extra, r[2:])) for r in rows[1:] if len(r) >= 2}
-    by_core = {d['CoreKey']: d for d in (dict(zip(extra, r[2:])) for r in rows[1:]) if d.get('CoreKey')}
-    with open(final_file) as f:
+    with open(final_file, encoding='utf-8', errors='replace') as f:
         rows = list(csv.reader(f, delimiter='\t'))
     if not rows:
         return
@@ -723,6 +716,39 @@ def append_direction_columns(final_file, workpath):
     lookup = {c.lstrip('#'): i for i, c in enumerate(header)}
     if 'GeneName' not in lookup or 'NodeLevel' not in lookup:
         return
+
+    # Collect only the target keys present in final_file so huge audit tables stream in O(1) memory
+    want_gnl = set()
+    want_core = set()
+    for row in rows[1:]:
+        if len(row) > max(lookup['GeneName'], lookup['NodeLevel']):
+            want_gnl.add((row[lookup['GeneName']], row[lookup['NodeLevel']]))
+        raw = [row[lookup[c]] if c in lookup and lookup[c] < len(row) else 'NA' for c in CORE]
+        want_core.add(core_key(raw))
+        if 'CoreKey' in lookup and lookup['CoreKey'] < len(row) and row[lookup['CoreKey']]:
+            want_core.add(row[lookup['CoreKey']])
+
+    index = {}
+    by_core = {}
+    extra = []
+    with audit.open(encoding='utf-8', errors='replace') as f:
+        reader = csv.reader(f, delimiter='\t')
+        audit_hdr = next(reader, None)
+        if not audit_hdr:
+            return
+        extra = audit_hdr[2:]
+        core_col_pos = (extra.index('CoreKey') + 2) if 'CoreKey' in extra else -1
+        for r in reader:
+            if len(r) < 2:
+                continue
+            gnl = (r[0], r[1])
+            ck = r[core_col_pos] if (core_col_pos >= 0 and core_col_pos < len(r)) else ''
+            if (gnl in want_gnl) or (ck and ck in want_core):
+                d = dict(zip(extra, r[2:]))
+                if gnl in want_gnl:
+                    index[gnl] = d
+                if ck and ck in want_core:
+                    by_core[ck] = d
     for col in extra:
         if col not in lookup:
             lookup[col] = len(header); header.append(col)

@@ -42,7 +42,7 @@
          id="patch_2">
         <path
            d="M 189.336696 163.560319  L 659.259311 163.560319  Q 667.997541 163.560319 667.997541 158.076139  L 667.997541 119.077526  Q 667.997541 113.593347 659.259311 113.593347  L 189.336696 113.593347  Q 180.598465 113.593347 180.598465 119.077526  L 180.598465 158.076139  Q 180.598465 163.560319 189.336696 163.560319  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #eff6ff; stroke: #2b5b84; stroke-width: 1.1; stroke-linejoin: miter"
            id="path2" />
       </g>
@@ -50,12 +50,12 @@
          id="patch_3">
         <path
            d="M 278.660829 159.904199  Q 278.660829 172.091265 278.660829 183.160733  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #2b5b84; stroke-width: 1.15; stroke-linecap: round"
            id="path3" />
         <path
            d="M 281.660829 178.160733  L 278.660829 183.160733  L 275.660829 178.160733  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #2b5b84; stroke: #2b5b84; stroke-width: 1.15; stroke-linecap: round"
            id="path4" />
       </g>
@@ -63,12 +63,12 @@
          id="patch_4">
         <path
            d="M 424.298003 159.904199  Q 424.298003 172.091265 424.298003 183.160733  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #2b5b84; stroke-width: 1.15; stroke-linecap: round"
            id="path5" />
         <path
            d="M 427.298003 178.160733  L 424.298003 183.160733  L 421.298003 178.160733  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #2b5b84; stroke: #2b5b84; stroke-width: 1.15; stroke-linecap: round"
            id="path6" />
       </g>
@@ -76,12 +76,12 @@
          id="patch_5">
         <path
            d="M 569.935177 159.904199  Q 569.935177 172.091265 569.935177 183.160733  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #2b5b84; stroke-width: 1.15; stroke-linecap: round"
            id="path7" />
         <path
            d="M 572.935177 178.160733  L 569.935177 183.160733  L 566.935177 178.160733  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #2b5b84; stroke: #2b5b84; stroke-width: 1.15; stroke-linecap: round"
            id="path8" />
       </g>
@@ -89,7 +89,7 @@
          id="patch_6">
         <path
            d="M 189.336696 254.963317  L 329.148383 254.963317  Q 337.886613 254.963317 337.886613 249.479137  L 337.886613 189.153158  Q 337.886613 183.668979 329.148383 183.668979  L 189.336696 183.668979  Q 180.598465 183.668979 180.598465 189.153158  L 180.598465 249.479137  Q 180.598465 254.963317 189.336696 254.963317  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #ecfdf5; stroke: #1f8a70; stroke-width: 1.1; stroke-linejoin: miter"
            id="path9" />
       </g>
@@ -97,7 +97,7 @@
          id="patch_7">
         <path
            d="M 354.39216 254.963317  L 494.203847 254.963317  Q 502.942077 254.963317 502.942077 249.479137  L 502.942077 189.153158  Q 502.942077 183.668979 494.203847 183.668979  L 354.39216 183.668979  Q 345.653929 183.668979 345.653929 189.153158  L 345.653929 249.479137  Q 345.653929 254.963317 354.39216 254.963317  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #fffbeb; stroke: #d96b27; stroke-width: 1.1; stroke-linejoin: miter"
            id="path10" />
       </g>
@@ -105,7 +105,7 @@
          id="patch_8">
         <path
            d="M 519.447623 254.963317  L 659.259311 254.963317  Q 667.997541 254.963317 667.997541 249.479137  L 667.997541 189.153158  Q 667.997541 183.668979 659.259311 183.668979  L 519.447623 183.668979  Q 510.709393 183.668979 510.709393 189.153158  L 510.709393 249.479137  Q 510.709393 254.963317 519.447623 254.963317  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #fdf4ff; stroke: #6d3b82; stroke-width: 1.1; stroke-linejoin: miter"
            id="path11" />
       </g>
@@ -113,12 +113,12 @@
          id="patch_9">
         <path
            d="M 230.115104 251.307197  Q 230.115104 265.017647 230.115104 277.610498  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path12" />
         <path
            d="M 233.115104 272.610498  L 230.115104 277.610498  L 227.115104 272.610498  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #64748b; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path13" />
       </g>
@@ -126,12 +126,12 @@
          id="patch_10">
         <path
            d="M 327.206554 251.307197  Q 327.206554 265.017647 327.206554 277.610498  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path14" />
         <path
            d="M 330.206554 272.610498  L 327.206554 277.610498  L 324.206554 272.610498  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #64748b; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path15" />
       </g>
@@ -139,12 +139,12 @@
          id="patch_11">
         <path
            d="M 424.298003 251.307197  Q 424.298003 265.017647 424.298003 277.610498  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path16" />
         <path
            d="M 427.298003 272.610498  L 424.298003 277.610498  L 421.298003 272.610498  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #64748b; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path17" />
       </g>
@@ -152,12 +152,12 @@
          id="patch_12">
         <path
            d="M 521.389452 251.307197  Q 521.389452 265.017647 521.389452 277.610498  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path18" />
         <path
            d="M 524.389452 272.610498  L 521.389452 277.610498  L 518.389452 272.610498  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #64748b; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path19" />
       </g>
@@ -165,12 +165,12 @@
          id="patch_13">
         <path
            d="M 618.480902 251.307197  Q 618.480902 265.017647 618.480902 277.610498  "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: none; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path20" />
         <path
            d="M 621.480902 272.610498  L 618.480902 277.610498  L 615.480902 272.610498  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #64748b; stroke: #64748b; stroke-width: 1.15; stroke-linecap: round"
            id="path21" />
       </g>
@@ -178,7 +178,7 @@
          id="patch_14">
         <path
            d="M 186.909409 404.254881  L 273.320799 404.254881  Q 282.05903 404.254881 282.05903 398.770701  L 282.05903 283.602923  Q 282.05903 278.118744 273.320799 278.118744  L 186.909409 278.118744  Q 178.171179 278.118744 178.171179 283.602923  L 178.171179 398.770701  Q 178.171179 404.254881 186.909409 404.254881  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #ecfdf5; stroke: #1f8a70; stroke-width: 1.2; stroke-linejoin: miter"
            id="path22" />
       </g>
@@ -186,7 +186,7 @@
          id="patch_15">
         <path
            d="M 284.000859 404.254881  L 370.412249 404.254881  Q 379.150479 404.254881 379.150479 398.770701  L 379.150479 283.602923  Q 379.150479 278.118744 370.412249 278.118744  L 284.000859 278.118744  Q 275.262628 278.118744 275.262628 283.602923  L 275.262628 398.770701  Q 275.262628 404.254881 284.000859 404.254881  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #faf5ff; stroke: #6d3b82; stroke-width: 1.2; stroke-linejoin: miter"
            id="path23" />
       </g>
@@ -194,7 +194,7 @@
          id="patch_16">
         <path
            d="M 381.092308 404.254881  L 467.503698 404.254881  Q 476.241928 404.254881 476.241928 398.770701  L 476.241928 283.602923  Q 476.241928 278.118744 467.503698 278.118744  L 381.092308 278.118744  Q 372.354078 278.118744 372.354078 283.602923  L 372.354078 398.770701  Q 372.354078 404.254881 381.092308 404.254881  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #fef3c7; stroke: #7a4e3b; stroke-width: 1.2; stroke-linejoin: miter"
            id="path24" />
       </g>
@@ -202,7 +202,7 @@
          id="patch_17">
         <path
            d="M 478.183757 404.254881  L 564.595147 404.254881  Q 573.333378 404.254881 573.333378 398.770701  L 573.333378 283.602923  Q 573.333378 278.118744 564.595147 278.118744  L 478.183757 278.118744  Q 469.445527 278.118744 469.445527 283.602923  L 469.445527 398.770701  Q 469.445527 404.254881 478.183757 404.254881  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #e0f2fe; stroke: #0284c7; stroke-width: 1.2; stroke-linejoin: miter"
            id="path25" />
       </g>
@@ -210,14 +210,14 @@
          id="patch_18">
         <path
            d="M 575.275207 404.254881  L 661.686597 404.254881  Q 670.424827 404.254881 670.424827 398.770701  L 670.424827 283.602923  Q 670.424827 278.118744 661.686597 278.118744  L 575.275207 278.118744  Q 566.536976 278.118744 566.536976 283.602923  L 566.536976 398.770701  Q 566.536976 404.254881 575.275207 404.254881  z "
-           clip-path="url(#p79247d211f)"
+           clip-path="url(#p5a93eeb7c9)"
            style="fill: #f1f5f9; stroke: #1e3a5f; stroke-width: 1.2; stroke-linejoin: miter"
            id="path26" />
       </g>
       <g
          id="text_1">
         <text
-           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:14.5px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="103.410763"
            y="80.403412"
            transform="rotate(-0 103.410763 80.403412)"
@@ -226,7 +226,7 @@
       <g
          id="text_2">
         <text
-           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:10.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="142.7328"
            y="80.852618"
            transform="rotate(-0 142.7328 80.852618)"
@@ -235,7 +235,7 @@
       <g
          id="text_3">
         <text
-           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:8.2px;font-family:'Arial Narrow';text-anchor:start;fill:#475569;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="142.7328"
            y="99.071083"
            transform="rotate(-0 142.7328 99.071083)"
@@ -244,7 +244,7 @@
       <g
          id="text_4">
         <text
-           style="fill:#1e3a5f;font:700 8.9px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.9px;font-family:'Arial Narrow';text-anchor:middle;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="424.298003"
            y="131.069119"
            transform="rotate(-0 424.298003 131.069119)"
@@ -253,22 +253,22 @@
       <g
          id="text_5">
         <text
-           style="fill:#0f172a;font:7.5px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(276.5398 140.915357)"
-           id="text30">• Chromosome / RefSeq Assembly (+GFF3): -mode singlegenome|multigenomes  -flank-n 2  --prefilter-flanks</text>
+           style="font-size:7.5px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(260.131792 140.915357)"
+           id="text30">• Chromosome / RefSeq Assembly (+GFF3): -mode singlegenome|multigenomes  -preset M3  -flank-n 2  --prefilter-flanks</text>
         <text
-           style="fill:#0f172a;font:7.5px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(253.353081 149.045592)"
-           id="text31">• Fragmented Draft Scaffolds (+GFF3, N50 &lt; 200 kb): -flank-n 1  (prevents contig-edge false drops while keeping 0 decoy FP)</text>
+           style="font-size:7.5px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(262.931402 149.045592)"
+           id="text31">• Fragmented Draft Scaffolds (+GFF3, N50 &lt; 200 kb): -preset M3  -flank-n 1  (prevents contig-edge drops; 0 decoy FP)</text>
         <text
-           style="fill:#0f172a;font:7.5px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(275.776909 157.181451)"
-           id="text32">• Transcriptome / Proteome-Only (no GFF3): -mode multiseqs|singleseq  -minAI 10 -minHU 25 (M3)  --au-test</text>
+           style="font-size:7.5px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(286.198394 157.181451)"
+           id="text32">• Transcriptome / Proteome-Only (no GFF3): -mode multiseqs|singleseq  -preset M3 (or M4)  --au-test</text>
       </g>
       <g
          id="text_6">
         <text
-           style="fill:#0f766e;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f766e;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="259.242539"
            y="206.773765"
            transform="rotate(-0 259.242539 206.773765)"
@@ -277,26 +277,26 @@
       <g
          id="text_7">
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(221.141102 222.419765)"
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(221.141102 222.310607)"
            id="text34">Strong sequence asymmetry</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(234.40543 230.22643)"
-           id="text35">• Preset: M3 or M4</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(224.424391 230.143279)"
+           id="text35">• -preset M3 or -preset M4</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(229.576024 237.947549)"
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(229.576024 237.864397)"
            id="text36">• -cut 70..90  -mrn 1..2</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(218.599789 245.668668)"
-           id="text37">• -minAI 10..30  -minHU 25..50</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(214.929258 245.692279)"
+           id="text37">• (M4: AI&gt;=45, hU&gt;=70, CH&gt;=80)</text>
       </g>
       <g
          id="text_8">
         <text
-           style="fill:#9a3412;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#9a3412;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="424.298003"
            y="206.773765"
            transform="rotate(-0 424.298003 206.773765)"
@@ -305,26 +305,26 @@
       <g
          id="text_9">
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            transform="translate(381.950589 222.182971)"
            id="text39">Balanced tree + bitscore margin</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(377.176503 230.096399)"
-           id="text40">• Preset: M3 (-minAI 10 -minHU 25)</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(383.315917 230.096399)"
+           id="text40">• -preset M3 (AI&gt;=10, hU&gt;=25)</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(382.722222 238.009827)"
-           id="text41">  or M2 (-minHU 20 -minCH 50)</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(378.546394 238.009827)"
+           id="text41">  or -preset M2 (hU&gt;=20, CH&gt;=50)</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            transform="translate(390.801269 245.816493)"
            id="text42">• -cut 50..70  -flank-n 1..2</text>
       </g>
       <g
          id="text_10">
         <text
-           style="fill:#6d3b82;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#6d3b82;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="589.353467"
            y="206.773765"
            transform="rotate(-0 589.353467 206.773765)"
@@ -333,26 +333,26 @@
       <g
          id="text_11">
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(544.508654 222.236352)"
-           id="text44">Ameliorated AI; rely on tree + hBL</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(543.599576 222.225744)"
+           id="text44">Ameliorated AI; Cohort-LCA &amp; hBL</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(547.663623 230.14978)"
-           id="text45">• Preset: M1 (-minHBL 1) or M3</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(541.223084 230.053626)"
+           id="text45">• -preset M1 (hBL&gt;=1) or -preset M3</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(563.015865 237.956446)"
-           id="text46">• -cut 30..50  -mrn 1</text>
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(548.707865 237.967054)"
+           id="text46">• Dual-Scope Cohort-LCA auto</text>
         <text
-           style="fill:#0f172a;font:7.3px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(552.703475 245.677565)"
+           style="font-size:7.3px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(552.703475 245.688172)"
            id="text47">• --direction-outgroup-assist</text>
       </g>
       <g
          id="text_12">
         <text
-           style="fill:#1f8a70;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#1f8a70;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="230.115104"
            y="316.034753"
            transform="rotate(-0 230.115104 316.034753)"
@@ -361,30 +361,30 @@
       <g
          id="text_13">
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(215.277839 351.912561)"
-           id="text49">M3 / Pareto</text>
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(201.248854 351.914201)"
+           id="text49">-preset M3 (Dual-LCA)</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(216.550964 359.316373)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(216.550964 359.400045)"
            id="text50">-cut 30..50</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(209.05987 366.720186)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(209.05987 366.803858)"
            id="text51">-flank-n 2 -mrn 1</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(205.068229 374.123998)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(205.068229 374.20767)"
            id="text52">--direction-outgroup</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(208.586823 381.609842)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(208.586823 381.693514)"
            id="text53">-assist -timeHGT</text>
       </g>
       <g
          id="text_14">
         <text
-           style="fill:#6d3b82;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#6d3b82;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="327.206554"
            y="316.034753"
            transform="rotate(-0 327.206554 316.034753)"
@@ -393,30 +393,30 @@
       <g
          id="text_15">
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(315.084523 351.76917)"
-           id="text55">M2 or M3</text>
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(305.353429 351.779561)"
+           id="text55">-preset M3 or M2</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(313.642413 359.172983)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(313.642413 359.183373)"
            id="text56">-cut 50..70</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(312.049366 366.576795)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(312.049366 366.587186)"
            id="text57">-flank-n 1..2</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(303.918976 374.082983)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(303.918976 374.093373)"
            id="text58">-mrn 1 (arthropod)</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(303.281866 381.671201)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(303.281866 381.681592)"
            id="text59">-mrn 2 (vertebrate)</text>
       </g>
       <g
          id="text_16">
         <text
-           style="fill:#7a4e3b;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#7a4e3b;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="424.298003"
            y="315.979628"
            transform="rotate(-0 424.298003 315.979628)"
@@ -425,30 +425,30 @@
       <g
          id="text_17">
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(404.829253 351.858748)"
-           id="text61">M1_hbl1_clean</text>
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(397.814487 351.860389)"
+           id="text61">-preset M1 (hBL&gt;=1)</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(406.432144 359.262561)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(406.432144 359.346233)"
            id="text62">-cut 70 -mrn 2</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(412.332925 366.666373)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(412.332925 366.750045)"
            id="text63">-flank-n 1</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(410.846519 374.070186)"
-           id="text64">-minHBL 1</text>
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(404.829253 374.153858)"
+           id="text64">M1_hbl1_clean</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(397.659722 381.581623)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(397.659722 381.665295)"
            id="text65">(0/18,796 CORE FP)</text>
       </g>
       <g
          id="text_18">
         <text
-           style="fill:#0284c7;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#0284c7;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="521.389452"
            y="316.034753"
            transform="rotate(-0 521.389452 316.034753)"
@@ -457,30 +457,30 @@
       <g
          id="text_19">
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(509.267421 351.861373)"
-           id="text67">M2 or M3</text>
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(499.536327 351.871764)"
+           id="text67">-preset M2 or M3</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(507.825312 359.265186)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(507.825312 359.275576)"
            id="text68">-cut 50..70</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(506.232265 366.668998)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(506.232265 366.679389)"
            id="text69">-flank-n 1..2</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(498.41414 374.175186)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(498.41414 374.185576)"
            id="text70">Secondary-plastid</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(499.852421 381.66103)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(499.852421 381.67142)"
            id="text71">EGT-aware audit</text>
       </g>
       <g
          id="text_20">
         <text
-           style="fill:#1e3a5f;font:700 8.4px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.4px;font-family:'Arial Narrow';text-anchor:middle;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="618.480902"
            y="315.979628"
            transform="rotate(-0 618.480902 315.979628)"
@@ -489,24 +489,24 @@
       <g
          id="text_21">
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(595.590355 351.820358)"
-           id="text73">M3 + GTDB R232</text>
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(593.517699 351.863014)"
+           id="text73">-preset M3 + GTDB</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(604.916761 359.22417)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(604.916761 359.266826)"
            id="text74">-cut 50..70</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(599.980667 366.730358)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(599.980667 366.773014)"
            id="text75">-txr 1 (phylum)</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(596.938402 374.216201)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(596.938402 374.258858)"
            id="text76">--case 500..2000</text>
         <text
-           style="fill:#0f172a;font:7px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
-           transform="translate(600.614496 381.620014)"
+           style="font-size:7px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           transform="translate(600.614496 381.66267)"
            id="text77">--gtdb-tip-taxa</text>
       </g>
     </g>
@@ -527,7 +527,7 @@
              id="line2d_1">
             <path
                d="M 781.98245 409.739061  L 781.98245 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path78" />
           </g>
@@ -553,7 +553,7 @@
           <g
              id="text_22">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="781.98245"
                y="422.523202"
                transform="rotate(-0 781.98245 422.523202)"
@@ -566,7 +566,7 @@
              id="line2d_3">
             <path
                d="M 843.117457 409.739061  L 843.117457 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path79" />
           </g>
@@ -585,7 +585,7 @@
           <g
              id="text_23">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="843.117457"
                y="422.523202"
                transform="rotate(-0 843.117457 422.523202)"
@@ -598,7 +598,7 @@
              id="line2d_5">
             <path
                d="M 904.252465 409.739061  L 904.252465 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path80" />
           </g>
@@ -617,7 +617,7 @@
           <g
              id="text_24">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="904.252465"
                y="422.523202"
                transform="rotate(-0 904.252465 422.523202)"
@@ -630,7 +630,7 @@
              id="line2d_7">
             <path
                d="M 965.387473 409.739061  L 965.387473 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path81" />
           </g>
@@ -649,7 +649,7 @@
           <g
              id="text_25">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="965.387473"
                y="422.523202"
                transform="rotate(-0 965.387473 422.523202)"
@@ -662,7 +662,7 @@
              id="line2d_9">
             <path
                d="M 1026.522481 409.739061  L 1026.522481 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path82" />
           </g>
@@ -681,7 +681,7 @@
           <g
              id="text_26">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="1026.522481"
                y="422.523202"
                transform="rotate(-0 1026.522481 422.523202)"
@@ -694,7 +694,7 @@
              id="line2d_11">
             <path
                d="M 1087.657488 409.739061  L 1087.657488 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path83" />
           </g>
@@ -713,7 +713,7 @@
           <g
              id="text_27">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="1087.657488"
                y="422.523202"
                transform="rotate(-0 1087.657488 422.523202)"
@@ -726,7 +726,7 @@
              id="line2d_13">
             <path
                d="M 1148.792496 409.739061  L 1148.792496 105.0624  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path84" />
           </g>
@@ -745,7 +745,7 @@
           <g
              id="text_28">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="1148.792496"
                y="422.523202"
                transform="rotate(-0 1148.792496 422.523202)"
@@ -755,7 +755,7 @@
         <g
            id="text_29">
           <text
-             style="fill:#0f172a;font:700 9px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-weight:700;font-size:9px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
              x="974.557724"
              y="434.764296"
              transform="rotate(-0 974.557724 434.764296)"
@@ -770,7 +770,7 @@
              id="line2d_15">
             <path
                d="M 769.755448 374.584062  L 1179.36 374.584062  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path85" />
           </g>
@@ -796,7 +796,7 @@
           <g
              id="text_30">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="763.055448"
                y="377.626132"
                transform="rotate(-0 763.055448 377.626132)"
@@ -809,7 +809,7 @@
              id="line2d_17">
             <path
                d="M 769.755448 315.992396  L 1179.36 315.992396  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path86" />
           </g>
@@ -828,7 +828,7 @@
           <g
              id="text_31">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="763.055448"
                y="319.034467"
                transform="rotate(-0 763.055448 319.034467)"
@@ -841,7 +841,7 @@
              id="line2d_19">
             <path
                d="M 769.755448 257.400731  L 1179.36 257.400731  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path87" />
           </g>
@@ -860,7 +860,7 @@
           <g
              id="text_32">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="763.055448"
                y="260.442801"
                transform="rotate(-0 763.055448 260.442801)"
@@ -873,7 +873,7 @@
              id="line2d_21">
             <path
                d="M 769.755448 198.809065  L 1179.36 198.809065  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path88" />
           </g>
@@ -892,7 +892,7 @@
           <g
              id="text_33">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="763.055448"
                y="201.851135"
                transform="rotate(-0 763.055448 201.851135)"
@@ -905,7 +905,7 @@
              id="line2d_23">
             <path
                d="M 769.755448 140.217399  L 1179.36 140.217399  "
-               clip-path="url(#pff1c217ef1)"
+               clip-path="url(#p14eeb7c630)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path89" />
           </g>
@@ -924,7 +924,7 @@
           <g
              id="text_34">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="763.055448"
                y="143.25947"
                transform="rotate(-0 763.055448 143.25947)"
@@ -934,7 +934,7 @@
         <g
            id="text_35">
           <text
-             style="fill:#0f172a;font:700 9px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-weight:700;font-size:9px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
              x="745.530839"
              y="257.400731"
              transform="rotate(-90 745.530839 257.400731)"
@@ -945,7 +945,7 @@
          id="line2d_25">
         <path
            d="M 899.736462 127.786712  L 903.914533 139.315535  L 908.092604 150.163024  L 912.270675 160.387845  L 916.448746 170.042114  L 920.626816 179.172291  L 924.804887 187.819926  L 928.982958 196.022287  L 933.161029 203.812902  L 937.3391 211.222017  L 941.517171 218.276984  L 945.695242 225.002602  L 949.873313 231.421407  L 954.051384 237.553927  L 960.31849 246.256461  L 966.585596 254.41329  L 972.852702 262.074181  L 979.119809 269.283031  L 985.386915 276.078702  L 991.654021 282.495727  L 997.921128 288.564895  L 1004.188234 294.313745  L 1010.45534 299.766983  L 1016.722447 304.94684  L 1022.989553 309.873369  L 1029.256659 314.564711  L 1035.523766 319.037315  L 1043.879907 324.686172  L 1052.236049 330.004406  L 1060.592191 335.020218  L 1068.948333 339.758691  L 1077.304475 344.242208  L 1085.660616 348.490807  L 1094.016758 352.522481  L 1104.461935 357.281548  L 1114.907112 361.7551  L 1125.35229 365.968083  L 1135.797467 369.942619  L 1146.242644 373.698393  L 1158.776857 377.941175  L 1167.132998 380.622134  L 1167.132998 380.622134  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #cbd5e1; stroke-width: 0.9"
            id="path91" />
       </g>
@@ -953,7 +953,7 @@
          id="line2d_26">
         <path
            d="M 937.3391 122.861197  L 939.428135 127.755952  L 941.517171 132.522519  L 943.606206 137.165866  L 945.695242 141.690712  L 947.784277 146.101536  L 949.873313 150.402593  L 951.962348 154.597931  L 954.051384 158.691401  L 956.140419 162.686668  L 958.229454 166.587223  L 960.31849 170.396397  L 962.407525 174.117362  L 964.496561 177.753147  L 966.585596 181.306645  L 968.674632 184.780618  L 970.763667 188.177705  L 972.852702 191.500431  L 974.941738 194.751212  L 977.030773 197.932359  L 979.119809 201.046085  L 981.208844 204.094512  L 983.29788 207.079672  L 985.386915 210.003516  L 987.475951 212.867911  L 989.564986 215.674655  L 991.654021 218.425469  L 993.743057 221.122009  L 995.832092 223.765866  L 997.921128 226.358568  L 1000.010163 228.901586  L 1002.099199 231.396335  L 1004.188234 233.844175  L 1006.27727 236.246419  L 1008.366305 238.604327  L 1010.45534 240.919116  L 1012.544376 243.191959  L 1014.633411 245.423984  L 1016.722447 247.616283  L 1018.811482 249.769905  L 1020.900518 251.885866  L 1022.989553 253.965145  L 1025.078588 256.008688  L 1027.167624 258.017408  L 1029.256659 259.992187  L 1031.345695 261.933879  L 1033.43473 263.843308  L 1035.523766 265.721272  L 1037.612801 267.568543  L 1039.701837 269.385866  L 1041.790872 271.173964  L 1043.879907 272.933536  L 1045.968943 274.66526  L 1048.057978 276.369791  L 1050.147014 278.047765  L 1052.236049 279.699798  L 1054.325085 281.326487  L 1056.41412 282.92841  L 1058.503156 284.50613  L 1060.592191 286.060189  L 1062.681226 287.591117  L 1064.770262 289.099426  L 1066.859297 290.585614  L 1068.948333 292.050164  L 1071.037368 293.493545  L 1073.126404 294.916213  L 1075.215439 296.31861  L 1077.304475 297.701167  L 1079.39351 299.064301  L 1081.482545 300.40842  L 1083.571581 301.733917  L 1085.660616 303.041178  L 1087.749652 304.330577  L 1089.838687 305.602476  L 1091.927723 306.85723  L 1094.016758 308.095183  L 1096.105793 309.316671  L 1098.194829 310.522019  L 1100.283864 311.711546  L 1102.3729 312.88556  L 1104.461935 314.044364  L 1106.550971 315.188251  L 1108.640006 316.317508  L 1110.729042 317.432412  L 1112.818077 318.533236  L 1114.907112 319.620246  L 1116.996148 320.693699  L 1119.085183 321.753848  L 1121.174219 322.800938  L 1123.263254 323.835209  L 1125.35229 324.856895  L 1127.441325 325.866225  L 1129.530361 326.863421  L 1131.619396 327.848701  L 1133.708431 328.822277  L 1135.797467 329.784356  L 1137.886502 330.735142  L 1139.975538 331.67483  L 1142.064573 332.603616  L 1144.153609 333.521687  L 1146.242644 334.429227  L 1148.331679 335.326418  L 1150.420715 336.213434  L 1152.50975 337.090448  L 1154.598786 337.957629  L 1156.687821 338.81514  L 1158.776857 339.663143  L 1160.865892 340.501794  L 1162.954928 341.331248  L 1165.043963 342.151655  L 1167.132998 342.963163  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #cbd5e1; stroke-width: 0.9"
            id="path92" />
       </g>
@@ -961,7 +961,7 @@
          id="line2d_27">
         <path
            d="M 1027.167624 124.495945  L 1029.256659 127.754004  L 1031.345695 130.949847  L 1033.43473 134.08524  L 1035.523766 137.161882  L 1037.612801 140.181409  L 1039.701837 143.145398  L 1041.790872 146.055366  L 1043.879907 148.912776  L 1045.968943 151.71904  L 1048.057978 154.47552  L 1050.147014 157.183528  L 1052.236049 159.844331  L 1054.325085 162.459153  L 1056.41412 165.029176  L 1058.503156 167.555542  L 1060.592191 170.039353  L 1062.681226 172.481675  L 1064.770262 174.88354  L 1066.859297 177.245945  L 1068.948333 179.569853  L 1071.037368 181.8562  L 1073.126404 184.105886  L 1075.215439 186.319789  L 1077.304475 188.498754  L 1079.39351 190.643602  L 1081.482545 192.755128  L 1083.571581 194.834103  L 1085.660616 196.881274  L 1087.749652 198.897365  L 1089.838687 200.883078  L 1091.927723 202.839094  L 1094.016758 204.766076  L 1096.105793 206.664665  L 1098.194829 208.535483  L 1100.283864 210.379136  L 1102.3729 212.196211  L 1104.461935 213.987279  L 1106.550971 215.752893  L 1108.640006 217.493593  L 1110.729042 219.209903  L 1112.818077 220.902331  L 1114.907112 222.571373  L 1116.996148 224.217509  L 1119.085183 225.841209  L 1121.174219 227.442927  L 1123.263254 229.023108  L 1125.35229 230.582182  L 1127.441325 232.12057  L 1129.530361 233.638681  L 1131.619396 235.136913  L 1133.708431 236.615654  L 1135.797467 238.075281  L 1137.886502 239.516164  L 1139.975538 240.938661  L 1142.064573 242.34312  L 1144.153609 243.729885  L 1146.242644 245.099286  L 1148.331679 246.451648  L 1150.420715 247.787286  L 1152.50975 249.10651  L 1154.598786 250.40962  L 1156.687821 251.696909  L 1158.776857 252.968664  L 1160.865892 254.225164  L 1162.954928 255.466682  L 1165.043963 256.693484  L 1167.132998 257.905831  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #cbd5e1; stroke-width: 0.9"
            id="path93" />
       </g>
@@ -969,7 +969,7 @@
          id="line2d_28">
         <path
            d="M 1077.304475 123.862168  L 1079.39351 126.552451  L 1081.482545 129.198419  L 1083.571581 131.80116  L 1085.660616 134.361724  L 1087.749652 136.881127  L 1089.838687 139.360354  L 1091.927723 141.800359  L 1094.016758 144.202065  L 1096.105793 146.566367  L 1098.194829 148.894132  L 1100.283864 151.186201  L 1102.3729 153.443387  L 1104.461935 155.666482  L 1106.550971 157.856252  L 1108.640006 160.01344  L 1110.729042 162.138769  L 1112.818077 164.23294  L 1114.907112 166.296632  L 1116.996148 168.330505  L 1119.085183 170.335203  L 1121.174219 172.311347  L 1123.263254 174.259544  L 1125.35229 176.180382  L 1127.441325 178.074434  L 1129.530361 179.942256  L 1131.619396 181.78439  L 1133.708431 183.60136  L 1135.797467 185.393681  L 1137.886502 187.161849  L 1139.975538 188.90635  L 1142.064573 190.627656  L 1144.153609 192.326226  L 1146.242644 194.002508  L 1148.331679 195.656937  L 1150.420715 197.289939  L 1152.50975 198.901927  L 1154.598786 200.493303  L 1156.687821 202.064462  L 1158.776857 203.615784  L 1160.865892 205.147645  L 1162.954928 206.660407  L 1165.043963 208.154426  L 1167.132998 209.630048  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke-dasharray: 0.9,1.485; stroke-dashoffset: 0; stroke: #cbd5e1; stroke-width: 0.9"
            id="path94" />
       </g>
@@ -977,7 +977,7 @@
          id="patch_20">
         <path
            d="M 1063.203485 224.003481  L 1157.962747 224.003481  Q 1159.796798 224.003481 1159.796798 222.245731  L 1159.796798 134.358233  Q 1159.796798 132.600483 1157.962747 132.600483  L 1063.203485 132.600483  Q 1061.369435 132.600483 1061.369435 134.358233  L 1061.369435 222.245731  Q 1061.369435 224.003481 1063.203485 224.003481  z "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: #ecfdf5; stroke-dasharray: 3.7,1.6; stroke-dashoffset: 0; stroke: #10b981; stroke-linejoin: miter"
            id="path95" />
       </g>
@@ -998,7 +998,7 @@
       <g
          id="text_36">
         <text
-           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:14.5px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="732.891038"
            y="80.403412"
            transform="rotate(-0 732.891038 80.403412)"
@@ -1007,7 +1007,7 @@
       <g
          id="text_37">
         <text
-           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:10.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="769.755448"
            y="80.852618"
            transform="rotate(-0 769.755448 80.852618)"
@@ -1016,7 +1016,7 @@
       <g
          id="text_38">
         <text
-           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:8.2px;font-family:'Arial Narrow';text-anchor:start;fill:#475569;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="769.755448"
            y="99.071083"
            transform="rotate(-0 769.755448 99.071083)"
@@ -1025,7 +1025,7 @@
       <g
          id="text_39">
         <text
-           style="fill:#64748b;font:6.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:6.8px;font-family:'Arial Narrow';text-anchor:end;fill:#64748b;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="1162.242198"
            y="373.392773"
            transform="rotate(-0 1162.242198 373.392773)"
@@ -1034,7 +1034,7 @@
       <g
          id="text_40">
         <text
-           style="fill:#64748b;font:6.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:6.8px;font-family:'Arial Narrow';text-anchor:end;fill:#64748b;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="1162.242198"
            y="335.052708"
            transform="rotate(-0 1162.242198 335.052708)"
@@ -1043,7 +1043,7 @@
       <g
          id="text_41">
         <text
-           style="fill:#64748b;font:6.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:6.8px;font-family:'Arial Narrow';text-anchor:end;fill:#64748b;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="1162.242198"
            y="248.193799"
            transform="rotate(-0 1162.242198 248.193799)"
@@ -1052,7 +1052,7 @@
       <g
          id="text_42">
         <text
-           style="fill:#64748b;font:6.8px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:6.8px;font-family:'Arial Narrow';text-anchor:end;fill:#64748b;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="1162.242198"
            y="198.732476"
            transform="rotate(-0 1162.242198 198.732476)"
@@ -1061,7 +1061,7 @@
       <g
          id="text_43">
         <text
-           style="fill:#0f766e;font:700 7.6px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.6px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f766e;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="1110.888791"
            y="125.72767"
            transform="rotate(-0 1110.888791 125.72767)"
@@ -1070,7 +1070,7 @@
       <g
          id="text_44">
         <text
-           style="fill:#1e3a5f;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="1091.936939"
            y="396.848895"
            transform="rotate(-0 1091.936939 396.848895)"
@@ -1079,7 +1079,7 @@
       <g
          id="text_45">
         <text
-           style="fill:#1e3a5f;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="1091.936939"
            y="219.316148"
            transform="rotate(-0 1091.936939 219.316148)"
@@ -1088,7 +1088,7 @@
       <g
          id="text_46">
         <text
-           style="fill:#1e3a5f;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="1068.094286"
            y="157.794899"
            transform="rotate(-0 1068.094286 157.794899)"
@@ -1097,7 +1097,7 @@
       <g
          id="text_47">
         <text
-           style="fill:#1e3a5f;font:700 7.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="979.448525"
            y="160.724482"
            transform="rotate(-0 979.448525 160.724482)"
@@ -1106,7 +1106,7 @@
       <g
          id="text_48">
         <text
-           style="fill:#6d3b82;font:700 7.4px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.4px;font-family:'Arial Narrow';text-anchor:start;fill:#6d3b82;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="811.327253"
            y="158.966732"
            transform="rotate(-0 811.327253 158.966732)"
@@ -1115,7 +1115,7 @@
       <g
          id="text_49">
         <text
-           style="fill:#1f8a70;font:700 7.4px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.4px;font-family:'Arial Narrow';text-anchor:start;fill:#1f8a70;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="1083.378038"
            y="287.28248"
            transform="rotate(-0 1083.378038 287.28248)"
@@ -1125,7 +1125,7 @@
          id="line2d_29">
         <path
            d="M 1117.613642 375.755895  L 1117.613642 227.518981  L 1095.605039 166.583649  L 1006.959278 140.217399  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke: #1e3a5f; stroke-width: 2; stroke-linecap: square"
            id="path110" />
         <defs
@@ -1136,7 +1136,7 @@
              style="stroke: #1e3a5f" />
         </defs>
         <g
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            id="g113">
           <use
              xlink:href="#mc215e66d6b"
@@ -1168,7 +1168,7 @@
          id="line2d_30">
         <path
            d="M 1128.617944 342.944562  L 1128.617944 236.893648  L 1148.792496 209.355565  L 802.157002 140.217399  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke: #6d3b82; stroke-width: 2; stroke-linecap: square"
            id="path113" />
         <defs
@@ -1179,7 +1179,7 @@
              style="stroke: #6d3b82; stroke-linejoin: miter" />
         </defs>
         <g
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            id="g117">
           <use
              xlink:href="#ma7163ece92"
@@ -1211,7 +1211,7 @@
          id="line2d_31">
         <path
            d="M 1110.888791 295.485313  L 1102.32989 206.425982  L 1098.66179 167.755482  L 923.815668 167.755482  "
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            style="fill: none; stroke: #1f8a70; stroke-width: 2; stroke-linecap: square"
            id="path117" />
         <defs
@@ -1222,7 +1222,7 @@
              style="stroke: #1f8a70; stroke-linejoin: miter" />
         </defs>
         <g
-           clip-path="url(#pff1c217ef1)"
+           clip-path="url(#p14eeb7c630)"
            id="g121">
           <use
              xlink:href="#m5e03f066d5"
@@ -1278,7 +1278,7 @@
         <g
            id="text_50">
           <text
-             style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
              x="797.875448"
              y="379.435249"
              transform="rotate(-0 797.875448 379.435249)"
@@ -1303,7 +1303,7 @@
         <g
            id="text_51">
           <text
-             style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
              x="797.875448"
              y="390.367374"
              transform="rotate(-0 797.875448 390.367374)"
@@ -1328,7 +1328,7 @@
         <g
            id="text_52">
           <text
-             style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
              x="797.875448"
              y="401.299499"
              transform="rotate(-0 797.875448 401.299499)"
@@ -1346,11 +1346,11 @@
            id="path125" />
       </g>
       <g
-         clip-path="url(#p94ec5737dd)"
+         clip-path="url(#p023af0f7bd)"
          id="g125">
         <image
-           xlink:href="data:image/png;base64, iVBORw0KGgoAAAANSUhEUgAACCUAAARBCAYAAAAYd6gZAAAtjElEQVR4nOzcMWpVURSGUV8SohF8YlAhwSIWYmkTcASWVuJMMkYbO0nlFMTCxqgJec7gVPnYKdYawOavLrf4OJsXby92DwDuqafbs+kJAEtXVz+mJwAsHT07mZ4AsHT9/nR6AsDS7vhoegLA0uXF3vQEgCVfKQAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABKiBAAAAAAAAAAgIUoAAAAAAAAAABIHzVmAu3H75nh6AsDS0ffpBQBrN+cn0xMAljZn2+kJAEsf3t1OTwBY+vbz9/QEgCUvJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAACVECAAAAAAAAAJAQJQAAAAAAAAAAiYPmLMDd2D3cn54AsPT336/pCQBL+9en0xMAlrbbzfQEgKVXj2+mJwAsPTncTU8AWPJSAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQECUAAAAAAAAAAAlRAgAAAAAAAACQOGjOAtyNs8+n0xMAli6/fJ2eALB0/vH59ASApcO93fQEgKVPr/9MTwBYevnI/xRwv3kpAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAA/rdrxwQAAAAIg+yf2hT7IAcAAABAQkoAAAAAAAAAABJSAgAAAAAAAACQkBIAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAASEgJAAAAAAAAAEBCSgAAAAAAAAAAElICAAAAAAAAAJCQEgAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAABISAkAAAAAAAAAQEJKAAAAAAAAAAASUgIAAAAAAAAAkJASAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAEhICQAAAAAAAABAQkoAAAAAAAAAABJSAgAAAAAAAACQkBIAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAASEgJAAAAAAAAAEBCSgAAAAAAAAAAElICAAAAAAAAAJCQEgAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAABISAkAAAAAAAAAQEJKAAAAAAAAAAASUgIAAAAAAAAAkJASAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAEhICQAAAAAAAABAQkoAAAAAAAAAABJSAgAAAAAAAACQkBIAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAASEgJAAAAAAAAAEBCSgAAAAAAAAAAElICAAAAAAAAAJCQEgAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAABISAkAAAAAAAAAQEJKAAAAAAAAAAASUgIAAAAAAAAAkJASAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAEhICQAAAAAAAABAQkoAAAAAAAAAABJSAgAAAAAAAACQkBIAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAASEgJAAAAAAAAAEBCSgAAAAAAAAAAElICAAAAAAAAAJCQEgAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAAgISUAAAAAAAAAAAkpAQAAAAAAAABISAkAAAAAAAAAQEJKAAAAAAAAAAASUgIAAAAAAAAAkJASAAAAAAAAAICElAAAAAAAAAAAJKQEAAAAAAAAACAhJQAAAAAAAAAACSkBAAAAAAAAAEhICQAAAAAAAABAQkoAAAAAAAAAABJSAgAAAAAAAACQkBIAAAAAAAAAgBUOK50nVtG5jeMAAAAASUVORK5CYII="
-           id="imageeb7b800e88"
+           xlink:href="data:image/png;base64, iVBORw0KGgoAAAANSUhEUgAACCUAAARBCAYAAAAYd6gZAAAth0lEQVR4nOzcPWoVUBRGUfND9Ak+MaiQYPEsxNIm4AgsrcSZZIw2dpLKKYiFjVET8pzB7TYnxVoj+KrLLTbn4MXby/0DgHvq6XY3PQFg6fr6x/QEgKXNs7PpCQBLN+/PpycALO1PN9MTAJauLg+nJwAseaUAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIiBIAAAAAAAAAgIQoAQAAAAAAAABIHE8PAFi5e3M6PQFgafN9egHA2u3F2fQEgKWD3XZ6AsDSh3d30xMAlr79/D09AWDJpQQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAICFKAAAAAAAAAAASogQAAAAAAAAAIHE8PQBgZf/waHoCwNLff7+mJwAsHd2cT08AWNpuD6YnACy9enw7PQFg6cnJfnoCwJJLCQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABAQpQAAAAAAAAAACRECQAAAAAAAABA4nh6AMDK7vP59ASApasvX6cnACxdfHw+PQFg6eRwPz0BYOnT6z/TEwCWXj7ynwLuN5cSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAAAAAAAASIgSAAAAAAAAAICEKAEAAADgf7t2LAAAAAAwyN96FPuKIwAAAGAhJQAAAAAAAAAACykBAAAAAAAAAFhICQAAAAAAAADAQkoAAAAAAAAAABZSAgAAAAAAAACwkBIAAAAAAAAAgIWUAAAAAAAAAAAspAQAAAAAAAAAYCElAAAAAAAAAAALKQEAAAAAAAAAWEgJAAAAAAAAAMBCSgAAAAAAAAAAFlICAAAAAAAAALCQEgAAAAAAAACAhZQAAAAAAAAAACykBAAAAAAAAABgISUAAAAAAAAAAAspAQAAAAAAAABYSAkAAAAAAAAAwEJKAAAAAAAAAAAWUgIAAAAAAAAAsJASAAAAAAAAAICFlAAAAAAAAAAALKQEAAAAAAAAAGAhJQAAAAAAAAAACykBAAAAAAAAAFhICQAAAAAAAADAQkoAAAAAAAAAABZSAgAAAAAAAACwkBIAAAAAAAAAgIWUAAAAAAAAAAAspAQAAAAAAAAAYCElAAAAAAAAAAALKQEAAAAAAAAAWEgJAAAAAAAAAMBCSgAAAAAAAAAAFlICAAAAAAAAALCQEgAAAAAAAACAhZQAAAAAAAAAACykBAAAAAAAAABgISUAAAAAAAAAAAspAQAAAAAAAABYSAkAAAAAAAAAwEJKAAAAAAAAAAAWUgIAAAAAAAAAsJASAAAAAAAAAICFlAAAAAAAAAAALKQEAAAAAAAAAGAhJQAAAAAAAAAACykBAAAAAAAAAFhICQAAAAAAAADAQkoAAAAAAAAAABZSAgAAAAAAAACwkBIAAAAAAAAAgIWUAAAAAAAAAAAspAQAAAAAAAAAYCElAAAAAAAAAAALKQEAAAAAAAAAWEgJAAAAAAAAAMBCSgAAAAAAAAAAFlICAAAAAAAAALCQEgAAAAAAAACAhZQAAAAAAAAAACykBAAAAAAAAABgISUAAAAAAAAAAAspAQAAAAAAAABYSAkAAAAAAAAAwEJKAAAAAAAAAAAWUgIAAAAAAAAAsJASAAAAAAAAAICFlAAAAAAAAAAALKQEAAAAAAAAAGAhJQAAAAAAAAAACykBAAAAAAAAAFhICQAAAAAAAADAQkoAAAAAAAAAABZSAgAAAAAAAACwkBIAAAAAAAAAgIWUAAAAAAAAAAAspAQAAAAAAAAAYCElAAAAAAAAAAALKQEAAAAAAAAAWEgJAAAAAAAAAMBCSgAAAAAAAAAAFlICAAAAAAAAALCQEgAAAAAAAACAhZQAAAAAAAAAACykBAAAAAAAAABgISUAAAAAAAAAAAspAQAAAAAAAABYSAkAAAAAAAAAwEJKAAAAAAAAAAAWUgIAAAAAAAAAsJASAAAAAAAAAICFlAAAAAAAAAAALKQEAAAAAAAAAGAhJQAAAAAAAAAACykBAAAAAAAAAFhICQAAAAAAAADAIiudJ1a8kd1MAAAAAElFTkSuQmCC"
+           id="imagedb2f106a72"
            transform="scale(1 -1) translate(0 -261.36)"
            x="142.7328"
            y="-508.5504"
@@ -1383,11 +1383,11 @@
           <g
              id="text_53">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(164.970929 782.63665)"
                id="text126">-cut 30%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(171.623429 791.0869)"
                id="text127">fn=1</text>
           </g>
@@ -1409,11 +1409,11 @@
           <g
              id="text_54">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(236.424688 782.63665)"
                id="text128">-cut 30%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(243.077188 791.0869)"
                id="text129">fn=2</text>
           </g>
@@ -1435,11 +1435,11 @@
           <g
              id="text_55">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(307.878447 782.63665)"
                id="text130">-cut 50%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(314.530947 791.0869)"
                id="text131">fn=1</text>
           </g>
@@ -1461,11 +1461,11 @@
           <g
              id="text_56">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(379.332205 782.63665)"
                id="text132">-cut 50%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(385.984705 791.0869)"
                id="text133">fn=2</text>
           </g>
@@ -1487,11 +1487,11 @@
           <g
              id="text_57">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(450.785964 782.63665)"
                id="text134">-cut 70%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(457.438464 791.0869)"
                id="text135">fn=2</text>
           </g>
@@ -1513,11 +1513,11 @@
           <g
              id="text_58">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(522.239722 782.63665)"
                id="text136">-cut 70%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(528.892222 791.0869)"
                id="text137">fn=3</text>
           </g>
@@ -1539,11 +1539,11 @@
           <g
              id="text_59">
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(593.693481 782.63665)"
                id="text138">-cut 90%</text>
             <text
-               style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(600.345981 791.0869)"
                id="text139">fn=2</text>
           </g>
@@ -1575,11 +1575,11 @@
           <g
              id="text_60">
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(92.9243 540.550506)"
                id="text140">Fungi 26 (M1)</text>
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(68.357253 549.331159)"
                id="text141">(18,796 CORE = 0 FP)</text>
           </g>
@@ -1601,11 +1601,11 @@
           <g
              id="text_61">
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(67.087831 605.891518)"
                id="text142">Arthropoda 82-Sweep</text>
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(97.533706 614.565859)"
                id="text143">(mrn=1, OA)</text>
           </g>
@@ -1627,11 +1627,11 @@
           <g
              id="text_62">
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(70.753081 671.179374)"
                id="text144">Vertebrata 82-Sweep</text>
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(97.533706 679.853714)"
                id="text145">(mrn=1, OA)</text>
           </g>
@@ -1653,11 +1653,11 @@
           <g
              id="text_63">
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(62.273394 736.46723)"
                id="text146">Archaeplastida Census</text>
             <text
-               style="fill:#0f172a;font:700 8.1px 'Arial Narrow', sans-serif;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.1px;font-family:'Arial Narrow';fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                transform="translate(69.278628 745.14157)"
                id="text147">(50,677 Nuclear Loci)</text>
           </g>
@@ -1694,7 +1694,7 @@
       <g
          id="text_64">
         <text
-           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:14.5px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="60.203709"
            y="489.10539"
            transform="rotate(-0 60.203709 489.10539)"
@@ -1703,7 +1703,7 @@
       <g
          id="text_65">
         <text
-           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:10.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="142.7328"
            y="487.683011"
            transform="rotate(-0 142.7328 487.683011)"
@@ -1712,7 +1712,7 @@
       <g
          id="text_66">
         <text
-           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:8.2px;font-family:'Arial Narrow';text-anchor:start;fill:#475569;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="142.7328"
            y="503.377012"
            transform="rotate(-0 142.7328 503.377012)"
@@ -1721,7 +1721,7 @@
       <g
          id="text_67">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="178.459679"
            y="543.55442"
            transform="rotate(-0 178.459679 543.55442)"
@@ -1730,7 +1730,7 @@
       <g
          id="text_68">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="249.913438"
            y="543.55442"
            transform="rotate(-0 249.913438 543.55442)"
@@ -1739,7 +1739,7 @@
       <g
          id="text_69">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="321.367197"
            y="543.55442"
            transform="rotate(-0 321.367197 543.55442)"
@@ -1748,7 +1748,7 @@
       <g
          id="text_70">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="392.820955"
            y="543.55442"
            transform="rotate(-0 392.820955 543.55442)"
@@ -1757,7 +1757,7 @@
       <g
          id="text_71">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="464.274714"
            y="543.55442"
            transform="rotate(-0 464.274714 543.55442)"
@@ -1766,7 +1766,7 @@
       <g
          id="text_72">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="535.728472"
            y="543.55442"
            transform="rotate(-0 535.728472 543.55442)"
@@ -1775,7 +1775,7 @@
       <g
          id="text_73">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="607.182231"
            y="543.55442"
            transform="rotate(-0 607.182231 543.55442)"
@@ -1784,7 +1784,7 @@
       <g
          id="text_74">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="178.459679"
            y="608.842276"
            transform="rotate(-0 178.459679 608.842276)"
@@ -1793,7 +1793,7 @@
       <g
          id="text_75">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="249.913438"
            y="608.842276"
            transform="rotate(-0 249.913438 608.842276)"
@@ -1802,7 +1802,7 @@
       <g
          id="text_76">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="321.367197"
            y="608.842276"
            transform="rotate(-0 321.367197 608.842276)"
@@ -1811,7 +1811,7 @@
       <g
          id="text_77">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="392.820955"
            y="608.842276"
            transform="rotate(-0 392.820955 608.842276)"
@@ -1820,7 +1820,7 @@
       <g
          id="text_78">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="464.274714"
            y="608.842276"
            transform="rotate(-0 464.274714 608.842276)"
@@ -1829,7 +1829,7 @@
       <g
          id="text_79">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="535.728472"
            y="608.842276"
            transform="rotate(-0 535.728472 608.842276)"
@@ -1838,7 +1838,7 @@
       <g
          id="text_80">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="607.182231"
            y="608.842276"
            transform="rotate(-0 607.182231 608.842276)"
@@ -1847,7 +1847,7 @@
       <g
          id="text_81">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="178.459679"
            y="674.130132"
            transform="rotate(-0 178.459679 674.130132)"
@@ -1856,7 +1856,7 @@
       <g
          id="text_82">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="249.913438"
            y="674.130132"
            transform="rotate(-0 249.913438 674.130132)"
@@ -1865,7 +1865,7 @@
       <g
          id="text_83">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="321.367197"
            y="674.130132"
            transform="rotate(-0 321.367197 674.130132)"
@@ -1874,7 +1874,7 @@
       <g
          id="text_84">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="392.820955"
            y="674.130132"
            transform="rotate(-0 392.820955 674.130132)"
@@ -1883,7 +1883,7 @@
       <g
          id="text_85">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="464.274714"
            y="674.130132"
            transform="rotate(-0 464.274714 674.130132)"
@@ -1892,7 +1892,7 @@
       <g
          id="text_86">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="535.728472"
            y="674.130132"
            transform="rotate(-0 535.728472 674.130132)"
@@ -1901,7 +1901,7 @@
       <g
          id="text_87">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="607.182231"
            y="674.130132"
            transform="rotate(-0 607.182231 674.130132)"
@@ -1910,7 +1910,7 @@
       <g
          id="text_88">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="178.459679"
            y="739.417988"
            transform="rotate(-0 178.459679 739.417988)"
@@ -1919,7 +1919,7 @@
       <g
          id="text_89">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="249.913438"
            y="739.417988"
            transform="rotate(-0 249.913438 739.417988)"
@@ -1928,7 +1928,7 @@
       <g
          id="text_90">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="321.367197"
            y="739.417988"
            transform="rotate(-0 321.367197 739.417988)"
@@ -1937,7 +1937,7 @@
       <g
          id="text_91">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="392.820955"
            y="739.417988"
            transform="rotate(-0 392.820955 739.417988)"
@@ -1946,7 +1946,7 @@
       <g
          id="text_92">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="464.274714"
            y="739.417988"
            transform="rotate(-0 464.274714 739.417988)"
@@ -1955,7 +1955,7 @@
       <g
          id="text_93">
         <text
-           style="fill:#ffffff;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#ffffff;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="535.728472"
            y="739.417988"
            transform="rotate(-0 535.728472 739.417988)"
@@ -1964,7 +1964,7 @@
       <g
          id="text_94">
         <text
-           style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="607.182231"
            y="739.417988"
            transform="rotate(-0 607.182231 739.417988)"
@@ -1981,8 +1981,8 @@
            id="path180" />
       </g>
       <image
-         xlink:href="data:image/png;base64, iVBORw0KGgoAAAANSUhEUgAAADcAAARACAYAAABKs8ssAAAHzElEQVR4nO3cgW1jMQwE0fGA/fd3xcS6KoKAA74KEgjUkpK+P+/9e0RJmIRJ2DyyJUd65SRMwiRs4EuVhEmYhM17F+IrSZiEDdc47yRhEjY3rC4lYRImYXPD6lISJmFzw+pSEiZhc43zUhImYXMHREtJmIRJ2LwbVneSMAmbC/GlJEzC5g6IlpIwCZvLuaUkTMIkbG5YXUrCJGwuxJeSMAmbG1aXkjAJm3vNsJSESZiEzT0DXkrCJGwuxJeSMAmbOyBaSsIkbO6AaCkJkzAJmxtWl5IwCZsbVpeSMAmbq7mlJEzC5g6IlpIwCZOwee+G1ZUkTMLmQnwpCZOwuWF1KQmTsLmcW0rCJEzC5obVpSRMwuYa56UkTMLmGuelJEzCJvwKmPTKSZiESdh0R1XaKydhEjbhDCe9chImYXON81ISJmETLjnSKydhEiZh896HKgmTMAmbC/GlJEzC5hsuOgmTMAmbcMmRXjkJkzAJmztxXkrCJGzCJUd65SRMwuZybikJk7C5V3tLSZiESdhciC8lYRI24ZIjvXISJmFzL4iWkjAJm8u5pSRMwiRs7nnUUhImYRMuOdIrJ2ESNldzS0mYhM1dhCwlYRImYRPeT0ivnIRJ2NwB0VISJmETLjnSKydhEjY3rC4lYRImYRPeT0ivnIRJ2NyTxKUkTMLmvp9bSsIkbG5YXUrCJEzCJryfkF45CZOwuRBfSsIkbG5YXUrCJGzuBdFSEiZhEja3oSwlYRI237tZ3UnCJGx+Lud2kjAJm+stl/Kv/4DfJGESNnfivJSESdjcsLqUhEnY3LC6lIRJ2NywupSESZiEzW0oS0mYhM3V3FISJmHzcwdEO0mYhM3l3FISJmESNrehLCVhEjb3mmEpCZOwuWF1KQmTsLnecikJkzAJm9tQlpIwCZuruaUkTMLmngEvJWESNve5y1ISJmESNtc4LyVhEjY/dEmYhEnYXM4tJWESNjesLiVhEiZhcyG+lIRJ2Nwtz1ISJmFzObeUhEnYXM0tJWESJmFzp19LSZiEzd2sLiVhEjbXOC8lYRI2V3NLSZiESdjcsLqUhEnY3A8sLSVhEjbXOC8lYRI273rLnSRMwiRsLsSXkjAJmxtWl5IwCZvLuaXun9tq7iJkKQmTMAmba5yXkjAJm2ucl5IwCZuruaUkTMLmhtWlJEzCJGxuWF1KwiRsrnFeSsIkbK5xXkrCJGwu55aSMAmTsLlhdSkJk7C5EF9KwiRsblhdSsIkbK63XErCJEzC5hrnpSRMwuZ+eGIpCZOwuZxbSsIkbG5YXUrCJEzC5kJ8KQmTsLlbnqUkTMLmGuelJEzC5nrLpSRMwiRsrnFeSsIkbC7El5IwCZuruaUkTMLmXc3tJGESJmFzG8pSEiZhczW3lIRJ2Lxw0UmYhEnYhEuO9MpJmIRJ2Lzw+ygJkzAJmwvxpSRMwuZuVpeSMAmby7mlJEzCJGxuQ1lKwiRsruaWkjAJmxeeViVMwiRsLueWkjAJk7C5DWUpCZOwCffNpFdOwiRsLueWkjAJm6u5pSRMwiRsbkNZSsIkbO7p/VISJmFz36wuJWESNuGSI71yEiZhEja3oSwlYRI2d7O6lIRJ2FzOLSVhEjZ3KLuUhEmYhM2F+FISJmFzNbeUhEnY3M3qUhImYRMuOdIrJ2ESJmFzG8pSEiZh870T550kTMKGy7mdJEzChvATIgmTMAmTsCE8rUqYhEnYfC7Ed5IwCZsbVpeSMAmbG1aXkjAJk7C5DWUpCZOwuQOipSRMwoZ7zbCThEnYfC7ndpIwCZOwuWF1KQmTsLmaW0rCJGzugGgpCZOwuQOipSRMwiRsLsSXkjAJmxtWl5IwCZt7er+UhEnY3NP7pSRMwiRsrnFeSsIkbO6AaCkJk7C5nFtKwiRs7mZ1KQmTMAmb+65gKQmTsLnGeSkJk7C5A6KlJEzC5obVpSRMwiRsrnFeSsIkbK5xXkrCJGwu55aSMAmbT7fkSK+chEmYhM2F+FISJmFzNbeUhEnY3PdzS0mYhM0dyi4lYRImYXON81ISJmFzjfNSEiZhc43zUhImYXM/araUhEmYhM01zktJmITNNc5LSZiEzX0/t5SESdhczi0lYRImYXMbylISJmFzB0RLSZiEzb0gWkrCJGyut1xKwiRMwuYa56UkTMLmGuelJEzC5n71fikJk7C53nIpCZMwCZtrnJeSMAmbC/GlJEzC5m55lpIwCZvrLZeSMAmTsLnGeSkJk7C5xnkpCZOwucZ5KQmTsLnecikJkzAJm3setZSESdjcj70sJWESNndAtJSESdhczS0lYRImYXON81ISJmFzIb6UhEnYvNcNOgmTMAmbF24uJUzCJEzC5l3jvJOESdhc47yUhEnYcDW3k4RJ2NywupSESZiEzTXOS0mYhM3V3FISJmFzjfNSEiZhczm3lIRJmITN3awuJWESNhfiS0mYhM0Nq0tJmITN5dxSEiZhEja3oSwlYRI2XOO8k4RJ2FzOLSVhEjZXc0tJmIRJ2NyGspSESdi88G/6S5iESdjl3FYSJmFzNbeUhEmYhM1tKEtJmITNPUlcSsIkbC7nlpIwCZuruaUkTMIkbO5J4lISJmFz34kvJWESNtc4LyVhEjZXc0tJmIRJ2Nwtz1ISJmFzIb6UhPnXf8Bv+g8BTeoJHU5rGgAAAABJRU5ErkJggg=="
-         id="image2d017f60c2"
+         xlink:href="data:image/png;base64, iVBORw0KGgoAAAANSUhEUgAAADcAAARACAYAAABKs8ssAAAGMUlEQVR4nO3cgW3jMBQFQfnA/vu7YmymCsPYh5kKshCoT0pyXvf+v8+of7/+A75JXNW5z+yS275y4qqm487zfH79N3zN9JUTV3XuNcSTxFWdx8a5SVyVw2qVuKrpOIfVKnFVDqtV4qpsnKvEVXlAVCWuajruXIfVJnFVhniVuCoPiKrEVZlzVeKqpuMcVqvEVRniVeKqHFarxFX5mqFKXNV0nM+Aq8RVGeJV4qo8IKoSV+UBUZW4quk4h9UqcVUOq1Xiqqy5KnFVHhBViauajjv3OqwmiasyxKvEVTmsVomrMueqxFVNxzmsVomrsnGuEldl41wlruoMfwW8feXEVU3Hnd2j6viVE1d1hmf49pUTV2XjXCWuypyrElc1HXfuff36b/ia6SsnrsoQrxJXdT7Di276yomrMueqxFVNx3niXCWuyhCvEldlzlWJq/LVXpW4quk4Q7xKXJXDapW4Kl8QVYmrMueqxFVNx/k8qkpclSFeJa7KmqsSV+VFSJW4quk4Q7xKXJUHRFXiqsy5KnFVDqtV4qqm4wzxKnFVPkmsElfl93NV4qocVqvEVU3HOaxWiasyxKvEVTmsVomr8gVRlbiq6Tg3lCpxVefjzWqTuKrzNueaxFXZW1aJq5qO88S5SlyVw2qVuCqH1SpxVQ6rVeKqpuPcUKrEVVlzVeKqztsDoiZxVeZclbiq6Tg3lCpxVb5mqBJX5bBaJa7K3rJKXNV0nBtKlbgqa65KXJXPgKvEVfm5S5W4quk4G+cqcVXn/eu/4Iumr5y4KnOuSlyVw2qVuKrpOEO8SlyVtzxV4qrMuSpxVdZclbiq6ThPv6rEVXmzWiWuysa5SlyVNVclrmo6zmG1SlyVf7BUJa7KxrlKXNW59pZN4qqm4wzxKnFVDqtV4qrMuSpxVV6EVImrmo6zca4SV2XjXCWuypqrElflsFolrmo6zmG1SlyVjXOVuCob5ypxVeZclbiq6TiH1SpxVYZ4lbgqh9UqcVX2llXiqqbjbJyrxFX5xxNV4qrMuSpxVQ6rVeKqpuMM8SpxVd7yVImrsnGuEldlb1klrmo6zsa5SlyVIV4lrsqaqxJXda411ySuajrODaVKXJU1VyWu6tzhRTd95cRVmXNV4qqm484d/j5q+sqJqzLEq8RVebNaJa7KnKsSVzUd54ZSJa7KmqsSV3Xu8Gl1+sqJqzLnqsRVTce5oVSJq/KWp0pclTlXJa7KmqsSVzUd54ZSJa7Kp/dV4qr8ZrVKXJW9ZZW4quk4N5QqcVXerFaJqzLnqsRVeShbJa5qOs4QrxJXZc1ViavyZrVKXJU5VyWuajrODaVKXNX5eOLcJK7qPOZck7iq8wx/QjR95cRVTcedZ/i0On3lxFWdlyHeJK7KYbVKXJXDapW4quk4N5QqcVUeEFWJqzqPrxmaxFWdlznXJK5qOs5htUpclTVXJa7KA6IqcVUeEFWJq5qOM8SrxFU5rFaJq/LpfZW4Kp/eV4mrmo6zca4SV+UBUZW4KnOuSlyVN6tV4qqm4/yuoEpclY1zlbgqD4iqxFU5rFaJq5qOs3GuEldl41wlrsqcqxJXdV67S277yomrmo4zxKvEVVlzVeKq/H6uSlyVh7JV4qqm42ycq8RV2ThXiauyca4SV+WfmlWJq5qOs3GuEldl41wlrsrv56rEVZlzVeKqpuPcUKrEVXlAVCWuyhdEVeKq7C2rxFVNx9k4V4mrsnGuElflv95Xiauyt6wSVzUdZ+NcJa7KEK8SV+UtT5W4KnvLKnFV03E2zlXiqmycq8RV2ThXiauyt6wSVzUd5/OoKnFV/tlLlbgqD4iqxFVZc1XiqqbjbJyrxFUZ4lXiqs69u4Nu+sqJqzp3eHM5feXEVU3HnWvj3CSuysa5SlzVeay5JnFVDqtV4qqm42ycq8RVWXNV4qpsnKvEVZlzVeKqpuO8Wa0SV2WIV4mrclitEldlzlWJq5qOc0OpEld1HhvnJnFV5lyVuCprrkpc1XScG0qVuKpzh/+n//SVE1dlzlWJq7LmqsRVTce5oVSJq/JJYpW4KnOuSlyVNVclrmo6zieJVeKq/E68SlyVjXOVuCprrkpc1XSctzxV4qoM8SpxVX8BTeoJf3fEuAAAAABJRU5ErkJggg=="
+         id="imageae76c512f9"
          transform="scale(1 -1) translate(0 -261.12)"
          x="653.28"
          y="-508.8"
@@ -2016,7 +2016,7 @@
           <g
              id="text_95">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="772.630369"
                transform="rotate(-0 673.452558 772.630369)"
@@ -2040,7 +2040,7 @@
           <g
              id="text_96">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="741.906672"
                transform="rotate(-0 673.452558 741.906672)"
@@ -2064,7 +2064,7 @@
           <g
              id="text_97">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="711.182975"
                transform="rotate(-0 673.452558 711.182975)"
@@ -2088,7 +2088,7 @@
           <g
              id="text_98">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="680.459278"
                transform="rotate(-0 673.452558 680.459278)"
@@ -2112,7 +2112,7 @@
           <g
              id="text_99">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="649.735581"
                transform="rotate(-0 673.452558 649.735581)"
@@ -2136,7 +2136,7 @@
           <g
              id="text_100">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="619.011884"
                transform="rotate(-0 673.452558 619.011884)"
@@ -2160,7 +2160,7 @@
           <g
              id="text_101">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="588.288187"
                transform="rotate(-0 673.452558 588.288187)"
@@ -2184,7 +2184,7 @@
           <g
              id="text_102">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="557.56449"
                transform="rotate(-0 673.452558 557.56449)"
@@ -2208,7 +2208,7 @@
           <g
              id="text_103">
             <text
-               style="font:7.6px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:7.6px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="673.452558"
                y="526.840793"
                transform="rotate(-0 673.452558 526.840793)"
@@ -2218,7 +2218,7 @@
         <g
            id="text_104">
           <text
-             style="fill:#0f172a;font:700 8px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-weight:700;font-size:8px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
              x="693.675246"
              y="639.334688"
              transform="rotate(-90 693.675246 639.334688)"
@@ -2252,7 +2252,7 @@
              id="line2d_55">
             <path
                d="M 769.755448 769.9104  L 769.755448 508.758976  "
-               clip-path="url(#p26cfc16c56)"
+               clip-path="url(#p99ee8c5420)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path192" />
           </g>
@@ -2271,7 +2271,7 @@
           <g
              id="text_105">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="769.755448"
                y="782.694541"
                transform="rotate(-0 769.755448 782.694541)"
@@ -2284,7 +2284,7 @@
              id="line2d_57">
             <path
                d="M 848.525554 769.9104  L 848.525554 508.758976  "
-               clip-path="url(#p26cfc16c56)"
+               clip-path="url(#p99ee8c5420)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path193" />
           </g>
@@ -2303,7 +2303,7 @@
           <g
              id="text_106">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="848.525554"
                y="782.694541"
                transform="rotate(-0 848.525554 782.694541)"
@@ -2316,7 +2316,7 @@
              id="line2d_59">
             <path
                d="M 927.29566 769.9104  L 927.29566 508.758976  "
-               clip-path="url(#p26cfc16c56)"
+               clip-path="url(#p99ee8c5420)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path194" />
           </g>
@@ -2335,7 +2335,7 @@
           <g
              id="text_107">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="927.29566"
                y="782.694541"
                transform="rotate(-0 927.29566 782.694541)"
@@ -2348,7 +2348,7 @@
              id="line2d_61">
             <path
                d="M 1006.065766 769.9104  L 1006.065766 508.758976  "
-               clip-path="url(#p26cfc16c56)"
+               clip-path="url(#p99ee8c5420)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path195" />
           </g>
@@ -2367,7 +2367,7 @@
           <g
              id="text_108">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="1006.065766"
                y="782.694541"
                transform="rotate(-0 1006.065766 782.694541)"
@@ -2380,7 +2380,7 @@
              id="line2d_63">
             <path
                d="M 1084.835873 769.9104  L 1084.835873 508.758976  "
-               clip-path="url(#p26cfc16c56)"
+               clip-path="url(#p99ee8c5420)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path196" />
           </g>
@@ -2399,7 +2399,7 @@
           <g
              id="text_109">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="1084.835873"
                y="782.694541"
                transform="rotate(-0 1084.835873 782.694541)"
@@ -2412,7 +2412,7 @@
              id="line2d_65">
             <path
                d="M 1163.605979 769.9104  L 1163.605979 508.758976  "
-               clip-path="url(#p26cfc16c56)"
+               clip-path="url(#p99ee8c5420)"
                style="fill: none; stroke-dasharray: 2.035,0.88; stroke-dashoffset: 0; stroke: #e2e8f0; stroke-opacity: 0.7; stroke-width: 0.55"
                id="path197" />
           </g>
@@ -2431,7 +2431,7 @@
           <g
              id="text_110">
             <text
-               style="fill:#0f172a;font:8.5px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-size:8.5px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
                x="1163.605979"
                y="782.694541"
                transform="rotate(-0 1163.605979 782.694541)"
@@ -2441,7 +2441,7 @@
         <g
            id="text_111">
           <text
-             style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:middle;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:middle;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
              x="974.557724"
              y="794.426056"
              transform="rotate(-0 974.557724 794.426056)"
@@ -2467,7 +2467,7 @@
           <g
              id="text_112">
             <text
-               style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                x="763.055448"
                y="745.60167"
                transform="rotate(-0 763.055448 745.60167)"
@@ -2491,7 +2491,7 @@
           <g
              id="text_113">
             <text
-               style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                x="763.055448"
                y="684.818203"
                transform="rotate(-0 763.055448 684.818203)"
@@ -2515,7 +2515,7 @@
           <g
              id="text_114">
             <text
-               style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                x="763.055448"
                y="624.135892"
                transform="rotate(-0 763.055448 624.135892)"
@@ -2539,7 +2539,7 @@
           <g
              id="text_115">
             <text
-               style="fill:#0f172a;font:700 8.3px 'Arial Narrow', sans-serif;text-anchor:end;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+               style="font-weight:700;font-size:8.3px;font-family:'Arial Narrow';text-anchor:end;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
                x="763.055448"
                y="563.352424"
                transform="rotate(-0 763.055448 563.352424)"
@@ -2551,7 +2551,7 @@
          id="patch_32">
         <path
            d="M 769.755448 755.941835  L 966.680713 755.941835  L 966.680713 729.219364  L 769.755448 729.219364  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #10b981; opacity: 0.88"
            id="path202" />
       </g>
@@ -2559,7 +2559,7 @@
          id="patch_33">
         <path
            d="M 966.680713 755.941835  L 1084.835873 755.941835  L 1084.835873 729.219364  L 966.680713 729.219364  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #f59e0b; opacity: 0.82"
            id="path203" />
       </g>
@@ -2567,7 +2567,7 @@
          id="patch_34">
         <path
            d="M 1084.835873 755.941835  L 1163.605979 755.941835  L 1163.605979 729.219364  L 1084.835873 729.219364  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #ef4444; opacity: 0.78"
            id="path204" />
       </g>
@@ -2575,7 +2575,7 @@
          id="patch_35">
         <path
            d="M 769.755448 695.208946  L 809.140501 695.208946  L 809.140501 668.486475  L 769.755448 668.486475  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #10b981; opacity: 0.88"
            id="path205" />
       </g>
@@ -2583,7 +2583,7 @@
          id="patch_36">
         <path
            d="M 809.140501 695.208946  L 887.910607 695.208946  L 887.910607 668.486475  L 809.140501 668.486475  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #f59e0b; opacity: 0.82"
            id="path206" />
       </g>
@@ -2591,7 +2591,7 @@
          id="patch_37">
         <path
            d="M 887.910607 695.208946  L 1163.605979 695.208946  L 1163.605979 668.486475  L 887.910607 668.486475  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #ef4444; opacity: 0.78"
            id="path207" />
       </g>
@@ -2599,7 +2599,7 @@
          id="patch_38">
         <path
            d="M 769.755448 634.476057  L 868.218081 634.476057  L 868.218081 607.753586  L 769.755448 607.753586  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #10b981; opacity: 0.88"
            id="path208" />
       </g>
@@ -2607,7 +2607,7 @@
          id="patch_39">
         <path
            d="M 868.218081 634.476057  L 966.680713 634.476057  L 966.680713 607.753586  L 868.218081 607.753586  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #f59e0b; opacity: 0.82"
            id="path209" />
       </g>
@@ -2615,7 +2615,7 @@
          id="patch_40">
         <path
            d="M 966.680713 634.476057  L 1163.605979 634.476057  L 1163.605979 607.753586  L 966.680713 607.753586  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #ef4444; opacity: 0.78"
            id="path210" />
       </g>
@@ -2623,7 +2623,7 @@
          id="patch_41">
         <path
            d="M 769.755448 573.743168  L 848.525554 573.743168  L 848.525554 547.020696  L 769.755448 547.020696  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #10b981; opacity: 0.88"
            id="path211" />
       </g>
@@ -2631,7 +2631,7 @@
          id="patch_42">
         <path
            d="M 848.525554 573.743168  L 946.988187 573.743168  L 946.988187 547.020696  L 848.525554 547.020696  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #f59e0b; opacity: 0.82"
            id="path212" />
       </g>
@@ -2639,7 +2639,7 @@
          id="patch_43">
         <path
            d="M 946.988187 573.743168  L 1163.605979 573.743168  L 1163.605979 547.020696  L 946.988187 547.020696  z "
-           clip-path="url(#p26cfc16c56)"
+           clip-path="url(#p99ee8c5420)"
            style="fill: #ef4444; opacity: 0.78"
            id="path213" />
       </g>
@@ -2660,7 +2660,7 @@
       <g
          id="text_116">
         <text
-           style="fill:#0f172a;font:700 14.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:14.5px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="732.891038"
            y="489.10539"
            transform="rotate(-0 732.891038 489.10539)"
@@ -2669,7 +2669,7 @@
       <g
          id="text_117">
         <text
-           style="fill:#1e3a5f;font:700 10.8px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:10.8px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="769.755448"
            y="487.683011"
            transform="rotate(-0 769.755448 487.683011)"
@@ -2678,7 +2678,7 @@
       <g
          id="text_118">
         <text
-           style="fill:#475569;font:8.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-size:8.2px;font-family:'Arial Narrow';text-anchor:start;fill:#475569;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
            x="769.755448"
            y="503.377012"
            transform="rotate(-0 769.755448 503.377012)"
@@ -2687,7 +2687,7 @@
       <g
          id="text_119">
         <text
-           style="fill:#0f172a;font:700 7.3px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.3px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="775.663206"
            y="722.216982"
            transform="rotate(-0 775.663206 722.216982)"
@@ -2696,7 +2696,7 @@
       <g
          id="text_120">
         <text
-           style="fill:#0f172a;font:700 7.3px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.3px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="775.663206"
            y="661.484093"
            transform="rotate(-0 775.663206 661.484093)"
@@ -2705,7 +2705,7 @@
       <g
          id="text_121">
         <text
-           style="fill:#0f172a;font:700 7.3px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.3px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="775.663206"
            y="600.751204"
            transform="rotate(-0 775.663206 600.751204)"
@@ -2714,7 +2714,7 @@
       <g
          id="text_122">
         <text
-           style="fill:#0f172a;font:700 7.3px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+           style="font-weight:700;font-size:7.3px;font-family:'Arial Narrow';text-anchor:start;fill:#0f172a;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
            x="775.663206"
            y="540.018314"
            transform="rotate(-0 775.663206 540.018314)"
@@ -2739,7 +2739,7 @@
         <g
            id="text_123">
           <text
-             style="font:7.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-size:7.2px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
              x="925.533"
              y="761.9994"
              transform="rotate(-0 925.533 761.9994)"
@@ -2755,7 +2755,7 @@
         <g
            id="text_124">
           <text
-             style="font:7.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-size:7.2px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
              x="1020.488625"
              y="761.9994"
              transform="rotate(-0 1020.488625 761.9994)"
@@ -2771,7 +2771,7 @@
         <g
            id="text_125">
           <text
-             style="font:7.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+             style="font-size:7.2px;font-family:'Arial Narrow';text-anchor:start;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
              x="1116.759375"
              y="761.9994"
              transform="rotate(-0 1116.759375 761.9994)"
@@ -2782,7 +2782,7 @@
     <g
        id="text_126">
       <text
-         style="fill:#1e3a5f;font:700 13.5px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+         style="font-weight:700;font-size:13.5px;font-family:'Arial Narrow';text-anchor:start;fill:#1e3a5f;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow Bold'"
          x="30.24"
          y="27.885178"
          transform="rotate(-0 30.24 27.885178)"
@@ -2791,7 +2791,7 @@
     <g
        id="text_127">
       <text
-         style="fill:#475569;font:9.2px 'Arial Narrow', sans-serif;text-anchor:start;font-family:'Arial Narrow';font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
+         style="font-size:9.2px;font-family:'Arial Narrow';text-anchor:start;fill:#475569;font-stretch:condensed;-inkscape-font-specification:'Arial Narrow'"
          x="30.24"
          y="46.101463"
          transform="rotate(-0 30.24 46.101463)"
@@ -2801,7 +2801,7 @@
   <defs
      id="defs229">
     <clipPath
-       id="p79247d211f">
+       id="p5a93eeb7c9">
       <rect
          x="142.7328"
          y="105.0624"
@@ -2810,7 +2810,7 @@
          id="rect226" />
     </clipPath>
     <clipPath
-       id="pff1c217ef1">
+       id="p14eeb7c630">
       <rect
          x="769.755448"
          y="105.0624"
@@ -2819,7 +2819,7 @@
          id="rect227" />
     </clipPath>
     <clipPath
-       id="p94ec5737dd">
+       id="p023af0f7bd">
       <rect
          x="142.7328"
          y="508.758976"
@@ -2828,7 +2828,7 @@
          id="rect228" />
     </clipPath>
     <clipPath
-       id="p26cfc16c56">
+       id="p99ee8c5420">
       <rect
          x="769.755448"
          y="508.758976"

@@ -2619,7 +2619,7 @@ apptainer exec --cleanenv \
   hgtstart -mode singlegenome \
     -db /db -fl /work/A_nidulans.faa -id 162425 \
     -gnm /work/A_nidulans.fna -gff3 /work/A_nidulans.gff3 \
-    -cut 70 -flank-n 1 -minHBL 1 -th 16 --node-scratch \
+    -preset M1 -cut 70 -flank-n 1 -th 16 --node-scratch \
     -workdir /work/A_nidulans_out
 ```
 
@@ -2630,7 +2630,7 @@ apptainer exec --cleanenv \
 For zero-configuration peer review and archival reproducibility, `HGTstart v1.0.0` ships a turnkey Code Ocean compute capsule (`HGTstart_CodeOcean_Capsule/`):
 - `metadata/metadata.yml` — Capsule metadata, authorship, and GPL-3.0 license;
 - `environment/Dockerfile` — Deterministic Ubuntu 20.04 + Miniconda3 + Bioconda container (`python=3.11`, `numpy=1.26.4`, `mmseqs2`, `diamond`, `iqtree`, `fasttree`, `hmmer`, `mafft`, `muscle`, `trimal`, `blast`, `omamer`);
-- `code/run` — Single-click reproducible bash driver (`set -ex`) that compiles `nestedin13c`, writes `version.txt` and `runtime_check.json`, executes the complete 633-test regression suite (`unittest_summary.log`), runs `./hgtstart -mode singlegenome` on `/data/mini_thin_db` and `/data/Ath_demo.{faa,fna,gff3}`, copies all deliverables into `/results/`, and asserts positive recall (`Ath_HGT_01`, `Role=asReceptor`, `Donor=Bacteria.Bacillota.Lactobacillales`) and `FP = 0` across negative controls (`demo_verification.txt`).
+- `code/run` — Single-click reproducible bash driver (`set -ex`) that compiles `nestedin13c`, writes `version.txt` and `runtime_check.json`, executes the complete 645-test regression suite (`unittest_summary.log`), runs `./hgtstart -mode singlegenome -preset M3` on `/data/mini_thin_db` and `/data/Ath_demo.{faa,fna,gff3}`, copies all deliverables into `/results/`, and asserts positive recall (`Ath_HGT_01`, `Role=asReceptor`, `Donor=Bacteria.Bacillota.Lactobacillales`) and `FP = 0` across negative controls (`demo_verification.txt`).
 
 Users can execute the capsule locally outside Code Ocean by invoking:
 
@@ -2821,7 +2821,7 @@ In `multiseqs` and `multigenomes`, species inputs (`-fl`, `-id`, `-gnm`, and `-g
      -id 3702,3055,3218 \
      -gnm Sp1.fna,Sp2.fna,Sp3.fna \
      -gff3 Sp1.gff3,Sp2.gff3,Sp3.gff3 \
-     -cut 50 -flank-n 1 -minAI 10 -minHU 25 -th 16 -workdir plants3_work
+     -preset M3 -cut 50 -flank-n 1 -th 16 -workdir plants3_work
    ```
 2. **Line-by-Line Positional List Files (`peplist.txt`, `fnalist.txt`, `gfflist.txt`, `taxlist.txt`)** (recommended for $10\text{--}1,000+$ genomes, avoiding OS `ARG_MAX` command-line length limits):
    `lib/fixformat.py:expand_list_files()` automatically detects when `-fl`, `-gnm`, `-gff3`, or `-id` points to a manifest list file (one absolute path or integer `taxid` per line; `#` comments and blank lines ignored) and expands them identically in memory:
@@ -3089,6 +3089,7 @@ hgtstart -mode <mode> -db <dir> -fl <fasta|list> -id <taxid|list> \
   [-prefilter <on|off>] [-pfhu <num>] [-pfai <num>] [-pfchs <num>] [-pft <taxid>] [-pfskip <taxid>] \
   [-don <groups>] [-opt <group>] [-ign <pattern>] [-cut <0..100>] \
   [-ssn <int>] [-asn <int>] [-ogs <int>] [-mrn <int>] [-mdn <int>] \
+  [-preset <M1..M4>] [-dual-scope <auto|on|off>] \
   [-minAI <num>] [-minHU <num>] [-minHBL <num>] [-minCH <0..100>] \
   [-txr <1|2|3>] [-flank-n <int>=1] \
   [--root-method <mad|outgroup|none>] [--root-outgroup <file>] [--root-window <num>] \
@@ -3312,7 +3313,7 @@ Under `blocks/`, `HGTstart v1.0.0` organizes its scientific algorithms into **si
      python3 blocks/inferHGT -dbpath /path/to/db -pp existing_workdir -fp rescored_M3_out \
        -dir existing_workdir/treedir -fl proteome.faa -gnm genome.fna -gff3 genes.gff3 \
        -cut 50 -ssn 2 -asn 2 -ogs 3 -mrn 2 -mdn 2 \
-       -minAI 10 -minHU 25 -minHBL 0 -minCH 0 -txr 3 -flank-n 1 \
+       -preset M3 -txr 3 -flank-n 1 \
        --root-method mad --root-window 0.05 --direction-outgroup-assist -thd 16
      ```
    - *Key Checkpoints:* `HGT_final_info.txt`, `HGTids.txt`, `HGT_events.txt`, `HGT_context_filter.tsv`, `HGT_flank_evidence.tsv`, `HGT_direction_info.tsv`, `HGT_direction/*.json`.
@@ -3423,16 +3424,14 @@ Because `HGTstart` cleanly decouples tree construction (`Step 1`: `buildhog` + `
   -fl Fern.faa -id 3218 -gnm Fern.fna -gff3 Fern.gff3 \
   -step 1 -th 2 -pj 8 -workdir Fern_master
 
-# 2. Chain blocks/inferHGT + blocks/timeHGT across M1 and M3 presets without re-running Step 1!
-for PRESET in "M1:-minHBL 1 -minAI 0 -minHU 0" "M3:-minAI 10 -minHU 25 -minHBL 0"; do
-  TAG="${PRESET%%:*}"
-  FLAGS="${PRESET#*:}"
-  OUT="Fern_${TAG}_audit"
+# 2. Chain blocks/inferHGT + blocks/timeHGT across all M1..M4 presets without re-running Step 1!
+for PRESET in M1 M2 M3 M4; do
+  OUT="Fern_${PRESET}_audit"
   mkdir -p "$OUT"
   python3 blocks/inferHGT -dbpath /data/hgtstart_db_thin \
     -pp Fern_master -fp "$OUT" -dir Fern_master/treedir \
     -fl Fern.faa -gnm Fern.fna -gff3 Fern.gff3 \
-    -cut 50 -mrn 1 -flank-n 1 --direction-outgroup-assist $FLAGS -thd 16
+    -preset "$PRESET" -cut 50 -mrn 1 -flank-n 1 --direction-outgroup-assist -thd 16
   python3 blocks/timeHGT -dbpath /data/hgtstart_db_thin \
     -pp Fern_master -fp "$OUT" -i "$OUT/HGT_final_info.txt" \
     --infer-geological-bounds --include-exogenous-unresolved
@@ -3880,7 +3879,7 @@ COMMON_ARGS=(
   -mode multigenomes -db "$DB_DIR"
   -fl "$MANIFEST_DIR/peplist.txt" -id "$MANIFEST_DIR/taxlist.txt"
   -gnm "$MANIFEST_DIR/fnalist.txt" -gff3 "$MANIFEST_DIR/gfflist.txt"
-  -cut 50 -flank-n 1 -minAI 10 -minHU 25 --direction-outgroup-assist
+  -preset M3 -cut 50 -flank-n 1 --direction-outgroup-assist
   --case "$N_CASES" --max-active-cases "$MAX_CONCURRENT" --node-scratch
   -sss -quiet -resume -workdir "$WORKDIR"
 )
@@ -4463,7 +4462,7 @@ mkdir -p "${TUT1_WORK}/inputs"
   -mrn 1 \
   -flank-n 2 \
   -txr 3 \
-  -minAI 10 -minHU 25 -minHBL 0 -minCH 0 \
+  -preset M3 \
   --direction-outgroup-assist \
   --au-test \
   -th 4 \
@@ -4483,7 +4482,7 @@ mkdir -p "${TUT1_WORK}/inputs"
   -mrn 1 \
   -flank-n 2 \
   -txr 3 \
-  -minAI 10 -minHU 25 -minHBL 0 -minCH 0 \
+  -preset M3 \
   --direction-outgroup-assist \
   --au-test \
   -th 4 \
@@ -4528,7 +4527,7 @@ Because `-flank-n 2` was requested alongside `-gff3`, `callers/singleseq` (`coll
 
 #### 15.1.3 Whole-Genome *Arabidopsis thaliana* Discovery (`-mode singlegenome`) with `-flank-n 2` and `M3` Calibration
 
-Now scale up to the complete *Arabidopsis thaliana* nuclear proteome (`27,655` representative proteins) in `-mode singlegenome` using `16` CPU cores (`-th 2 -pj 8`, running `8` parallel HOG tree workers at `2` threads each) under the plant-calibrated **`M3`** preset (`-cut 50 -flank-n 2 -mrn 1 -minAI 10 -minHU 25 --direction-outgroup-assist -timeHGT --au-test`):
+Now scale up to the complete *Arabidopsis thaliana* nuclear proteome (`27,655` representative proteins) in `-mode singlegenome` using `16` CPU cores (`-th 2 -pj 8`, running `8` parallel HOG tree workers at `2` threads each) under the plant-calibrated **`M3`** preset (`-preset M3 -cut 50 -flank-n 2 -mrn 1 --direction-outgroup-assist -timeHGT --au-test`):
 
 ```bash
 "${HGTSTART_HOME}/hgtstart" -mode singlegenome \
@@ -4546,7 +4545,7 @@ Now scale up to the complete *Arabidopsis thaliana* nuclear proteome (`27,655` r
   -mrn 1 \
   -flank-n 2 \
   -txr 3 \
-  -minAI 10 -minHU 25 -minHBL 0 -minCH 0 \
+  -preset M3 \
   --direction-outgroup-assist \
   -timeHGT \
   --au-test --au-replicates 10000 --au-threads 16 \
@@ -4674,7 +4673,7 @@ Across `123` plant genomes (`4,180,479` proteins), `HGTstart` partitions Step 0 
   -clust hog+revolutionhtl \
   -sst mmseqs -align auto -tbt FastTree \
   -cut 50 -mrn 1 -flank-n 2 -txr 3 \
-  -minAI 10 -minHU 25 -minHBL 0 -minCH 0 \
+  -preset M3 \
   --direction-outgroup-assist \
   -timeHGT --au-test \
   --case 1000 \
@@ -4920,7 +4919,7 @@ Now run `hgtstart -mode singlegenome` on *Agrilus planipennis* using the arthrop
   -sst mmseqs -align auto -tbt FastTree \
   -cut 50 -mrn 1 -mdn 2 -ogs 3 -ssn 2 -asn 2 \
   -flank-n 1 -txr 3 \
-  -minAI 10 -minHU 25 -minHBL 0 -minCH 0 \
+  -preset M3 \
   --direction-outgroup-assist \
   -timeHGT --au-test \
   -th 2 -pj 8 \
@@ -5046,7 +5045,7 @@ Run the fungal-optimal **`M1` (`M1_hbl1_clean`)** configuration across a multi-s
 export TUT4_WORK="${HOME}/hgtstart_tutorials/tut04_fungi_and_sar"
 mkdir -p "${TUT4_WORK}/fungi_M1" "${TUT4_WORK}/phaeo_SAR" && cd "${TUT4_WORK}"
 
-# Fungal optimal discovery preset: M1 (-cut 70 -mrn 2 -flank-n 1 -minHBL 1)
+# Fungal optimal discovery preset: -preset M1 (-cut 70 -mrn 2 -flank-n 1; sets minHBL=1)
 "${HGTSTART_HOME}/hgtstart" -mode multigenomes \
   -db "${DB_THIN}" \
   -fl "${TUT4_WORK}/manifests/fungi104_peplist.txt" \
@@ -5057,7 +5056,7 @@ mkdir -p "${TUT4_WORK}/fungi_M1" "${TUT4_WORK}/phaeo_SAR" && cd "${TUT4_WORK}"
   -sst mmseqs -align auto -tbt FastTree \
   -cut 70 -mrn 2 -mdn 2 -ogs 3 -ssn 2 -asn 2 \
   -flank-n 1 -txr 3 \
-  -minHBL 1 -minAI 0 -minHU 0 -minCH 0 \
+  -preset M1 \
   --direction-outgroup-assist \
   -timeHGT \
   --case 400 \
@@ -5102,7 +5101,7 @@ Execute `hgtstart -mode multigenomes` (or `multiseqs` over pre-screened candidat
   -clust hog+revolutionhtl \
   -sst mmseqs -align auto -tbt FastTree \
   -cut 50 -mrn 2 -flank-n 1 -txr 3 \
-  -minAI 5 -minHU 10 -minHBL 0.5 -minCH 50 \
+  -preset M3 -minAI 5 -minHU 10 -minHBL 0.5 -minCH 50 \
   --direction-outgroup-assist \
   -timeHGT \
   --case 600 \
@@ -5222,7 +5221,7 @@ export MANIFEST="/scratch/projects/bacteria495_M3/manifests"
 #   ${HGTSTART_HOME}/hgtstart -mode multigenomes -db ${DB_THIN} \
 #     -fl ${MANIFEST}/peplist.txt -id ${MANIFEST}/taxlist.txt \
 #     -gnm ${MANIFEST}/fnalist.txt -gff3 ${MANIFEST}/gfflist.txt \
-#     -cut 70 -mrn 2 -flank-n 1 -txr 1 -minAI 10 -minHU 25 \
+#     -preset M3 -cut 70 -mrn 2 -flank-n 1 -txr 1 \
 #     --direction-outgroup-assist --case 10000 \
 #     -step 0 --step0-part inputs -workdir ${WORK}
 
@@ -5234,7 +5233,7 @@ export MANIFEST="/scratch/projects/bacteria495_M3/manifests"
   -gff3 "${MANIFEST}/gfflist.txt" \
   -clust hog+revolutionhtl \
   -cut 70 -mrn 2 -flank-n 1 -txr 1 \
-  -minAI 10 -minHU 25 -minHBL 0.5 -minCH 50 \
+  -preset M3 -minHBL 0.5 -minCH 50 \
   --direction-outgroup-assist \
   --case 10000 \
   -th 4 \
@@ -5250,7 +5249,7 @@ Once all `495` assembly tasks finish, run the Step-0 merge once (`--step0-part m
   -fl "${MANIFEST}/peplist.txt" -id "${MANIFEST}/taxlist.txt" \
   -gnm "${MANIFEST}/fnalist.txt" -gff3 "${MANIFEST}/gfflist.txt" \
   -clust hog+revolutionhtl -cut 70 -mrn 2 -flank-n 1 -txr 1 \
-  -minAI 10 -minHU 25 -minHBL 0.5 -minCH 50 --direction-outgroup-assist \
+  -preset M3 -minHBL 0.5 -minCH 50 --direction-outgroup-assist \
   --case 10000 -th 16 -step 0 --step0-part merge -workdir "${WORK}"
 ```
 
@@ -5308,7 +5307,7 @@ set -euo pipefail
 "${HGTSTART_HOME}/hgtstart" -mode multigenomes \
   -db "${DB_THIN}" -fl "${MANIFEST}/peplist.txt" -id "${MANIFEST}/taxlist.txt" \
   -gnm "${MANIFEST}/fnalist.txt" -gff3 "${MANIFEST}/gfflist.txt" \
-  -cut 70 -mrn 2 -flank-n 1 -txr 1 -minAI 10 -minHU 25 -minHBL 0.5 -minCH 50 \
+  -preset M3 -minHBL 0.5 -minCH 50 -cut 70 -mrn 2 -flank-n 1 -txr 1 \
   --direction-outgroup-assist --gtdb-tip-taxa "${DB_THIN}/routinedatabase/gtdb_phylum_map.tsv" \
   -timeHGT --case 10000 -th 16 \
   -step 2 --step2-part prepare -workdir "${WORK}"
@@ -6336,12 +6335,12 @@ Translating empirical benchmark curves into daily research practice requires map
 
 1. **Match `-flank-n` to Scaffold Contiguity (`N50`), Not Wishful Stringency:** On chromosome-level RefSeq/T2T assemblies (`N50 > 5 Mb`) with complete GFF3 annotations, set **`-flank-n 2`** (combined with `--prefilter-flanks` if unresolved `N`-gap runs are frequent). On fragmented draft assemblies (`N50 < 500 kb`), short-read MAGs, or subtelomeric gene families, set **`-flank-n 1`**: it already achieves `100.0%` rejection of unintegrated bacterial decoys (`0 / 305`) and fungal cobiont scaffolds (`0 / 18,796` `CORE` FP) without discarding `38%–40%` of valid nuclear HGTs situated near contig edges.
 2. **Match `-mrn` to Cohort Breadth (`singlegenome` vs `multigenomes`):** When analyzing a **single species** (`-mode singlegenome`) or a sparsely sampled phylum where sister genera lack sequenced genomes, set **`-mrn 1`** (paired with `--direction-outgroup-assist`); leaving `-mrn 2` in single-genome runs discards every single-copy species-specific transfer (`80%` recall loss in *A. planipennis*). When analyzing a **densely sampled clade cohort** (`>= 20–100` related genomes in `-mode multigenomes`) and focusing strictly on shared ancestral clade acquisitions rather than tip singletons, `-mrn 2` provides an ultra-clean multi-species synapomorphy filter.
-3. **Select `M1–M4` by Target Evolutionary Depth and Kingdom Architecture:**
-   - **Fungi (Ascomycota, Basidiomycota, Mucoromycota):** Use **`M1` (`-minHBL 1 -minAI 0 -minHU 0 -minCH 0`)** with `-cut 70 -mrn 2 -flank-n 1`.
-   - **Archaeplastida (Green Algae, Bryophytes, Ferns, Seed Plants):** Use **`M3` (`-minAI 10 -minHU 25`)** with `-cut 30` (or `-cut 50`), `-mrn 1`, `-flank-n 2` (`1` for draft fern/gymnosperm scaffolds), and `--direction-outgroup-assist`.
-   - **Metazoa — Invertebrates / Arthropoda:** Use **`M3` (`-minAI 10 -minHU 25`)** or **`M2` (`-minHU 20 -minCH 50`)** with `-cut 50 -mrn 1 --direction-outgroup-assist -flank-n 1..2`.
-   - **Metazoa — Vertebrata (Mammals, Birds, Teleosts):** Because genuine post-chordate HGT is rare (`< 10–90` loci per genome) and paralogous gene families are vast, use conservative **`M3` or Vertebrate-Strict (`-cut 70..90 -mrn 2 -flank-n 2..3 -minAI 30 -minHU 50 -minCH 70`)**, optionally accelerating Step 1 via `-prefilter on -pfhu 60`.
-   - **Prokaryotes (Bacteria & Archaea):** Use **`M3` (`-minAI 10 -minHU 25`)** with `-cut 50..70`, **`-txr 1` (Phylum-level flanking synteny**, because `-txr 3` Superkingdom cannot distinguish foreign bacterial donors from a bacterial host!), and `--gtdb-tip-taxa` for harmonized `GTDB R232` donor taxonomy.
+3. **Select `-preset M1|M2|M3|M4` by Target Evolutionary Depth and Kingdom Architecture:**
+   - **Fungi (Ascomycota, Basidiomycota, Mucoromycota):** Use **`-preset M1` (`minHBL=1`, `minAI=0`, `minHU=0`, `minCH=0`, `dual_scope=auto`)** with `-cut 70 -mrn 2 -flank-n 1`.
+   - **Archaeplastida (Green Algae, Bryophytes, Ferns, Seed Plants):** Use **`-preset M3` (`minAI=10`, `minHU=25`, `dual_scope=auto` Cohort-LCA in multi-species runs)** with `-cut 30` (or `-cut 50`), `-mrn 1`, `-flank-n 2` (`1` for draft fern/gymnosperm scaffolds), and `--direction-outgroup-assist`.
+   - **Metazoa — Invertebrates / Arthropoda:** Use **`-preset M3` (`minAI=10`, `minHU=25`)** or **`-preset M2` (`minHU=20`, `minCH=50`)** with `-cut 50 -mrn 1 --direction-outgroup-assist -flank-n 1..2`.
+   - **Metazoa — Vertebrata (Mammals, Birds, Teleosts):** Because genuine post-chordate HGT is rare (`< 10–90` loci per genome) and paralogous gene families are vast, use conservative **`-preset M3 -minAI 30 -minHU 50 -minCH 70` (or `-preset M4`)** with `-cut 70..90 -mrn 2 -flank-n 2..3`, optionally accelerating Step 1 via `-prefilter on -pfhu 60`.
+   - **Prokaryotes (Bacteria & Archaea):** Use **`-preset M3` (`minAI=10`, `minHU=25`)** with `-cut 50..70`, **`-txr 1` (Phylum-level flanking synteny**, because `-txr 3` Superkingdom cannot distinguish foreign bacterial donors from a bacterial host!), and `--gtdb-tip-taxa` for harmonized `GTDB R232` donor taxonomy.
 4. **Never Push `-minHBL` Above `1.0–2.0`:** Because $\text{hBL}$ measures normalized patristic branch-length asymmetry (`-100` to `+100`), `-minHBL 1` requires the donor branch path to be shorter than the vertical ingroup path, whereas `-minHBL >= 5` induces a catastrophic cliff collapse (`Panel K`) that wipes out `> 88%` of multi-species transfers.
 5. **Turn On `--direction-outgroup-assist`, `--au-test`, and `-timeHGT` for Final Publication Runs:** `--direction-outgroup-assist` resolves `0:0` MAD rooting ties using unanimous external monophyletic outgroups (`0 / 24` reverse inversions); `--au-test` appends formal `IQ-TREE` $p_{\text{AU}}$ vertical-$H_0$ rejection statistics directly to `HGT_final_info.txt`; and `-timeHGT` estimates bounded `[Younger-Older] Ma` recipient-stem transfer intervals.
 
@@ -6349,14 +6348,14 @@ Translating empirical benchmark curves into daily research practice requires map
 
 | Target Scenario (Domain × Assembly × Horizon) | Recommended Mode & Stringency Tier | Exact Recommended CLI Parameter Bundle | Expected Empirical Performance & Guardrail Notes |
 |---|---|---|---|
-| **Archaeplastida — Chromosome / RefSeq Pangenome** (`0–1,500 Ma` pan-plant discovery) | `-mode multigenomes` (`M3` + `OA` Pareto) | `-cut 30 -mrn 1 -flank-n 2 -txr 3 -minAI 10 -minHU 25 --direction-outgroup-assist -timeHGT --au-test` | `0 / 43,420` `CORE` FP (`100%` spec.); `F1 = 93.5%`; captures both recent (`< 50 Ma`) and deep Mesoproterozoic (`> 1,100 Ma`) HGT + primary `EGT`. |
-| **Archaeplastida — Giant / Fragmented Draft Genome** (e.g., `> 4 Gb` ferns, gymnosperms, draft algae) | `-mode singlegenome` (`M3` draft-safe) | `-cut 30 -mrn 1 -flank-n 1 -txr 3 -minAI 10 -minHU 25 --direction-outgroup-assist -prefilter on -pfhu 60` | `-flank-n 1` prevents repeat/contig-edge dropout; `-pfhu 60` trims non-informative trees with `0.0%` recall loss. |
-| **Metazoa — Arthropoda / Invertebrates** (chromosomal or scaffold assemblies; cobiont-prone) | `-mode singlegenome` or `multigenomes` (`M3` / `M2`) | `-cut 50 -mrn 1 -flank-n 2 -txr 3 -minAI 10 -minHU 25 --direction-outgroup-assist --au-test` *(use `-flank-n 1` if scaffold `N50 < 300 kb`)* | `0 / 848` *Wolbachia*/gut cobiont FPs; `0 / 24` reverse Plant $\to$ Insect inversions (`BtPMaT1` safe); `F1 = 93.8%` on *A. planipennis*. |
-| **Metazoa — Vertebrata** (high-paralogy mammalian, avian, amphibian, or teleost genomes) | `-mode singlegenome` or `multigenomes` (`Vertebrate-Strict`) | `-cut 70 -mrn 2 -flank-n 3 -txr 3 -minAI 30 -minHU 50 -minCH 70 -prefilter on -pfhu 60 --au-test` | `0 / 7,334` vertebrate `CORE` FP (`100.000%` spec.); retains true retroviral/transposon/metabolic acquisitions (e.g., *Syna* syncytin) while suppressing deep chordate paralogs. |
-| **Fungi — Compact Whole Proteomes** (Ascomycota, Basidiomycota, Microsporidia, Mucoromycota) | `-mode multigenomes` or `singlegenome` (`M1_hbl1_clean`) | `-cut 70 -mrn 2 -ssn 2 -flank-n 1 -txr 3 -minHBL 1 -minAI 0 -minHU 0 -minCH 0 --direction-outgroup-assist` *(use `-mrn 1` for isolated single species)* | **`0 / 18,796` `CORE` FP (`100.0000%` spec.)**; `+42.3%` higher true HGT yield than `M4`; `451 / 451` contaminant scaffolds purged. |
-| **Protists / SAR / Secondary-Plastid Algae** (diatoms, brown algae, oomycetes, dinoflagellates) | `-mode multigenomes` (`M3` / `M2` + `OA`) | `-cut 50 -mrn 1 -flank-n 1 -txr 3 -minAI 10 -minHU 25 --direction-outgroup-assist -timeHGT` | Recovers exogenous bacterial/viral/fungal HGTs (`1,068` in `PhaeoExplorer`) while `patched taxdump` properly groups Chromalveolate/Archaeplastida lineages. |
-| **Prokaryotes — Intra-Domain Bacterial / Archaeal HGT** (inter-phylum pangenome campaigns) | `-mode multigenomes` (`M3` + Phylum Synteny) | `-cut 70 -mrn 2 -flank-n 1 -txr 1 -minAI 10 -minHU 25 --gtdb-tip-taxa gtdb_tips.tsv --case 1000 --node-scratch` | **Crucial:** `-txr 1` enforces **Phylum-level** host flank verification (since donor and host share Superkingdom Bacteria/Archaea!). |
-| **Transcriptome / Proteome-Only Assembly** (*de novo* Trinity RNA-seq or legacy `.faa` without `-gnm`/`-gff3`) | `-mode multiseqs` (`M3` / `M4` + `--au-test`) | `-cut 70 -mrn 1 -minAI 20 -minHU 35 -minCH 50 --direction-outgroup-assist -tbt iqtree --au-test` | Because physical chromosome flanks (`-flank-n`) are unavailable without `-gnm`/`-gff3`, compensate with stricter `AI`/`hU`/`CH`, `iqtree`, and `--au-test`, plus pre-screen RNA-seq reads with Kraken2/BlobTools. |
+| **Archaeplastida — Chromosome / RefSeq Pangenome** (`0–1,500 Ma` pan-plant discovery) | `-mode multigenomes` (`-preset M3` + `OA` Pareto) | `-preset M3 -cut 30 -mrn 1 -flank-n 2 -txr 3 --direction-outgroup-assist -timeHGT --au-test` | `0 / 43,420` `CORE` FP (`100%` spec.); `F1 = 93.5%`; Dual-Scope Cohort-LCA M3 captures both recent (`< 50 Ma`) and deep Mesoproterozoic (`> 1,100 Ma`) HGT + primary `EGT`. |
+| **Archaeplastida — Giant / Fragmented Draft Genome** (e.g., `> 4 Gb` ferns, gymnosperms, draft algae) | `-mode singlegenome` (`-preset M3` draft-safe) | `-preset M3 -cut 30 -mrn 1 -flank-n 1 -txr 3 --direction-outgroup-assist -prefilter on -pfhu 60` | `-flank-n 1` prevents repeat/contig-edge dropout; `-prefilter on` skips pure Step-0 `CORE` queries & non-informative trees with `0.0%` recall loss. |
+| **Metazoa — Arthropoda / Invertebrates** (chromosomal or scaffold assemblies; cobiont-prone) | `-mode singlegenome` or `multigenomes` (`-preset M3` / `M2`) | `-preset M3 -cut 50 -mrn 1 -flank-n 2 -txr 3 --direction-outgroup-assist --au-test` *(use `-flank-n 1` if scaffold `N50 < 300 kb`)* | `0 / 848` *Wolbachia*/gut cobiont FPs; `0 / 24` reverse Plant $\to$ Insect inversions (`BtPMaT1` safe); `F1 = 93.8%` on *A. planipennis*. |
+| **Metazoa — Vertebrata** (high-paralogy mammalian, avian, amphibian, or teleost genomes) | `-mode singlegenome` or `multigenomes` (`Vertebrate-Strict`) | `-preset M3 -minAI 30 -minHU 50 -minCH 70 -cut 70 -mrn 2 -flank-n 3 -txr 3 -prefilter on -pfhu 60 --au-test` | `0 / 7,334` vertebrate `CORE` FP (`100.000%` spec.); retains true retroviral/transposon/metabolic acquisitions (e.g., *Syna* syncytin) while suppressing deep chordate paralogs. |
+| **Fungi — Compact Whole Proteomes** (Ascomycota, Basidiomycota, Microsporidia, Mucoromycota) | `-mode multigenomes` or `singlegenome` (`-preset M1`) | `-preset M1 -cut 70 -mrn 2 -ssn 2 -flank-n 1 -txr 3 --direction-outgroup-assist` *(use `-mrn 1` for isolated single species)* | **`0 / 18,796` `CORE` FP (`100.0000%` spec.)**; `+42.3%` higher true HGT yield than `M4`; `451 / 451` contaminant scaffolds purged. |
+| **Protists / SAR / Secondary-Plastid Algae** (diatoms, brown algae, oomycetes, dinoflagellates) | `-mode multigenomes` (`-preset M3` / `M2` + `OA`) | `-preset M3 -cut 50 -mrn 1 -flank-n 1 -txr 3 --direction-outgroup-assist -timeHGT` | Recovers exogenous bacterial/viral/fungal HGTs (`1,068` in `PhaeoExplorer`) while `patched taxdump` properly groups Chromalveolate/Archaeplastida lineages. |
+| **Prokaryotes — Intra-Domain Bacterial / Archaeal HGT** (inter-phylum pangenome campaigns) | `-mode multigenomes` (`-preset M3` + Phylum Synteny) | `-preset M3 -cut 70 -mrn 2 -flank-n 1 -txr 1 --gtdb-tip-taxa gtdb_tips.tsv --case 1000 --node-scratch` | **Crucial:** `-txr 1` enforces **Phylum-level** host flank verification (since donor and host share Superkingdom Bacteria/Archaea!). |
+| **Transcriptome / Proteome-Only Assembly** (*de novo* Trinity RNA-seq or legacy `.faa` without `-gnm`/`-gff3`) | `-mode multiseqs` (`-preset M3` / `M4` + `--au-test`) | `-preset M3 -minAI 20 -minHU 35 -minCH 50 -cut 70 -mrn 1 --direction-outgroup-assist -tbt iqtree --au-test` | Because physical chromosome flanks (`-flank-n`) are unavailable without `-gnm`/`-gff3`, compensate with stricter `AI`/`hU`/`CH`, `iqtree`, and `--au-test`, plus pre-screen RNA-seq reads with Kraken2/BlobTools. |
 
 > [!TIP]
 > **Copy-Paste Verification Recipe — Auditing Your Run's Built-In False-Positive Rate in 5 Seconds:** Every `singlegenome` and `multigenomes` run writes unmasked single-copy vertical controls to `COREids.txt` and retained HGT calls to `HGTids.txt` (deduplicated after `inferHGT`). To audit raw pre-deduplication `CORE` intersection in an active workdir, run:
@@ -6878,7 +6877,7 @@ Table C.1 defines every mathematical symbol, topological set, likelihood test st
   -db /path/to/hgtstart_db_thin \
   -fl proteome.faa -target AT5G08170 -id 3702 \
   -gnm genome.fna -gff3 genes.gff3 \
-  -cut 50 -flank-n 1 --direction-outgroup-assist --au-test \
+  -preset M3 -cut 50 -flank-n 1 --direction-outgroup-assist --au-test \
   -th 8 -workdir out_AIH_single
 
 # 2. Mode 2 — MULTISEQS (targeted candidate panel across 1 or N species):
@@ -6887,7 +6886,7 @@ Table C.1 defines every mathematical symbol, topological set, likelihood test st
   -fl sp1.faa,sp2.faa -id 3702,3055 \
   -gnm sp1.fna,sp2.fna -gff3 sp1.gff3,sp2.gff3 \
   -target candidate_ids.txt \
-  -cut 50 -mrn 1 -flank-n 1 -minAI 10 -minHU 25 \
+  -preset M3 -cut 50 -mrn 1 -flank-n 1 \
   --direction-outgroup-assist -tbt iqtree --au-test -timeHGT \
   -th 8 -pj 2 -workdir out_candidates_fat
 
@@ -6895,15 +6894,15 @@ Table C.1 defines every mathematical symbol, topological set, likelihood test st
 ./hgtstart -mode singlegenome \
   -db /path/to/hgtstart_db_thin \
   -fl proteome.primary.faa -gnm genome.fna -gff3 genes.longest.gff3 -id 3702 \
-  -cut 30 -mrn 1 -flank-n 2 -txr 3 -minAI 10 -minHU 25 \
+  -preset M3 -cut 30 -mrn 1 -flank-n 2 -txr 3 \
   --direction-outgroup-assist -timeHGT --au-test \
   -th 4 -pj 4 -sss -workdir out_Athaliana_M3
 
-# 4. Mode 4 — MULTIGENOMES (joint cross-species HOG/BMG pangenome campaign):
+# 4. Mode 4 — MULTIGENOMES (joint cross-species HOG/BMG pangenome campaign + Dual-Scope Cohort-LCA):
 ./hgtstart -mode multigenomes \
   -db /path/to/hgtstart_db_thin \
   -fl proteomes.list -id taxids.list -gnm genomes.list -gff3 gffs.list \
-  -cut 30 -mrn 1 -flank-n 2 -txr 3 -minAI 10 -minHU 25 \
+  -preset M3 -cut 30 -mrn 1 -flank-n 2 -txr 3 \
   --direction-outgroup-assist -timeHGT \
   -th 4 -pj 4 -sss -workdir out_CladePangenome
 ```
@@ -6917,29 +6916,29 @@ Table C.1 defines every mathematical symbol, topological set, likelihood test st
 # CARD 2: STANDARDIZED STRINGENCY TIERS (M1–M4) & DOMAIN-OPTIMAL FLAG BUNDLES
 # ==============================================================================
 
-# --- THE FOUR METRIC STRINGENCY TIERS ---
-# M1 (Branch-Length Discovery / Fungal Optimal):  -minHBL 1  -minAI 0  -minHU 0  -minCH 0
-# M2 (Moderate Consensus / Metazoa & Protists):   -minHU 20  -minCH 50 -minAI 0  -minHBL 0
-# M3 (Universal Pareto Default, F1=93.3-93.8%):   -minAI 10  -minHU 25 -minHBL 0 -minCH 0
-# M4 (Ultra-Strict Recent Transfer Gate):         -minAI 45  -minHU 70 -minHBL 1 -minCH 80
+# --- THE FOUR FIRST-CLASS CALIBRATED PRESETS (-preset M1|M2|M3|M4; explicit -min* flags override) ---
+# -preset M1 (Branch-Length Discovery / Fungal Optimal):  minHBL=1,  minAI=0,  minHU=0,  minCH=0,  dual_scope=auto
+# -preset M2 (Moderate Consensus / Metazoa & Protists):   minHU=20,  minCH=50, minAI=0,  minHBL=0, dual_scope=auto
+# -preset M3 (Universal Pareto Default, F1=93.3-93.8%):   minAI=10,  minHU=25, minHBL=0, minCH=0,  dual_scope=auto
+# -preset M4 (Ultra-Strict Recent Transfer Gate):         minAI=45,  minHU=70, minHBL=1, minCH=80, dual_scope=off
 
 # [A] ARCHAEPLASTIDA (Plants & Green/Red Algae — Chromosome Assembly):
--cut 30 -mrn 1 -flank-n 2 -txr 3 -minAI 10 -minHU 25 --direction-outgroup-assist -timeHGT
+-preset M3 -cut 30 -mrn 1 -flank-n 2 -txr 3 --direction-outgroup-assist -timeHGT
 # (Note: switch to -flank-n 1 for fragmented draft ferns/gymnosperms; add -prefilter on -pfhu 60 for >4 Gb genomes)
 
 # [B] FUNGI (Ascomycota, Basidiomycota, Mucoromycota — 0/18,796 CORE FP Preset):
--cut 70 -mrn 2 -ssn 2 -flank-n 1 -txr 3 -minHBL 1 --direction-outgroup-assist
+-preset M1 -cut 70 -mrn 2 -ssn 2 -flank-n 1 -txr 3 --direction-outgroup-assist
 # (Note: use -mrn 1 when running a single isolated fungal genome without sister species)
 
 # [C] METAZOA — INVERTEBRATES / ARTHROPODA (Cobiont & Reverse-Polarity Hardened):
--cut 50 -mrn 1 -flank-n 2 -txr 3 -minAI 10 -minHU 25 --direction-outgroup-assist --au-test
+-preset M3 -cut 50 -mrn 1 -flank-n 2 -txr 3 --direction-outgroup-assist --au-test
 # (Note: switch to -flank-n 1 if scaffold N50 < 300 kb)
 
 # [D] METAZOA — VERTEBRATA (High-Paralogy Chordate Genomes):
--cut 70 -mrn 2 -flank-n 3 -txr 3 -minAI 30 -minHU 50 -minCH 70 -prefilter on -pfhu 60 --au-test
+-preset M3 -minAI 30 -minHU 50 -minCH 70 -cut 70 -mrn 2 -flank-n 3 -txr 3 -prefilter on -pfhu 60 --au-test
 
 # [E] PROKARYOTES — BACTERIA & ARCHAEA (Inter-Phylum Transfers + GTDB R232):
--cut 70 -mrn 2 -flank-n 1 -txr 1 -minAI 10 -minHU 25 --gtdb-tip-taxa gtdb_tips.tsv
+-preset M3 -cut 70 -mrn 2 -flank-n 1 -txr 1 --gtdb-tip-taxa gtdb_tips.tsv
 # (CRITICAL: -txr 1 enforces Phylum-rank flanks; never leave -txr 3 Superkingdom on prokaryotic hosts!)
 ```
 
@@ -6973,7 +6972,7 @@ export HGTSTART_NODE_SCRATCH="${SLURM_TMPDIR:-/tmp}"
 # 4. Execute Step 2 (inference, synteny decontamination, dating, HTML & species collation):
 ./hgtstart -mode multigenomes -db $DB -fl fl.list -id id.list -gnm gnm.list -gff3 gff.list \
   -workdir work_123spp -step 2 --case 500 --wait-previous 120 \
-  -cut 30 -mrn 1 -flank-n 2 -minAI 10 -minHU 25 --direction-outgroup-assist -timeHGT \
+  -preset M3 -cut 30 -mrn 1 -flank-n 2 --direction-outgroup-assist -timeHGT \
   -th 8 -pj 4
 
 # 5. Five-Second Post-Run Quality & Specificity Audit One-Liners:

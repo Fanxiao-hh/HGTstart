@@ -426,6 +426,26 @@ class TestPresetsAndDualScope(unittest.TestCase):
                 self.assertIsNone(res_single)
                 m_single.assert_not_called()
 
+    def test_5_live_cli_help_includes_preset_across_all_entrypoints(self):
+        """All live CLI entrypoints (-h / --help) exit 0 and advertise -preset and -dual-scope."""
+        import subprocess
+        entrypoints = [
+            [sys.executable, str(ROOT / 'hgtstart'), '-h'],
+            [sys.executable, str(ROOT / 'hgtstart'), '-mode', 'singleseq', '-h'],
+            [sys.executable, str(ROOT / 'hgtstart'), '-mode', 'multiseqs', '-h'],
+            [sys.executable, str(ROOT / 'hgtstart'), '-mode', 'singlegenome', '-h'],
+            [sys.executable, str(ROOT / 'hgtstart'), '-mode', 'multigenomes', '-h'],
+            [sys.executable, str(ROOT / 'blocks' / 'inferHGT'), '-h'],
+        ]
+        for cmd in entrypoints:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            self.assertEqual(
+                proc.returncode, 0,
+                f"CLI help failed for {' '.join(cmd)}:\nSTDERR:\n{proc.stderr}",
+            )
+            self.assertIn('-preset', proc.stdout, f"Missing -preset in {' '.join(cmd)}")
+            self.assertIn('-dual-scope', proc.stdout, f"Missing -dual-scope in {' '.join(cmd)}")
+
 
 if __name__ == '__main__':
     unittest.main()

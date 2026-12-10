@@ -2665,7 +2665,7 @@ Examples:
     parser.add_argument('-dir', '--directory', default=None, help='Input directory containing newick trees (default: <pp>/treedir)')
     parser.add_argument('-don', '--donor', default=None, help='Donor keywords, comma-separated; default separates Fungi and Metazoa (no Opisthokonta)' )
     parser.add_argument('-opt', '--optional', default=None, help='Optional taxa allowed in monophyletic ingroup')
-    parser.add_argument('-cut', '--cutoff', type=float, default=0.0, help='Support cutoff 0-100; use 70 for 70%; legacy 0<x<=1 is a fraction (default 0)')
+    parser.add_argument('-cut', '--cutoff', type=float, default=0.0, help='Support cutoff 0-100; use 70 for 70%%; legacy 0<x<=1 is a fraction (default 0)')
     parser.add_argument('-ign', '--ignore', default='', help='Taxa to be ignored while screening trees')
     parser.add_argument('-ssn', '--ssnode', type=int, default=2, help='Minimal strongly supported nodes (default=2)')
     parser.add_argument('-asn', '--asnode', type=int, default=2, help='Minimal all supporting nodes (default=2)')

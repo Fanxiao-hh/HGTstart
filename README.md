@@ -34,6 +34,7 @@ HGTstart operates as a unified 3-stage pipeline (`-step 0` → `-step 1` → `-s
                                       [-step 2: Infer, Filter, Date & Report]
                                       • Native C inference (nestedin13c): MAD/outgroup rooting,
                                         3-set (skip/outgroup/ingroup) AI/hU/hBL/CHE/CHS/CHBL, direction
+                                      • Calibrated presets (-preset M1..M4) & Dual-Scope Cohort-LCA M3
                                       • Multi-layer flanking & scaffold decontamination (-flank-n, -txr)
                                       • WGD/paralog event deduplication (taxid + donor + HOG)
                                       • Optional --au-test (IQ-TREE AU) & -timeHGT (treePL dating)
@@ -150,18 +151,31 @@ Every valid `-db` directory contains:
 
 ---
 
+## Calibrated Stringency Presets (`-preset M1|M2|M3|M4`)
+
+All 4 callers (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) and standalone `blocks/inferHGT` support first-class calibrated presets via `-preset M1|M2|M3|M4` (any explicitly supplied `-minAI`, `-minHU`, `-minHBL`, `-minCH`, or `-dual-scope` flag overrides the preset default):
+
+| Preset | Default Thresholds | Dual-Scope (`-dual-scope`) | Recommended Domain / Use Case |
+|---|---|---|---|
+| **`M1`** (`M1_hbl1_clean`) | `minAI=0`, `minHU=0`, `minHBL=1`, `minCH=0` | `auto` | **Patristic branch-length discovery**: optimal for **Fungi** (`0/18,796` CORE FP, `+42.3%` recall over `M4`) and ancient Paleozoic/Neoproterozoic transfers (`> 500 Mya`) where `AI` has decayed |
+| **`M2`** (`M2_hu20_ch50`) | `minAI=0`, `minHU=20`, `minHBL=0`, `minCH=50` | `auto` | **Consensus bitscore gated**: sensitive discovery for **Metazoa** and **Protists/SAR** with large multi-domain proteins (`E = 0` saturation-immune) |
+| **`M3`** (`M3_ai10_hu25`) | `minAI=10`, `minHU=25`, `minHBL=0`, `minCH=0` | `auto` (Cohort-LCA enabled on multi-species cohorts) | **Recommended cross-kingdom Pareto default**: **Plants**, **Animals**, and **Prokaryotes**; automatically adds a Cohort-LCA Scope-2 pass on multi-species cohorts (`N >= 2` within one major kingdom/domain) to recover ancient pan-clade HGTs while strictly excluding Step-0 `CORE` genes |
+| **`M4`** (`M4_wave_strict`) | `minAI=45`, `minHU=70`, `minHBL=1`, `minCH=80` | `off` | **Ultra-conservative recent-transfer gate**: highest-precision candidate prioritization for recent Cenozoic/Mesozoic transfers, wet-lab validation, or draft assemblies lacking synteny |
+
+---
+
 ## Full Usage Examples (All 4 Execution Modes)
 
 ```bash
 # 1. Single-protein rapid screening
 ./hgtstart -mode singleseq -db /path/to/hgtstart_db_thin \
   -fl proteome.faa -id 3702 -target MY_GENE_01 \
-  -gnm genome.fna -gff3 genes.gff3 -cut 70 -flank-n 1 -th 4 -workdir out_singleseq
+  -gnm genome.fna -gff3 genes.gff3 -preset M3 -cut 70 -flank-n 1 -th 4 -workdir out_singleseq
 
 # 2. Targeted multi-gene / multi-species screen
 ./hgtstart -mode multiseqs -db /path/to/hgtstart_db_thin \
   -fl spA.faa,spB.faa -id 3702,3055 -target targets.txt \
-  -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 -cut 70 -flank-n 1 -th 4 -workdir out_multiseqs
+  -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 -preset M3 -cut 70 -flank-n 1 -th 4 -workdir out_multiseqs
 
 # 3. Complete single-genome HGT scan with calibrated M3 preset, AU test, and dating
 #    (tip: add `-prefilter on` to bypass pure Step-0 CORE queries & prune non-candidate vertical trees upfront)

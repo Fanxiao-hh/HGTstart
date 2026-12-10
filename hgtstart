@@ -199,9 +199,14 @@ FILES, DIAGNOSTICS & CONTROL
   --prefilter-flanks  Screen one assembly before Step 0, split physical flanks at >=10 Ns.
   --check-runtime     Verify runtime executables and Python dependencies.
 
-EXAMPLE
+EXAMPLES
+  # Single-genome scan with calibrated M3 preset
   hgtstart -mode singlegenome -fl proteins.faa -gnm genome.fna -gff3 genes.gff3 \
-    -db /path/to/hgtstart_db_thin -id 3702 -cut 70 -flank-n 1 -minHBL 1 -th 4 -workdir out_dir
+    -db /path/to/hgtstart_db_thin -id 3702 -preset M3 -cut 70 -flank-n 1 -th 4 -workdir out_dir
+
+  # Multi-genome scan (Dual-Scope Cohort-LCA M3 enabled automatically under -preset M3)
+  hgtstart -mode multigenomes -fl spA.faa,spB.faa -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 \
+    -db /path/to/hgtstart_db_thin -id 3702,3055 -preset M3 -cut 70 -flank-n 1 -th 8 -workdir out_multi
 '''
 
 

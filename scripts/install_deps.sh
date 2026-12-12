@@ -34,18 +34,22 @@ while [[ $# -gt 0 ]]; do
 done
 
 EXTRA_LIB_PATH=""
-for d in "${EXTRA_LIB_DIRS[@]}"; do
-  if [[ -d "$d" ]]; then
-    EXTRA_LIB_PATH="${EXTRA_LIB_PATH:+$EXTRA_LIB_PATH:}$d"
-  fi
-done
+if [[ ${#EXTRA_LIB_DIRS[@]} -gt 0 ]]; then
+  for d in "${EXTRA_LIB_DIRS[@]}"; do
+    if [[ -d "$d" ]]; then
+      EXTRA_LIB_PATH="${EXTRA_LIB_PATH:+$EXTRA_LIB_PATH:}$d"
+    fi
+  done
+fi
 
 SEARCH_PATH="$PATH"
-for d in "${EXTRA_BIN_DIRS[@]}"; do
-  if [[ -d "$d" ]]; then
-    SEARCH_PATH="$d:$SEARCH_PATH"
-  fi
-done
+if [[ ${#EXTRA_BIN_DIRS[@]} -gt 0 ]]; then
+  for d in "${EXTRA_BIN_DIRS[@]}"; do
+    if [[ -d "$d" ]]; then
+      SEARCH_PATH="$d:$SEARCH_PATH"
+    fi
+  done
+fi
 
 echo "[install_deps] Platform: $PLAT"
 

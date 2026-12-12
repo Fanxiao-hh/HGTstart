@@ -97,7 +97,7 @@ def annotations(db, bucket):
             continue
         for path in folder.glob('*.annot'):
             raw = path.read_bytes(); digest = hashlib.sha256(raw).hexdigest()
-            for row in csv.reader(raw.decode().splitlines(), delimiter='\t'):
+            for row in csv.reader(raw.decode('utf-8', errors='replace').splitlines(), delimiter='\t'):
                 if len(row) < 2:
                     raise ValueError('Malformed subdb annotation: ' + str(path))
                 key = identifier(row[1])

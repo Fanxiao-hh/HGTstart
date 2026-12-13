@@ -133,6 +133,7 @@ typedef struct {
     StrMap tax_id_parent;     /* taxid -> parent taxid      */
     StrMap id_time;           /* taxid -> time string       */
     StrMap id_name;           /* taxid -> scientific name   */
+    StrMap name_id;           /* scientific_name -> taxid   */
     StrMap keynodes;          /* phylum/kingdom/superkingdom taxids (set) */
     StrMap abbreviation_name; /* abbrev -> full name         */
     StrMap name_abbreviation; /* full name -> abbrev         */

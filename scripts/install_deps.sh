@@ -61,6 +61,7 @@ if command -v make >/dev/null 2>&1 && (command -v cc >/dev/null 2>&1 || command 
   echo "[install_deps] Compiling nestedin13c from source..."
   make -C "$SRC_DIR" clean >/dev/null 2>&1 || true
   make -C "$SRC_DIR"
+  rm -f "$NATIVE_DIR/nestedin13c"
   cp "$SRC_DIR/nestedin13c" "$NATIVE_DIR/nestedin13c"
   chmod 0755 "$NATIVE_DIR/nestedin13c"
   make -C "$SRC_DIR" clean >/dev/null 2>&1 || true
@@ -89,17 +90,22 @@ find_in_path() {
 write_shim() {
   local name="$1"
   local target="$2"
+  local target_dir
+  target_dir="$(dirname "$target")"
   local shim="$VENDOR_PLAT/$name"
+  rm -f "$shim"
   if [[ -n "$EXTRA_LIB_PATH" ]]; then
     if [[ "$PLAT" == "mac" ]]; then
       cat > "$shim" <<EOF
 #!/bin/sh
+export PATH="$target_dir\${PATH:+:\$PATH}"
 export DYLD_LIBRARY_PATH="$EXTRA_LIB_PATH\${DYLD_LIBRARY_PATH:+:\$DYLD_LIBRARY_PATH}"
 exec "$target" "\$@"
 EOF
     else
       cat > "$shim" <<EOF
 #!/bin/sh
+export PATH="$target_dir\${PATH:+:\$PATH}"
 export LD_LIBRARY_PATH="$EXTRA_LIB_PATH\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 exec "$target" "\$@"
 EOF
@@ -107,6 +113,7 @@ EOF
   else
     cat > "$shim" <<EOF
 #!/bin/sh
+export PATH="$target_dir\${PATH:+:\$PATH}"
 exec "$target" "\$@"
 EOF
   fi

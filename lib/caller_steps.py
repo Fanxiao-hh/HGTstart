@@ -2967,8 +2967,11 @@ def step2_buildtree(args):
                         json.dump({'tips': {n: {'file': os.path.join(fd, n), 'label': defn_map[n]}
                                             for n in tips}, 'member_labels': [defn_map[n] for n in members]}, handle)
                     import runtime_bootstrap
-                    _, runtime = runtime_bootstrap.load(BASE_DIR)
-                    bt_cmd = [str(runtime['main Python']), '-I', *bt_cmd, '--joint-queries', joint_path]
+                    if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
+                        _, runtime = runtime_bootstrap.load(BASE_DIR)
+                        bt_cmd = [str(runtime['main Python']), '-I', *bt_cmd, '--joint-queries', joint_path]
+                    else:
+                        bt_cmd = [sys.executable, *bt_cmd, '--joint-queries', joint_path]
                 if gid in ex_batch_lookup:
                     batch_dir, token = ex_batch_lookup[gid]
                     bt_cmd += ['--batch-exdb-dir', batch_dir,

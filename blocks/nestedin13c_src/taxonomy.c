@@ -13,6 +13,7 @@ void tax_init(Taxonomy *t) {
     sm_init(&t->merged);
     sm_init(&t->id_time);
     sm_init(&t->id_name);
+    sm_init(&t->name_id);
     sm_init(&t->keynodes);
     sm_init(&t->abbreviation_name);
     sm_init(&t->name_abbreviation);
@@ -22,6 +23,7 @@ void tax_free(Taxonomy *t) {
     sm_free(&t->merged);
     sm_free(&t->id_time);
     sm_free(&t->id_name);
+    sm_free(&t->name_id);
     sm_free(&t->keynodes);
     sm_free(&t->abbreviation_name);
     sm_free(&t->name_abbreviation);
@@ -110,7 +112,13 @@ void tax_load_names(Taxonomy *t, const char *path) {
         char **id = split_tab(line, &n);
         if (n >= 7) {
             if (str_contains(id[6], "scientific name")) {
-                sm_put_owned(&t->id_name, trim_copy(id[0]), trim_copy(id[2]));
+                char *tid_c = trim_copy(id[0]);
+                char *nm_c = trim_copy(id[2]);
+                char *nm_u = replace_char(nm_c, ' ', '_');
+                if (!sm_contains(&t->name_id, nm_u))
+                    sm_put(&t->name_id, nm_u, tid_c);
+                free(nm_u);
+                sm_put_owned(&t->id_name, tid_c, nm_c);
             }
         }
         for (int i = 0; i < n; i++)

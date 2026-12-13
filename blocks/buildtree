@@ -1597,7 +1597,22 @@ def run_alignment_chain(fa, base, aligner, threads):
     #    (synthetic simulated proteins are e.g. 3100 aa and must survive mafft).
     nseq_in = count_seqs(fa)
     if aligner == 'auto':
-        aligner = 'muscle' if nseq_in < 100 else ('mafft' if nseq_in < 500 else 'famsa')
+        max_len = 0
+        cur_len = 0
+        with open(fa) as _fin:
+            for _ln in _fin:
+                if _ln.startswith('>'):
+                    if cur_len > max_len:
+                        max_len = cur_len
+                    cur_len = 0
+                else:
+                    cur_len += len(_ln.strip())
+            if cur_len > max_len:
+                max_len = cur_len
+        if max_len > 3000:
+            aligner = 'mafft' if nseq_in < 500 else 'famsa'
+        else:
+            aligner = 'muscle' if nseq_in < 100 else ('mafft' if nseq_in < 500 else 'famsa')
     MAX_ALIGN_SEQ = 3000 if aligner == 'muscle' else 100000
 
     # 1. Clean fasta: --\S+-- → -, remove *; drop overly-long sequences

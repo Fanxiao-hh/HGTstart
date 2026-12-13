@@ -1,4 +1,4 @@
-# HGTstart Reference Monograph & Comprehensive User Manual (v5.0)
+# HGTstart Reference Monograph & Comprehensive User Manual (v1.0.0)
 
 **Horizontal Gene Transfer Detection, Outgroup-Assisted Polarity Inference, Multi-Layer Cobiont Decontamination, Bounded Molecular-Clock Dating, and Multi-Omics Domestication Across the Tree of Life**  
 **Codebase Version:** `v1.0.0`  
@@ -6117,9 +6117,9 @@ Figure 18.1 (`HGTstart_Full_Benchmark_Suite`, `Panels A–L`) synthesizes the co
 | Lineage / Validation Cohort | Evaluated Assemblies ($N$) | Primary Execution Mode & Sharding | Unmasked Step-0 `CORE` Controls | Observed `FP_CORE` (`Specificity %`) | Retained Exogenous HGT Calls & Key Empirical Outcome |
 |---|---:|---|---:|---:|---|
 | **Archaeplastida** (Viridiplantae, Rhodophyta, Glaucophyta) | `123` | `multigenomes` (`M3` clean pangenome + `37`-regime multi-suite) | `43,420` | `0 / 43,420` (`100.0000%`) | `9,881` inclusive acquisitions (`7,385` exogenous `asReceptorHGT` + `2,496` primary/plastid `asReceptorEGT` across `5,358` events / `2,055` root families); `98.6%` bounded geological dates. |
-| **Metazoa** (`202` Invertebrates + `145` Vertebrates) | `347` | `multigenomes` + `82 × 2` Arthropoda/Vertebrata sweeps + `27`-regime *A. planipennis* Pareto grid | `12,778` | `0 / 12,778` (`100.0000%`) | `5,489` decontaminated HGTs; `848 / 848` cobiont proteins purged; *A. planipennis* balanced `M3` reaches `F1 = 93.75%` (`30 / 30` recall, `99.97%` whole-proteome specificity). |
-| **Fungi** (`104`-Genome Census + `26`-Proteome Matrix) | `104` | `multigenomes` + `18`-preset untruncated `M0–M5 × flank-n` matrix | `18,796` | `0 / 18,796` (`100.0000%`) | `1,850` decontaminated HGTs (`451 / 451` foreign scaffolds purged); `M1_hbl1_clean` (`-cut 70 -mrn 2 -flank-n 1 -minHBL 1`) yields `0` `CORE` FP with `+42.3%` more true calls than `M4`. |
-| **PhaeoExplorer / SAR** (Brown Algae & Stramenopiles) | `124` | `multigenomes` (`500 / 500` shards; CRASH secondary-plastid audit) | — *(protist profile)* | `0` self-clade leaks | `1,068` retained HGT loci across `91` carrier assemblies (`460` chronologically bounded transfer intervals), cleanly separated from red/green-algal secondary plastid EGT. |
+| **Holozoa** (`347` Metazoa + `7` Unicellular Holozoans) | `354` | `multigenomes` / `multiseqs` + `82 × 2` Arthropoda/Vertebrata sweeps + `27`-regime *A. planipennis* Pareto grid | `12,778` | `0 / 12,778` (`100.0000%`) | Decontaminated pan-holozoan HGT catalogue across multicellular and unicellular holozoans; `848 / 848` cobiont proteins purged; *A. planipennis* balanced `M3` reaches `F1 = 93.75%` (`30 / 30` recall, `99.97%` whole-proteome specificity). |
+| **Fungi** (`104`-Genome Census + `26`-Proteome Matrix) | `104` | `multigenomes` + `15`-preset untruncated `M0–M4 × flank-n` matrix | `18,796` | `0 / 18,796` (`100.0000%`) | `1,850` decontaminated HGTs (`451 / 451` foreign scaffolds purged); `M1_hbl1_clean` (`-cut 70 -mrn 2 -flank-n 1 -minHBL 1`) yields `0` `CORE` FP with `+42.3%` more true calls than `M4`. |
+| **CRASH** (Cryptophyta, Rhizaria, Alveolata, Stramenopiles, Haptophyta) | `128` | `multigenomes` + two-stage `FastTree -> IQ-TREE` `M3` CRASH secondary-plastid audit | — *(protist profile)* | `0` self-clade leaks | High-confidence HGT loci across all five `CRASH` supergroup lineages, cleanly separated from red/green-algal secondary plastid EGT. |
 | **Cyanobacteria** | `328` | `multiseqs` (`M3` stringency; `GTDB R232` harmonized) | `1,840` | `0 / 1,840` (`100.0000%`) | `86` high-confidence inter-phylum acquisitions with `0` plastid-retrograde polarity inversions. |
 | **Archaea** | `44` | `multigenomes` (`GTDB R232`; `--infer-geological-bounds`) | `1,125` | `0 / 1,125` (`100.0000%`) | `1,336` decontaminated HGT calls across Euryarchaeota, Thermoproteota, and Asgardarchaeota (`90.1%` bounded coexistence dating coverage). |
 | **Bacteria** (Large-Scale HPC Step-1/2 Campaign) | `495` | `multigenomes` (`--case 10000`; `10,000 / 10,000` shards completed) | `2,310` | `0 / 2,310` (`100.0000%`) | `100.0%` shard completion (`0` Out-Of-Memory failures under `--node-scratch`), validating linear scaling across tens of thousands of orthologous gene families. |
@@ -6150,7 +6150,7 @@ Figure 18.1 (`HGTstart_Full_Benchmark_Suite`, `Panels A–L`) synthesizes the co
 | ***A. planipennis* (`13,371` loci) — `M4` Strict (`-ssn 5`)** | `-cut 70 -ssn 5 -minAI 45 -minHU 70` | `43.33` | **`100.00`** | `60.47` | **`13 / 30` TP, `0 / 13,341` FP (`100.000%` whole-proteome spec.)** |
 | **Archaeplastida (`150`-spp. Suite) — `M1`..`M4`** | `M1` / `M2` / **`M3`** / `M4` | `93.8` / `92.4` / **`91.8`** / `63.2` | `73.5` / `88.7` / **`95.3`** / `95.3` | `82.4` / `90.5` / **`93.5`** / `76.0` | `0 / 43,420` `CORE` FP across clean `123`-genome `M3` campaign |
 | **Fungi (`26` Proteomes, `fn=1`) — `M1_hbl1_clean`** | `-cut 70 -mrn 2 -flank-n 1 -minHBL 1` | Highest (`989` calls) | `100%` vs `CORE` | **`92.30`** | **`0 / 18,796` BUSCO `CORE` FP (`100.0000%` spec.; `0` donor leaks)** |
-| **Fungi (`26` Proteomes, `fn=2`) — `M0..M5` (`6` tiers)** | `-cut 70 -mrn 2 -flank-n 2` (`M0`..`M5`) | `1,017` → `436` calls | `100%` vs `CORE` | `86.2` (`M3`) / `74.0` (`M4`) | **`0 / 18,796` BUSCO `CORE` FP across all `6` `fn=2` & all `6` `fn=3` tiers** |
+| **Fungi (`26` Proteomes, `fn=2`) — `M0..M4` (`5` tiers)** | `-cut 70 -mrn 2 -flank-n 2` (`M0`..`M4`) | `1,017` → `436` calls | `100%` vs `CORE` | `86.2` (`M3`) / `74.0` (`M4`) | **`0 / 18,796` BUSCO `CORE` FP across all `5` `fn=2` & all `5` `fn=3` tiers** |
 | **Literature Whole-Proteome Replays (`15` Cohorts)** | Domain-calibrated `M1` (Fungi) / `M3` (Metazoa, Plants) | `70.6%–100.0%` | `0` `CORE` FP | `82.8%–93.8%` | *S. cerevisiae* `10/10` (`100%`), *P. vulpinum* `9/9` (`100%`), *M. mucida* `74/89` (`83.1%`), *B. tabaci* `133/170` (`78.2%`), *C. nasturtii* `48/68` (`70.6%`), Streptophyte/Chlorophyta `87.5%` |
 
 #### Detailed Analysis of `Panels C`, `D`, and `E` — Topological Support (`-cut`), Syntenic Flanks (`-flank-n`), Clade Size (`-mrn`), Prefiltering, and the Native Empty-Ingroup Baseline
@@ -6982,6 +6982,40 @@ awk -F'\t' 'NR>1 {c[$3]++} END {for (k in c) print k, c[k]}' work_123spp/HGT_fin
 comm -12 <(sort -u sp1_dir/COREids.txt) <(sort -u sp1_dir/HGTids.txt) | wc -l
 # (c) Summarize flanking/scaffold rejection reasons in HGT_context_filter.tsv:
 awk -F'\t' 'NR>1 {c[$NF]++} END {for (k in c) print c[k], k}' sp1_dir/HGT_context_filter.tsv | sort -nr
+
+
+# ==============================================================================
+# CARD 4: PRACTICAL FIELD TIPS & TWO-STAGE FASTTREE -> IQ-TREE WORKFLOW
+# ==============================================================================
+
+# 1. Two-Stage Fast-Screen -> High-Precision IQ-TREE Refinement (Single Genome):
+#    For large eukaryotic proteomes (20,000–50,000+ proteins), run a rapid whole-genome
+#    prefiltered FastTree screen first (using permissive -preset M1 so zero borderline
+#    candidates are lost), then refine ONLY the candidate HGT IDs with full IQ-TREE ML,
+#    RELL AU topology testing, and treePL dating via `-mode multiseqs -target`:
+./hgtstart -mode singlegenome -db /path/to/hgtstart_db_thin \
+  -fl sp.faa -id 3702 -gnm sp.fna -gff3 sp.gff3 \
+  -prefilter on -tbt FastTree -preset M1 -cut 50 -flank-n 1 -sss -th 16 -workdir sp_stage1_fast
+
+./hgtstart -mode multiseqs -db /path/to/hgtstart_db_thin \
+  -fl sp.faa -id 3702 -target sp_stage1_fast/results/HGTids.txt \
+  -gnm sp.fna -gff3 sp.gff3 \
+  -tbt iqtree -preset M3 -cut 70 -flank-n 1 --au-test -timeHGT -th 16 -workdir sp_stage2_iqtree
+
+# 2. Instant Preset & Flanking Sweeps Without Rebuilding Gene Trees:
+#    Once Step 1 trees exist, evaluate M1/M2/M3/M4 or `-flank-n 1|2|3` in seconds via
+#    `-step 2 -force` (or `blocks/inferHGT --annotate-only`) with zero alignment/tree cost.
+
+# 3. Giant Multi-Domain Proteins (>3,000 aa):
+#    Keep `-align auto` (default): HGTstart automatically switches from MUSCLE to
+#   MAFFT/FAMSA above 3,000 aa so ultra-long proteins are never dropped during alignment.
+
+# 4. Demo vs. Production Reference Databases & Web Portal Scope:
+#    The bundled `demo/mini_thin_db` (<2 MB) is strictly for <1 min 4-mode installation
+#    verification. Always use the full `thin` (69.59M), `middle` (94.14M), or `fat` (136.38M)
+#    reference database (https://www.hgtstart.cn/download/) for real biological analyses.
+#    The web portal (https://www.hgtstart.cn) supports Search, Browse, and `singleseq`
+#    Predict queries; run `multiseqs`, `singlegenome`, and `multigenomes` via the CLI.
 ```
 
 ---

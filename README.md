@@ -114,7 +114,7 @@ Expected verified output (in ~30–60 seconds on 2 cores):
 
 Outputs are written to `example/example_out/results/` (`HGT_final_info.txt`, `HGTids.txt`, interactive `HGT_report.html`, and `reportdir/` vector plots). *(The identical verification script is also available at `bash demo/run_demo.sh`.)*
 
-> **Need full parameter details, database tier guides, or HPC sharding instructions?** Please refer to the **[User Manual (Markdown)](docs/USER_MANUAL.md)** or **[User Manual Monograph (PDF)](docs/HGTstart_User_Manual_v5.0_Monograph.pdf)**.
+> **Need full parameter details, database tier guides, or HPC sharding instructions?** Please refer to the **[User Manual (Markdown)](docs/USER_MANUAL.md)** or **[User Manual Monograph (PDF)](docs/HGTstart_User_Manual_v1.0.0_Monograph.pdf)**.
 
 ---
 
@@ -158,8 +158,8 @@ All 4 callers (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) and sta
 | Preset | Default Thresholds | Dual-Scope (`-dual-scope`) | Recommended Domain / Use Case |
 |---|---|---|---|
 | **`M1`** (`M1_hbl1_clean`) | `minAI=0`, `minHU=0`, `minHBL=1`, `minCH=0` | `auto` | **Patristic branch-length discovery**: optimal for **Fungi** (`0/18,796` CORE FP, `+42.3%` recall over `M4`) and ancient Paleozoic/Neoproterozoic transfers (`> 500 Mya`) where `AI` has decayed |
-| **`M2`** (`M2_hu20_ch50`) | `minAI=0`, `minHU=20`, `minHBL=0`, `minCH=50` | `auto` | **Consensus bitscore gated**: sensitive discovery for **Metazoa** and **Protists/SAR** with large multi-domain proteins (`E = 0` saturation-immune) |
-| **`M3`** (`M3_ai10_hu25`) | `minAI=10`, `minHU=25`, `minHBL=0`, `minCH=0` | `auto` (Cohort-LCA enabled on multi-species cohorts) | **Recommended cross-kingdom Pareto default**: **Plants**, **Animals**, and **Prokaryotes**; automatically adds a Cohort-LCA Scope-2 pass on multi-species cohorts (`N >= 2` within one major kingdom/domain) to recover ancient pan-clade HGTs while strictly excluding Step-0 `CORE` genes |
+| **`M2`** (`M2_hu20_ch50`) | `minAI=0`, `minHU=20`, `minHBL=0`, `minCH=50` | `auto` | **Consensus bitscore gated**: sensitive discovery for **Holozoa** (`Metazoa` + unicellular holozoans) and **CRASH / protists** with large multi-domain proteins (`E = 0` saturation-immune; `-align auto` switches from `MUSCLE` to `MAFFT`/`FAMSA` above `3,000 aa`) |
+| **`M3`** (`M3_ai10_hu25`) | `minAI=10`, `minHU=25`, `minHBL=0`, `minCH=0` | `auto` (Cohort-LCA enabled on multi-species cohorts) | **Recommended cross-kingdom Pareto default**: **Archaeplastida**, **Holozoa**, **CRASH**, and **Prokaryotes** (`Archaea` & `Bacteria`); automatically adds a Cohort-LCA Scope-2 pass on multi-species cohorts (`N >= 2` within one major kingdom/domain) to recover ancient pan-clade HGTs while strictly excluding Step-0 `CORE` genes |
 | **`M4`** (`M4_wave_strict`) | `minAI=45`, `minHU=70`, `minHBL=1`, `minCH=80` | `off` | **Ultra-conservative recent-transfer gate**: highest-precision candidate prioritization for recent Cenozoic/Mesozoic transfers, wet-lab validation, or draft assemblies lacking synteny |
 
 ---
@@ -181,13 +181,56 @@ All 4 callers (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) and sta
 #    (tip: add `-prefilter on` to bypass pure Step-0 CORE queries & prune non-candidate vertical trees upfront)
 ./hgtstart -mode singlegenome -db /path/to/hgtstart_db_thin \
   -fl proteome.faa -id 3702 -gnm genome.fna -gff3 genes.gff3 \
-  -preset M3 -cut 70 -flank-n 1 -timeHGT -au-test -th 8 -workdir out_singlegenome
+  -preset M3 -cut 70 -flank-n 1 -timeHGT --au-test -th 8 -workdir out_singlegenome
 
 # 4. Multi-genome comparative scan (Dual-Scope Cohort-LCA M3 enabled automatically under -preset M3)
 ./hgtstart -mode multigenomes -db /path/to/hgtstart_db_thin \
   -fl spA.faa,spB.faa -id 3702,3055 -gnm spA.fna,spB.fna -gff3 spA.gff3,spB.gff3 \
   -preset M3 -cut 70 -flank-n 1 -th 8 -workdir out_multigenomes
 ```
+
+---
+
+## Practical Field Tips & Recommended Workflows
+
+1. **Two-Stage Fast-Screen → High-Precision `IQ-TREE` Refinement (Recommended for Large Eukaryotic Genomes):**
+   When scanning a large proteome (`20,000–50,000+` proteins), building full `IQ-TREE` UFBoot phylogenies for every vertical background gene is unnecessary. Instead, run a **rapid whole-genome `FastTree` prefilter pass** first, then refine only the candidate HGT gene list with **`-mode multiseqs` + `-tbt iqtree`** (plus optional `--au-test` and `-timeHGT`):
+   ```bash
+   # Stage 1: Fast whole-genome prefiltered screen with FastTree (minutes on 16–32 cores)
+   ./hgtstart -mode singlegenome -db /path/to/hgtstart_db_thin \
+     -fl proteome.faa -id 3702 -gnm genome.fna -gff3 genes.gff3 \
+     -prefilter on -tbt FastTree -preset M1 -cut 50 -flank-n 1 \
+     -th 16 -workdir sp_stage1_fasttree
+
+   # Stage 2: High-precision IQ-TREE ML + AU test + treePL dating on candidate HGT IDs only
+   ./hgtstart -mode multiseqs -db /path/to/hgtstart_db_thin \
+     -fl proteome.faa -id 3702 -target sp_stage1_fasttree/results/HGTids.txt \
+     -gnm genome.fna -gff3 genes.gff3 \
+     -tbt iqtree -preset M3 -cut 70 -flank-n 1 --au-test -timeHGT \
+     -th 16 -workdir sp_stage2_iqtree
+   ```
+   *(Tip: Using a permissive gate such as `-preset M1` in Stage 1 ensures zero borderline candidates are dropped before `IQ-TREE` topology and support evaluation in Stage 2.)*
+
+2. **Multi-Node HPC Cluster Sharding (`--case N` + `--case-id 1..N`):**
+   Scale `singlegenome`, `multiseqs`, or `multigenomes` across hundreds or thousands of cluster cores via three deterministic SLURM/LSF array checkpoints:
+   ```bash
+   # Checkpoint 0: Prepare OMAmer HOGs, BUSCO CORE, and partition families into 128 cases
+   ./hgtstart -mode singlegenome ... -step 0 --case 128 -th 32 -workdir sp_hpc
+
+   # Checkpoint 1: Submit 128 parallel array tasks (e.g. SLURM --array=1-128, 8 cores each = 1,024 cores)
+   ./hgtstart -mode singlegenome ... -step 1 --case 128 --case-id ${SLURM_ARRAY_TASK_ID} -th 4 -pj 2 -sss -workdir sp_hpc
+
+   # Checkpoint 2: Global direction inference, flanking decontamination, dating, and cleanup
+   ./hgtstart -mode singlegenome ... -step 2 --case 128 -th 32 --finalize -workdir sp_hpc
+   ```
+   Add `-sss` (reclaim intermediate alignment scratch after each family completes) and `--node-scratch` (stage ephemeral pools in node-local `/tmp` or `$TMPDIR`) on shared Lustre/GPFS filesystems.
+
+3. **Instant Threshold & Preset Sweeps Without Rebuilding Gene Trees:**
+   Once Step 1 trees are built, re-evaluating alternative presets (`-preset M1|M2|M3|M4`) or flanking requirements (`-flank-n 1|2|3`) requires **no homology search or tree reconstruction**—re-run `-step 2 -force` (or `blocks/inferHGT --annotate-only`) to generate updated callsets in seconds.
+
+4. **Demo vs. Production Databases & Web Portal Scope:**
+   - The bundled `demo/` (`example/`) micro-database (`mini_thin_db`, `< 2 MB`) verifies all four execution modes (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) online or offline in `< 1 minute`. **For real biological discoveries, always use the full `thin` (`69.59M`), `middle` (`94.14M`), or `fat` (`136.38M`) reference database** from `https://www.hgtstart.cn/download/`.
+   - The web portal (**[https://www.hgtstart.cn](https://www.hgtstart.cn)**) provides interactive **Search**, **Browse**, and **Predict (`singleseq` mode only)** services with one-click demo testing; use the command-line `hgtstart` package for `multiseqs`, `singlegenome`, and `multigenomes` workloads.
 
 ### Running the Test Suite
 

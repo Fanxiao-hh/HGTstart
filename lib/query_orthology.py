@@ -17,11 +17,16 @@ def database_info(args, rows):
     db = Path(getattr(args, 'omamer_db', None) or Path(args.db) / 'routinedatabase/oma/omamerdb.h5')
     release = None
     if db.is_file():
-        _, runtime = runtime_bootstrap.load(PACKAGE)
+        if runtime_bootstrap.has_bundled_runtime(PACKAGE):
+            _, runtime = runtime_bootstrap.load(PACKAGE)
+            oma_py = runtime['OMAmer Python']
+        else:
+            import sys
+            oma_py = sys.executable
         code = ("import sys,tables; f=tables.open_file(sys.argv[1]); "
                 "v=getattr(f.root._v_attrs,'oma_version',''); "
                 "print(v.decode() if isinstance(v,bytes) else v); f.close()")
-        release = subprocess.check_output([runtime['OMAmer Python'], '-c', code, db], text=True).strip()
+        release = subprocess.check_output([oma_py, '-c', code, db], text=True).strip()
     wanted = {r[0] for r in rows if len(r) < 10 or r[9] == 'TARGET'}
     residues = 0
     selected = False
@@ -62,12 +67,22 @@ def case_plan(args, gids, families, rows, state, scratch, dbsize, lock_fds=(), p
     folder = scratch / 'query-orthology'
     folder.mkdir()
     path = folder / 'input.json'
-    _, runtime = runtime_bootstrap.load(PACKAGE)
+    if runtime_bootstrap.has_bundled_runtime(PACKAGE):
+        _, runtime = runtime_bootstrap.load(PACKAGE)
+        mmseqs_bin = str(runtime['mmseqs']) if policy else None
+        diamond_bin = str(runtime['diamond'])
+        bmg_cmd = [runtime['BUSCO Python'], '-I', '-S', PACKAGE/'lib/query_bmg.py', path]
+    else:
+        import sys
+        from vendor_tools import find_tool
+        mmseqs_bin = str(find_tool('mmseqs', root=PACKAGE)) if policy else None
+        diamond_bin = str(find_tool('diamond', root=PACKAGE))
+        bmg_cmd = [sys.executable, str(PACKAGE/'lib/query_bmg.py'), str(path)]
     path.write_text(json.dumps({'families': pending, 'files': str(state/'prepared/filesdir'),
-                                'representative_policy': policy, 'lock_fds': lock_fds, 'mmseqs': str(runtime['mmseqs']) if policy else None, 'diamond': str(runtime['diamond']), 'dbsize': dbsize, 'threads': args.th * args.pj}))
+                                'representative_policy': policy, 'lock_fds': lock_fds, 'mmseqs': mmseqs_bin, 'diamond': diamond_bin, 'dbsize': dbsize, 'threads': args.th * args.pj}))
     env = os.environ.copy()
     env.update(OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
-    subprocess.run([runtime['BUSCO Python'], '-I', '-S', PACKAGE/'lib/query_bmg.py', path],
+    subprocess.run(bmg_cmd,
                    check=True, env=env, pass_fds=lock_fds)
     for gid, members in pending.items():
         result = json.loads((folder / (str(gid) + '.json')).read_text())

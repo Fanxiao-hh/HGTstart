@@ -558,6 +558,34 @@ int tax_path(const Taxonomy *t, const char *label, StrVec *p) {
     memcpy(buf, id, n);
     buf[n] = 0;
     id = tax_canonical(t, buf);
+    if (!id) {
+        /* Fallback for retired NCBI delnodes.dmp taxids on taxonomy-prefixed leaves
+           (<Kingdom>--<Phylum>--<Species>...@@<delnode>): resolve Phylum or Kingdom name. */
+        const char *d1 = strstr(label, "--");
+        const char *d2 = d1 ? strstr(d1 + 2, "--") : NULL;
+        if (d1 && d2 && d2 > d1 + 2 && (size_t)(d2 - (d1 + 2)) < sizeof(buf)) {
+            char pbuf[64];
+            size_t plen = (size_t)(d2 - (d1 + 2));
+            memcpy(pbuf, d1 + 2, plen);
+            pbuf[plen] = 0;
+            const char *ptid = sm_get(&t->name_id, pbuf);
+            if (ptid)
+                id = tax_canonical(t, ptid);
+        }
+        if (!id && d1 && (size_t)(d1 - label) < sizeof(buf)) {
+            char kbuf[64];
+            size_t klen = (size_t)(d1 - label);
+            memcpy(kbuf, label, klen);
+            kbuf[klen] = 0;
+            const char *dot = strrchr(kbuf, '.');
+            const char *klook = dot ? dot + 1 : kbuf;
+            if (!strcmp(klook, "Chromalveolate"))
+                klook = "Sar";
+            const char *ktid = sm_get(&t->name_id, klook);
+            if (ktid)
+                id = tax_canonical(t, ktid);
+        }
+    }
     for (int k = 0; id && k < 256; k++) {
         if (sv_contains(p, id))
             return 0;
@@ -879,8 +907,12 @@ int phy_direction(Phylo *t, Taxonomy *tax, const char *query, const StrVec *part
         StrVec path;
         sv_init(&path);
         const char *tip_lbl = t->nodes[t->tips[i]].label;
-        if (!tax_path(tax, tip_lbl, &path))
-            valid = 0;
+        int in_query_tip = !strcmp(tip_lbl, query) || sv_contains(host, tip_lbl);
+        int in_partner_tip = sv_contains(partner, tip_lbl);
+        if (!tax_path(tax, tip_lbl, &path)) {
+            if (in_query_tip || in_partner_tip || !exact_audit)
+                valid = 0;
+        }
         in_q_clade[i] = sv_contains(&path, q);
         in_p_clade[i] = sv_contains(&path, p);
         in_qp_clade[i] = strcmp(qp_lca, "NA") ? sv_contains(&path, qp_lca) : 1;

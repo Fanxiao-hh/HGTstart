@@ -1942,8 +1942,11 @@ def run_hgt_filter(workpath: str, hgtpath: str,
         return 'hit'
 
     def _flank_winners(genes):
-        score = max(round2_hits[gene][0] for gene in genes)
-        taxa = {tid for gene in genes if round2_hits[gene][0] == score for tid in round2_hits[gene][1]}
+        valid = [gene for gene in genes if gene in round2_hits]
+        if not valid:
+            return set()
+        score = max(round2_hits[gene][0] for gene in valid)
+        taxa = {tid for gene in valid if round2_hits[gene][0] == score for tid in round2_hits[gene][1]}
         return taxa
 
     def _resolve_frontier(frontier):

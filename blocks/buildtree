@@ -1790,12 +1790,37 @@ def run_tree(phy_file, out, tool, threads):
             shutil.move(src, out)
     else:
         fasttree = find_tool('FastTree')
-        # -slownni intentionally omitted: slow NNI is ~200x slower on >100-seq
-        # trees (27 min vs 7.6 s for 249 seqs) for only marginal topology
-        # refinement; -spr 4 already does the main SPR topology search that
-        # nestedIn13's clade placement needs.
-        run([fasttree, '-quiet', '-nopr', '-lg', '-spr', '4', '-mlacc', '2',
-             '-out', out, phy_file])
+        # Convert relaxed PHYLIP to 80-char wrapped FASTA before invoking FastTree:
+        # FastTree's C PHYLIP parser uses a fixed 5,000-byte line buffer and aborts with
+        # "No sequence in phylip line ..." when trimmed alignments exceed ~4,950 columns,
+        # whereas FastTree's multi-line FASTA parser accepts arbitrary alignment widths.
+        ft_fa = phy_file + '.ft.fa'
+        records = []
+        with open(phy_file) as fh:
+            next(fh, None)
+            for line in fh:
+                parts = line.strip().split(None, 1)
+                if len(parts) == 2:
+                    nm, sq = parts[0], parts[1].replace(' ', '')
+                    if sq and any(ch not in '-?*' for ch in sq):
+                        records.append((nm, sq))
+        if len(records) < 3:
+            print('[buildtree] WARN: %d non-gap sequences (< 3) in %s; skipping tree'
+                  % (len(records), phy_file), file=sys.stderr)
+            return None
+        with open(ft_fa, 'w') as out_fh:
+            for nm, sq in records:
+                out_fh.write('>' + nm + '\n')
+                for idx in range(0, len(sq), 80):
+                    out_fh.write(sq[idx:idx + 80] + '\n')
+        try:
+            run([fasttree, '-quiet', '-nopr', '-lg', '-spr', '4', '-mlacc', '2',
+                 '-out', out, ft_fa])
+        finally:
+            try:
+                os.remove(ft_fa)
+            except OSError:
+                pass
     # @@ → -- (tree file; Java relies on @@ to identify taxid)
     with open(out) as f:
         content = f.read()

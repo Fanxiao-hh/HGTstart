@@ -50,8 +50,7 @@ from fixformat import ensure_standard, expand_list_files  # re-exported for the 
 from genomic_context import read_merged_gene_locations, coding_flank_proteins, FLANK_LOCUS_POLICY
 from hgt_context_filter import positive_flank_n
 def auto_cores():
-    """每节点资源自动检测 (Fan Laoshi 2026-11): LSF/SLURM/PBS 环境变量优先,
-    否则本机 CPU 数。供 -th -1 与 --max-slots -1 使用 (在计算节点运行时解析)。"""
+    """Resolve -th -1 and --max-slots -1 from the LSF, Slurm or PBS allocation, falling back to the local CPU count."""
     for env in ("SLURM_CPUS_PER_TASK", "LSB_DJOB_NUMPROC", "PBS_NUM_PPN"):
         v = os.environ.get(env)
         if v:
@@ -305,13 +304,7 @@ def rerun_command(args, case_id):
 
 
 def write_missing_commands(workdir, step, missing, commands=None, args=None):
-    """缺案例清单 (用户点名 2026-11-17): 前一步未 DONE 的 case 全量清单 + 逐条
-    可执行重跑命令。落盘到 .progress/stepN/missing_commands.sh (3 行头 + 每行一条
-    命令, 与 case_commands 分片格式一致, 可直接批量重跑), 并向 stdout 打印编号清单。
-
-    commands=None 时用 rerun_command(args, cid) 重建每个 case 的完整命令。
-    四个 mode 共用: 分片案例重跑命令由 mode_tag/--case/argv 重建, 与谁调用无关。
-    """
+    """Write the IDs and rerun commands for every incomplete case in the previous step."""
     folder = os.path.join(workdir, '.progress', 'step%d' % step)
     os.makedirs(folder, exist_ok=True)
     if commands is None:
@@ -342,7 +335,7 @@ def mark_case_start(workdir, step, case_id, command=''):
 
 
 def mark_case_done(workdir, step, case_id):
-    """Record a case as DONE; 最后一个案例完成后自动落盘 STEP_COMPLETE.json."""
+    """Record case completion and write STEP_COMPLETE.json when the last case finishes."""
     f = progress_status_file(workdir, step, case_id)
     os.makedirs(os.path.dirname(f), exist_ok=True)
     with open(f, 'w') as o:
@@ -350,7 +343,7 @@ def mark_case_done(workdir, step, case_id):
     try:
         write_step_complete_summary(workdir, step)
     except OSError:
-        pass  # 汇总落盘失败绝不影响案例 DONE 本身
+        pass  # A summary write failure must not invalidate a completed case.
 
 
 def mark_case_failed(workdir, step, case_id, command='', err_tail=''):
@@ -418,8 +411,7 @@ def step_case_count(workdir, step):
 
 
 def _step_total(workdir, step):
-    """整步完成判定的 total: manifest 里该步分片 stage 的 case_n 优先
-    (与 require_previous 同标准), 否则回退 .progress 实际 case 文件数。"""
+    """Read the expected case count from the stage manifest, falling back to the progress directory."""
     manifest_path = os.path.join(workdir, 'case_commands', 'manifest.json')
     try:
         if os.path.isfile(manifest_path):
@@ -434,8 +426,7 @@ def _step_total(workdir, step):
 
 
 def step_complete_summary(workdir, step):
-    """整步完成判定 (统一接口, 2026-11-17): 分片步全部 case 收据 DONE 才算完成;
-    非分片 (step4/5 或单节点 'all' 标记) 看 all。返回 (done, total, missing)。"""
+    """Return (done, total, missing) using DONE receipts for all shards or the single all marker."""
     folder = os.path.join(workdir, '.progress', 'step%d' % step)
     all_marker = os.path.join(folder, 'all')
     try:
@@ -446,7 +437,7 @@ def step_complete_summary(workdir, step):
     if all_ok:
         return 1, 1, []
     if step in (4, 5):
-        # 非分片步: 未完成时恒为 0/1, missing=['all'] (与旧 check-step 语义一致)
+        # Unsharded steps use a single marker named all.
         return 0, 1, ['all']
     total = _step_total(workdir, step)
     done = 0
@@ -465,8 +456,7 @@ def step_complete_summary(workdir, step):
 
 
 def write_step_complete_summary(workdir, step):
-    """最后一个案例完成后落盘 .progress/stepN/STEP_COMPLETE.json (用户可见的
-    "整步完成"文件, 含时间戳); 未完成时不写。返回路径或 None。"""
+    """Write a timestamped STEP_COMPLETE.json only when the step is complete. Return its path or None."""
     done, total, missing = step_complete_summary(workdir, step)
     if not total or missing:
         return None
@@ -695,13 +685,7 @@ def write_qid(qid, rows):
 
 
 def refresh_round1_qid_receipts(args):
-    """step2 盖章 (stamp_qid_reps) 改写 Query_sequences_id.txt 后, 同步刷新
-    逐案例 round1 receipt 的 query_annotations_sha256 + fingerprint.
-
-    否则 step2/step3 拆开运行时, step3 新进程用磁盘文件的 sha256 比对
-    receipt 里 step1 时代的旧哈希, 报 "Query identities changed since Step2"
-    (2026-11-14 bug, 修复方案 A).
-    """
+    """Refresh the annotation hash and fingerprint in round 1 receipts after step 2 updates query IDs. This lets a new step 3 process verify the on-disk annotations."""
     import json as _json
     import fcntl as _fcntl
     batch_root = os.path.join(args.workdir, '.round1_ex_batches')
@@ -856,7 +840,7 @@ def write_qid_col8(qid, nid2rep):
 
     Column 8 is mmseqs' slot: a non-NA value means mmseqs ran and assigned this gene
     to the cluster whose representative is that nid — the on-disk evidence of the
-    grouping, exactly as Fan Laoshi specified (which --clust mode ran, whether mmseqs
+    grouping (which --clust mode ran, whether mmseqs
     ran, and the group membership). Returns the number of genes written.
     """
     rows = read_qid(qid)
@@ -1608,11 +1592,7 @@ def _cleanup_step3_case(args, case_id):
 
 
 def _active_engine(args):
-    """本运行实际使用的搜索引擎 (diamond|blastp|mmseqs|None=未知)。
-
-    None (如 -sst auto 且无法就地判定) 时 -sss 保守处理: 不登记任何引擎家族,
-    两套桶库都保留。
-    """
+    """Return the active engine or None. If the engine cannot be determined, preserve both index families during cleanup."""
     sst = str(getattr(args, 'sst', None) or 'mmseqs').lower()
     if sst in ('diamond', 'blastp', 'mmseqs'):
         return sst
@@ -1643,14 +1623,13 @@ def _record_step1_cleanup(args, batch_tblout, scan_faa, case_id, gids):
         paths = [batch_tblout + '.log'] + ([scan_faa] if case_id else [])
         entries = [storage_cleanup.target(args.workdir, path, proofs)
                    for path in paths if os.path.isfile(path)]
-        # -sss 增益计划·第三步: mmseqs 聚类中间物 (step0 --clust hog+mmseqs 写入,
-        # step1 建 scandb 时已消费完毕, groups.tsv 保留) 与"非活动引擎"的 mmseqs
-        # 桶库家族 (active != mmseqs 时才登记, 活动家族必须保留)。
+        # Register clustering intermediates only after step 1 has consumed them.
+        # Keep the active engine's bucket databases.
         active = _active_engine(args)
         for gid in gids:
             group_dir = os.path.join(args.workdir, 'groups', 'g%d' % gid)
-            # 5b: search_db.faa 的引擎索引族 (孤儿索引) — 先登记索引族再谈本体
-            # (本体保留: step2 的 -db 输入 + 两引擎 makedb 重建源, 见保留表)。
+            # Register orphaned indexes separately from search_db.faa.
+            # Both engines can rebuild indexes from the retained FASTA input.
             if os.path.isdir(group_dir):
                 for name in sorted(os.listdir(group_dir)):
                     if not name.startswith('search_db.faa.'):
@@ -1955,8 +1934,7 @@ def step1_buildhog(args):
     # aggregate; the merge step (next --step) assembles the global groups.tsv.
     if case_id:
         if not my_gids:
-            # 空案例 (-case 大于实际候选蛋白数): 视为合法完成, 明确写 DONE 收据,
-            # 否则 step23 的 require_previous 会因缺失标记永久卡死 (2026-11-13 bug).
+            # A case beyond the candidate count is empty but complete.
             print('[step1] case %d/%d: no groups assigned (empty case) -> DONE'
                   % (case_id, case_n))
             mark_case_done(args.workdir, 1, case_id)
@@ -1966,7 +1944,7 @@ def step1_buildhog(args):
         _cleanup_step1_hmmscan(args, batch_tblout, scan_faa, case_id)
         print('[step1] case %d/%d buildhog done (%d groups); global merge left to next step'
               % (case_id, case_n, len(my_gids)))
-    # 每 HOG 组: 三管线搜索 + 10x Pick → 序列池 → 组统一库 makedb → 立即删该组 scandb
+    # Pool selections within each HOG group before deduplication.
     if str(getattr(args, 'prefilter', 'off')).lower() in ('on', '1', 'true', 'yes') \
             and getattr(args, 'seqsearchtool', args.sst):
         try:
@@ -2370,7 +2348,7 @@ def _buildtree_cmd(args, rep_fa, scandb, subdb_dir, has_subdb, outdir,
     if os.path.isdir(pepdb):
         bt_cmd += ['-pepdb', pepdb]
     if round2_db:
-        # 两轮门禁管线: 第二轮模式 — 组统一库取代 MAIN/EX 搜索
+        # Round 2 uses the shared group database in place of MAIN and EX.
         bt_cmd += ['-round2-db', round2_db,
                    '-round2-faa', round2_db[:-5] if round2_db.endswith('.dmnd') else '']
     exdb = ex_families.search_dir(args.db)
@@ -2384,8 +2362,8 @@ def _buildtree_cmd(args, rep_fa, scandb, subdb_dir, has_subdb, outdir,
         bt_cmd.append('-sss')
     if is_flank:
         bt_cmd.append('--search-only')
-    # ---- prefilter 挂钩 (hU/AI/CHS 预筛): EX 搜索完成后、建树前由 buildtree 调用 ----
-    #      仅在 -prefilter on 且非 flanking(--search-only) 时启用
+    # The prefilter runs after EX search and before tree construction.
+    # Flank-only searches bypass this check.
     if not is_flank and not os.path.isfile(os.path.join(os.path.dirname(subdb_dir), 'round2', 'early-gates.json')) and str(getattr(args, 'prefilter', 'off')).lower() in ('on', '1', 'true', 'yes'):
         prefilter_root = getattr(args, 'prefilter_workdir', args.workdir)
         wname = os.path.basename(prefilter_root.rstrip('/')) or 'prefilter'
@@ -2395,7 +2373,7 @@ def _buildtree_cmd(args, rep_fa, scandb, subdb_dir, has_subdb, outdir,
                    '-pf-prefix', wname,
                    '-pf-db', pfdb,
                    '-pf-id', pfid]
-        # 桶大小表 (E/m 归一化): <exdb>/subdb/bucket_sizes.tsv, 由 prefilter_bucket_sizes 生成一次
+        # Read bucket residue counts for E/m normalization.
         if os.path.isdir(exdb):
             msize = os.path.join(exdb, 'subdb', 'bucket_sizes.tsv')
             if os.path.isfile(msize):
@@ -2699,10 +2677,9 @@ def step2_buildtree(args):
             print('[step2] case %d/%d: %d of %d subgroups'
                   % (case_id, case_n, len(my_gids), len(groups)))
 
-    # --skip-species (BUG-6): 物种级失败降级. 子串匹配 rep 名 (如 --skip-species
-    # Nosce 会跳过所有 rep 名含 "Nosce" 的 subgroup), 跳过的 subgroup 写入失败清单
-    # <workdir>/skipped_species.tsv, 本案例剩余物种继续正常跑; 若全部被跳过则
-    # 显式标记 DONE, 不阻塞 require_previous.
+    # --skip-species matches substrings in representative names.
+    # Record skipped representatives in skipped_species.tsv.
+    # Mark skipped cases complete so later steps can proceed.
     skip_species = [str(x) for x in (getattr(args, 'skip_species', None) or [])]
     if skip_species and my_gids:
         before = len(my_gids)
@@ -2718,7 +2695,7 @@ def step2_buildtree(args):
         if skipped:
             print('[step2] --skip-species (%s): %d subgroup(s) skipped, %d remaining'
                   % (','.join(skip_species), before - len(my_gids), len(my_gids)))
-            # 失败清单: 首行表头用 O_CREAT|O_EXCL 写一次, 后续追加 (多案例并发安全).
+            # Create the header once with O_CREAT | O_EXCL.
             report = os.path.join(args.workdir, 'skipped_species.tsv')
             try:
                 report_fd = os.open(report, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
@@ -2735,7 +2712,7 @@ def step2_buildtree(args):
             except OSError as e:
                 print('[step2] WARN: cannot write %s: %s' % (report, e), file=sys.stderr)
             if not my_gids and case_id:
-                # 该案例全部被跳过: 显式标记 DONE 避免 require_previous 卡死
+                # A fully skipped case must still publish its completion marker.
                 print('[step2] case %d/%d: all subgroups skipped -> DONE' % (case_id, case_n))
                 mark_case_done(args.workdir, 2, case_id)
                 return
@@ -3122,9 +3099,8 @@ def _completed_source_subdb_entries(args, groups, completed, entries):
         directory = os.path.join(args.workdir, 'groups', 'g%d' % src, 'subdb')
         if os.path.isdir(directory) and not os.path.islink(directory):
             result.append(storage_cleanup.target(args.workdir, directory, outputs))
-        # -sss 增益计划·第三步: 同一"全部消费者完成"门禁下, 登记 round2 池里
-        # "非活动引擎"的 mmseqs DB 家族文件 (此前 round2 家族既无模式也无收据)。
-        # 活动引擎家族与 search 证据必须保留 (换参数重跑 step2 的续跑基础)。
+        # Reclaim inactive engine indexes only after all consumers finish.
+        # Retain the active indexes and evidence for reruns.
         if active and active != 'mmseqs':
             round2_dir = os.path.join(args.workdir, 'groups', 'g%d' % src, 'round2')
             if os.path.isdir(round2_dir) and not os.path.islink(round2_dir):
@@ -3144,24 +3120,16 @@ def _completed_source_subdb_entries(args, groups, completed, entries):
 
 # ---------- step 3 ----------
 def _sss_step4(args):
-    """-sss step4 段 (增益计划第二步): collate 后回收 groups/ 检索证据与
-    timeHGT 每事件中间目录; --finalize 时再删 _run/ 归档与 .round1_ex_batches
-    缓存并写 .finalized 标记 (之后重跑 step1/2/3 给出可读错误)。
-
-    保留集 (重跑 step4/5 换参数所需): groups/groups.tsv、HGTids.txt、
-    HGT_final_info.txt、COREids.txt、filesdir/*.phy.txt 与 top-10 blast、
-    各物种 <stem>_dir/{treedir,blastdir,alignmentdir}、Compare/、case_commands/、
-    .progress/。
-    """
+    """Reclaim group evidence and dating intermediates after collation. Reserve irreversible cleanup for --finalize."""
     if not getattr(args, 'savestoragespace', False):
         return
     if not (os.path.isfile(os.path.join(args.workdir, '.merged.step3'))
             and os.path.isfile(os.path.join(args.workdir, 'HGT_final_info.txt'))):
-        print('[step4] -sss: .merged.step3/HGT_final_info.txt 缺失, groups/timeHGT 回收推迟',
+        print('[step4] -sss: missing .merged.step3/HGT_final_info.txt. Deferring cleanup of groups and timeHGT.',
               file=sys.stderr)
         return
     removed = 0
-    # 增益 1 (最大): groups/ 检索证据 — 只留 groups.tsv 路由表
+    # Keep the evidence required for subsequent analysis.
     gdir = os.path.join(args.workdir, 'groups')
     gtsv = os.path.join(gdir, 'groups.tsv')
     if os.path.isfile(gtsv):
@@ -3178,7 +3146,7 @@ def _sss_step4(args):
                     removed += 1
                 except OSError:
                     pass
-    # 增益 2: timeHGT/<key>/ 每事件中间目录 (日期已并入 HGT_final_info.txt)
+    # Remove per-event timeHGT intermediates.
     th = os.path.join(args.workdir, 'timeHGT')
     if os.path.isdir(th):
         for name in os.listdir(th):
@@ -3188,7 +3156,7 @@ def _sss_step4(args):
                 removed += 1
     if removed:
         print('[step4] -sss: reclaimed %d group/timeHGT intermediate(s)' % removed)
-    # 增益 3+4 (--finalize 深度清理): EX 证据缓存与冷归档整删, 写定稿标记
+    # Reserve irreversible evidence cleanup for --finalize.
     if getattr(args, 'finalize', False):
         removed = 0
         for sub in ('_run', '.round1_ex_batches', 'case_ex_batches'):
@@ -3203,11 +3171,11 @@ def _sss_step4(args):
 
 
 def _guard_finalized(args):
-    """--finalize 之后 step1/2/3 的检索证据已清理: 给出可读错误而非静默失败。"""
+    """Explain why steps 1 through 3 cannot resume after --finalize removes their evidence."""
     if os.path.isfile(os.path.join(args.workdir, '.finalized')):
-        print('[ERR] 该工作目录已 --finalize: step1/2/3 的检索证据 (round1 收据/EX 缓存) '
-              '已清理, 换 -cutoff 等参数重跑 step1/2/3 无法断点续跑。\n'
-              '      请在新工作目录从 step0 重建, 或确认可放弃后删除 .finalized 标记再重跑。',
+        print('[ERR] This work directory was finalized. The round 1 receipts and EX cache '
+              'for steps 1-3 are no longer available for a restart with different parameters.\n'
+              '      Restart at step 0 in a new work directory.',
               file=sys.stderr)
         sys.exit(2)
 
@@ -3614,7 +3582,7 @@ def step0_coregene(args, lineages=None):
     whole CORE set per species. The resulting COREids.txt stays where it is written
     here; step4 moves/copies it into each species' <stem>_dir when needed.
 
-    CORE is species-specific (Fan Laoshi 2026-08-23): each species has its own
+    CORE is species-specific: each species has its own
     BUSCO single-copy core set, and HGT-vs-CORE comparison stays within a species.
     Multi-species modes run BUSCO per species and write each species' COREids.txt
     into its own <fl_stem>_dir (never merged across species).
@@ -4149,7 +4117,7 @@ def _trim_blast_text_top10(path):
 
     Blocks are '>' subject lines plus their following lines until the next '>'
     or 'Query=' line. Retention keeps flank-n retuning cheap: 10 best hits per
-    locus are enough evidence and no re-search is needed later (Fan Laoshi).
+    locus are enough evidence and no re-search is needed later.
     """
     if not os.path.isfile(path):
         return
@@ -4161,7 +4129,7 @@ def _trim_blast_text_top10(path):
         nonlocal cur_block, cur_score
         if cur_block is not None:
             if not sections:
-                # 无 'Query=' 行的纯块格式 (ex.text 批搜索输出): 视为单一隐式查询节
+                # Handle text blocks without a Query= header.
                 sections.append([None, []])
             sections[-1][1].append((cur_score if cur_score is not None else -1.0, cur_block))
         cur_block, cur_score = None, None
@@ -4192,7 +4160,7 @@ def _trim_blast_text_top10(path):
                         pass
                 cur_block.append(raw)
             else:
-                # 非块内容 (Query= 之后 / 空行): 丢弃, 只保留比对块
+                # Discard blank lines and text outside alignment blocks.
                 continue
         flush_block()
     with open(path, 'w') as f:
@@ -4249,7 +4217,7 @@ def _step4_collate_unlocked(args):
     are SHARED across species (HOG clustering crosses species) while final results are
     distributed per species via hid_species, so each file is routed to its own species'
     <stem>_dir. Unlike the Perl original (which deleted *info*/*scan/*fa.txt), intermediate
-    files are ARCHIVED to <workdir>/_run/ and kept (Fan Laoshi).
+    files are ARCHIVED to <workdir>/_run/ and kept.
     """
     fd = os.path.join(args.workdir, 'filesdir')
     td = os.path.join(args.workdir, 'treedir')
@@ -4337,7 +4305,7 @@ def _step4_collate_unlocked(args):
                 dst = os.path.join(root, 'blastdir', short + '.blast.out')
                 remember(src, dst)
                 _collate_blast(src, dst, nid2long, append=(kind == 'ex'))
-            # 侧翼/候选 blast 证据: 保留 top-10 比对在 filesdir, 供以后调整 flank-n 时复用 (Fan Laoshi 2026-11)
+            # Keep the ten best alignments so flank-n can be adjusted without another search.
             _trim_blast_text_top10(src)
         for nid, src, kind in [(n, s, 'hmm') for n, s in hmm_files] + \
                               [(n, s, 'ex') for n, s in ex_files]:
@@ -4383,10 +4351,9 @@ def _step4_collate_unlocked(args):
     storage_cleanup.record_collation(args.workdir, collated, workers=io_workers)
 
     # --- step3 --case shard intermediates: delete outright ---
-    # 2026-11-15 修正 (-sss 潜能增益): 只删已并入全局 HGTids.txt 的 per-case 碎片。
-    # treedir.caseN/、.caseN/、From*.trees、*.info.txt、*.candidates.txt 是换 -cutoff
-    # 重跑 step3 的保留集, 不再删除; .caseN/blastdir、.caseN/alignmentdir 由
-    # step3 案例级清理 (cleanup_completed_steps/步骤完成钩子, -sss) 负责回收。
+    # Only remove case fragments already merged into the global HGTids.txt.
+    # Retain per-case trees and evidence needed to rerun step 3.
+    # Case-level cleanup is handled by cleanup_completed_steps.
     removed = 0
     for name in os.listdir(args.workdir):
         match = re.fullmatch(r'HGTids\.case([1-9][0-9]*)\.txt', name)
@@ -4401,7 +4368,7 @@ def _step4_collate_unlocked(args):
     print('[step4] collated run-time files -> per-species treedir/blastdir/alignmentdir + _run/ archive'
           + (', removed %d step3 case intermediates' % removed if removed else ''))
 
-    # -sss step4 段 (增益计划第二步): groups/timeHGT 回收; --finalize 深度清理
+    # Reclaim step 4 artifacts only after collation.
     _sss_step4(args)
 
 

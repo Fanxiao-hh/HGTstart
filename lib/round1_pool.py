@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""round1_pool — 两轮门禁管线的第一轮: 组级候选池批处理 (2026-11-11 用户设计).
-
-每 HOG 组一次 (组 = 最小运行单元):
-  组内每个 query 跑 buildtree --round1 (三管线搜索 + 10x Pick)
-  → 收集选中 NID 清单 + 桶来源
-  → 序列提取 (MAIN=search_db.faa, EX=exclude/subdb 分桶, VOG=vog.faa)
-  → sha256 去重 → round2.faa → makedb → receipt (.round2_inputs.json)
-
-receipt 指纹 = 数据库签名 + query 集合 + 树参数 (case 不变字段, 同 ex_step2 经验:
-per-case 变量 representatives/step1_sources 不进指纹)。
-"""
+"""Collect first-round search results for each HOG group, deduplicate sequences and build one shared second-round database per group."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import argparse
@@ -70,7 +60,7 @@ def load_bucket_map(path):
 
 
 def _publish(path, obj):
-    """原子写 JSON (并发安全: 临时文件 + rename)。"""
+    """Publish JSON atomically by renaming a temporary file."""
     tmp = path + '.tmp.%d' % os.getpid()
     with open(tmp, 'w') as o:
         json.dump(obj, o, indent=2, sort_keys=True)
@@ -87,8 +77,7 @@ def run_round1_query(python, buildtree_py, args, rep_fa, scandb, subdb_dir, exdb
                      batch_target='', vog_batch_tsv='',
                      subdb_batch_dir='', subdb_batch_query='', subdb_batch_target='',
                      merged_subdb_tsv=''):
-    """对单个 query 跑 buildtree --round1 (子进程; 失败返回 False, 只告警)。
-    batch_dir/batch_query/batch_target: 复用 ex_step2 的共享 EX 批搜索 (跳过 124 桶逐桶)。"""
+    """Run buildtree --round1 for one query, reusing the shared EX batch when available. Raise an error on subprocess failure."""
     cmd = [python, buildtree_py, '-q', rep_fa, '-db', scandb,
            '-o', outdir, '--round1', '--round1-out', outdir,
            '-sst', str(getattr(args, 'sst', 'diamond') or 'diamond'), '-th', str(threads),
@@ -143,6 +132,8 @@ def read_selected_fasta(path, nids):
     records = {}
     opener = gzip.open if path.endswith('.gz') else open
     nid = None
+    header = ""
+    parts = []
     with opener(path, 'rt') as source:
         for line in source:
             if line.startswith('>'):
@@ -222,7 +213,7 @@ def collect_pool(reps_info, out_faa, threads=1):
 
 
 def build_round2(out_faa, sst='diamond', threads=1):
-    """makedb (diamond) → round2.faa.dmnd。返回 (rc, dmnd_path)。"""
+    """Build round2.faa.dmnd and return its exit status and path."""
     if os.path.getsize(out_faa) == 0:
         return False, ''
     import importlib.util
@@ -247,7 +238,7 @@ def build_round2(out_faa, sst='diamond', threads=1):
 
 
 def fingerprint_of(args, group_rep_list):
-    """case 不变指纹: 数据库签名 + qid sha + 树参数 + 组内 rep 集合。"""
+    """Fingerprint the database, query IDs, tree parameters and representatives shared by a case."""
     import importlib.util
     ex2_path = os.path.join(BASE_DIR, 'lib', 'ex_step2.py')
     from importlib.machinery import SourceFileLoader
@@ -308,11 +299,7 @@ def prepare_member_ex_batches(args, groups, my_gids, filesdir, groups_dir,
 
 
 def prepare(args, groups, my_gids, round1_out):
-    """组级第一轮批处理: 每 rep 跑 --round1 → 收集 → 去重 → makedb → receipt。
-
-    返回 {gid: round2_dmnd} 供 buildtree 第二轮使用。
-    先跑 ex_step2 的共享 EX 批搜索 (124 桶只搜一次), round1 的 EX 管线复用批结果。
-    """
+    """Build each group database from the first-round selections and return a mapping from group IDs to second-round database paths."""
     from importlib.machinery import SourceFileLoader
     bt_path = os.path.join(BASE_DIR, 'blocks', 'buildtree')
     python = sys.executable
@@ -327,7 +314,7 @@ def prepare(args, groups, my_gids, round1_out):
         for gid in my_gids:
             subgroups, _ = cs.read_groups_tsv(os.path.join(groups_dir, 'g%d' % gid, 'groups.tsv'))
             groups[gid] = groups[gid][0], [rep for rep, members, src in subgroups]
-    # ---- 共享 EX 批 (case_ex_lookup 优先; 否则退回单组 ex_step2.prepare) ----
+    # Prefer the shared EX batch, falling back to ex_step2.prepare for a single group.
     ex_batch_lookup = {}
     case_ex = getattr(args, 'case_ex_lookup', None)
     core_bypass_reps = set(getattr(args, 'core_bypass_reps', None) or ())
@@ -356,7 +343,7 @@ def prepare(args, groups, my_gids, round1_out):
     for gid in my_gids:
         rep = groups[gid][0]
         members = groups[gid][1]
-        # 组内查询 = 该 subgroup 的成员 (每个成员一个 query 基因)
+        # Each subgroup member supplies a query.
         scandb = os.path.join(groups_dir, 'g%d' % gid, 'search_db.faa')
         if not os.path.isfile(scandb):
             raise FileNotFoundError(scandb)
@@ -367,7 +354,7 @@ def prepare(args, groups, my_gids, round1_out):
         os.makedirs(round2_dir, exist_ok=True)
         round2_faa = os.path.join(round2_dir, 'round2.faa')
         round2_dmnd = round2_faa + '.dmnd'
-        # 组级锁: 多 case 同组并发时只一个进程建库, 其余等它完成后直接用
+        # Lock the group so only one worker constructs its database.
         lock_path = os.path.join(round2_dir, '.build.lock')
         lock = open(lock_path, 'a')
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -557,7 +544,7 @@ def ex_families_dir(db):
 
 
 def vog_library(db):
-    """VOG 全病毒库 = routinedatabase/vog 下的合并序列; 若已有 vog.faa.dmnd 用之。"""
+    """Locate the combined VOG library, preferring the existing DIAMOND database."""
     candidates = [os.path.join(db, 'routinedatabase', 'vog', 'vog.faa'),
                   os.path.join(db, 'exclude', 'vog.faa'),
                   os.path.join(db, 'routinedatabase', 'vog', 'viruses.faa')]
@@ -571,11 +558,11 @@ def vog_library(db):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('-w', '--workdir', required=True)
-    ap.add_argument('-gid', type=int, required=True, help='HOG 组 id (g<gid>)')
+    ap.add_argument('-gid', type=int, required=True, help='HOG group ID (g<gid>)')
     ap.add_argument('-db', '--database', required=True)
-    ap.add_argument('-exdb', default='', help='EX 分桶目录 (exclude/subdb)')
-    ap.add_argument('-vog-faa', default='', help='VOG 全病毒合并库 FASTA')
-    ap.add_argument('-out', default='', help='round2 输出目录 (默认组目录/round2)')
+    ap.add_argument('-exdb', default='', help='EX bucket directory (exclude/subdb)')
+    ap.add_argument('-vog-faa', default='', help='Combined VOG FASTA file')
+    ap.add_argument('-out', default='', help='Round 2 output directory (default: round2 under the group directory)')
     ap.add_argument('-sst', default='diamond')
     ap.add_argument('-force', action='store_true')
     args = ap.parse_args(argv)

@@ -161,4 +161,8 @@ if [[ ${#missing[@]} -gt 0 ]]; then
 fi
 
 echo "[install_deps] Running runtime check..."
-"$ROOT/hgtstart" --check-runtime
+if ! "$ROOT/hgtstart" --check-runtime; then
+  echo "[ERR] Runtime check returned incomplete/partial status; terminating installation acceptance." >&2
+  echo "[ERR] Verify required core dependencies (including muscle=3.8.1551, trimal, codonw, kakscalculator2) before proceeding." >&2
+  exit 1
+fi

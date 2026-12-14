@@ -108,7 +108,7 @@ def command_groups(args, mode, argv, root):
 
 
 def backup_preparation(root):
-    """--force-prepare: 把旧 case_commands 移到 .bak_<时间> 目录, 允许重新准备。"""
+    """Move old case commands to a timestamped backup before --force-prepare."""
     import shutil as _shutil
     folder = Path(root) / 'case_commands'
     if not folder.exists():
@@ -133,7 +133,7 @@ def publish(args, mode, argv, root, prepared=None, output=None, merge=False):
         if path.exists() and path.read_text() != text:
             if not merge:
                 raise RuntimeError('Refusing to overwrite a different command list: %s' % path)
-            # merge (--add-missing-steps): 已有文件原样保留, 仅登记不进名单.
+            # --add-missing-steps keeps existing command files.
             manifests.append({'step': group['step'], 'count': len(lines),
                               'sharded': group['sharded'],
                               'path': str(path),
@@ -153,7 +153,7 @@ def publish(args, mode, argv, root, prepared=None, output=None, merge=False):
         if not merge and old != manifest:
             raise RuntimeError('Refusing to overwrite an existing preparation manifest: %s' % existing)
         if merge:
-            # 增量补生成: 保留旧 stage (按 step 去重, 新生成的优先), 补齐 manifest.
+            # Deduplicate stages by step while retaining previous entries.
             by_step = {str(s['step']): s for s in old.get('stages', [])}
             for stage in manifest['stages']:
                 by_step[str(stage['step'])] = stage
@@ -189,8 +189,7 @@ def require_previous(args, previous):
             if not marker.is_file() or marker.read_text().splitlines()[:1] != ['DONE']:
                 missing.append(cid)
         if missing:
-            # 缺案例清单 (用户点名 2026-11-17): 全量未 DONE case + 逐条重跑命令,
-            # stdout 编号清单 + 落盘 .progress/stepN/missing_commands.sh。
+            # Report every missing case and write its rerun command.
             import caller_steps as cs
             path = cs.write_missing_commands(args.workdir, previous, missing, args=args)
             raise RuntimeError('Step%d is incomplete: %d/%d case(s) not DONE '
@@ -200,22 +199,13 @@ def require_previous(args, previous):
 
 
 def check_step(workdir, step):
-    """统一的"某步完成判定"接口 (接管作业题 #1): 外部工具不必自己数文件。
-
-    委托 caller_steps.step_complete_summary: 分片 step(0-3) total 取 manifest
-    case_n (回退 .progress 实际 case 数), done 数 case* 且内容含 DONE (忽略
-    *.policy.json 等附属); 非分片 step(4/5) 看 'all'。返回 (done, total, missing)。
-    """
+    """Return complete, total and missing case counts or IDs using the same rules as the step scheduler."""
     import caller_steps as cs
     return cs.step_complete_summary(workdir, int(step))
 
 
 def wait_previous(args, previous, seconds):
-    """接管作业题 #2: 可选的前一步等待 (默认关闭, 行为与过去完全一致)。
-
-    --wait-previous N: 最多等 N 秒, 每 30 秒重试一次 require_previous;
-    到期仍不齐才抛错 (即旧行为)。
-    """
+    """Wait up to --wait-previous seconds for the previous step. The default checks once without waiting."""
     deadline = time.time() + max(0, int(seconds or 0))
     while True:
         try:
@@ -231,9 +221,7 @@ def wait_previous(args, previous, seconds):
 
 
 def check_step_cli(argv):
-    """`hgtstart --check-step N --workdir W [--write]`: 输出 done/total 与缺失 id
-    (exit 0=齐, 1=缺)。--write: 完成时补写 STEP_COMPLETE.json (旧版 hgtstart
-    跑出的目录没有该标记, 事后补写同样只读收据、不触碰任何 case 收据)。"""
+    """Report completed cases and missing IDs. Return 0 for a complete step and 1 otherwise. With --write, backfill the completion marker from existing receipts."""
     workdir = None
     step = None
     write = False

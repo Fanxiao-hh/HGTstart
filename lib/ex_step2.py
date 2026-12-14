@@ -155,15 +155,14 @@ def prepare(args, groups, my_gids, filesdir, groups_dir, exdb, root, buildtree, 
         sources.append({'path': os.path.realpath(p), 'size': stat.st_size,
                         'mtime_ns': stat.st_mtime_ns,
                         'bucket_list_sha256': _sha(buckets) if buckets.exists() else None})
-    # 收据保留 representatives (inferHGT 的 Evidence 需要);
-    # 指纹 = case 不变的部分 (representatives 不进指纹: singlegenome 分 case 后
-    # 各 case 的 reps 子集不同, 会导致 receipt 误报 "parameters changed")
+    # Keep representatives in the receipt for inferHGT evidence.
+    # Fingerprints must exclude the representative subset that varies by case.
     execution = {'database': signature, 'representatives': query_rows,
                  'step1_sources': sources,
                  'query_annotations_sha256': _sha(args.qid_file),
                  'tree_parameters': {k: getattr(args, k, None) for k in ('align', 'tbt', 'tt', 'py', 'cs', 'sf')}}
-    # 指纹 = 仅全局不变量 (分 case 后 representatives/step1_sources 均随 case 变化:
-    # sources 受 -sss 清理影响, 二者都不进指纹)
+    # Use only global invariants in the fingerprint.
+    # Exclude source paths that can disappear during cleanup.
     fp_input = {k: v for k, v in execution.items()
                 if k not in ('representatives', 'step1_sources')}
     fingerprint = hashlib.sha256(json.dumps(fp_input, sort_keys=True).encode()).hexdigest()

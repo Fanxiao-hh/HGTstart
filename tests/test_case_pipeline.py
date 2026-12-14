@@ -112,10 +112,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('no fresh', cp.load(job['receipt'])['error'])
 
     def test_worker_requires_every_declared_marker_fresh(self):
-        # 拆分前 '23' 单 phase 会同时声明 step2+step3 两枚完成标记; 拆分后每 phase
-        # 只声明一枚, 但 worker 的"所有声明标记都必须本次新写"契约必须保持。
+        # A worker must refresh every marker declared by its stage.
         marker = self.work/'.progress/step2/case1'
-        marker.parent.mkdir(parents=True); marker.write_text('DONE\n')  # 旧标记 (不新鲜)
+        marker.parent.mkdir(parents=True); marker.write_text('DONE\n')  # Pre-existing marker
         other = self.work/'.progress/step3/case1'
         other.parent.mkdir(parents=True)
         job = {'token': 'new-token', 'command': [sys.executable, '-c', 'pass'],
@@ -182,7 +181,7 @@ class PipelineTests(unittest.TestCase):
         for argv in [['-case','3','-step','1'],
                      ['-case','0','-step','all'],['-case','3','-case-id','1','-step','123']]:
             self.assertFalse(cp.requested(argv))
-        # step23 拆分后 (2026-11-15): -step 23 是两个 stage, 属于生成请求.
+        # Steps 2 and 3 require separate command lists.
         self.assertTrue(cp.requested(['-case','3','-step','23']))
         self.assertTrue(cp.requested(['--case=3']))  # implicit all
 

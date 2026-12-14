@@ -297,11 +297,7 @@ def parse_taxon_fields(id_str, parent, rank, names):
 
 
 def diamond_makedb(faa, dmnd, threads):
-    """Build a diamond DB (.dmnd) from a FASTA (cheap; lets us clean .dmnd to save disk and rebuild on demand).
-
-    diamond v2 的 makedb 内部写 <d>.tmp 再 rename (自身原子), 外部不再包一层。
-    实测: 传 .dmnd.tmp.N 时 diamond 输出路径不一致导致 os.replace 失败。
-    """
+    """Build the DIAMOND database from FASTA on demand. DIAMOND 2 renames its own temporary file, so a second temporary suffix can produce an unexpected output path."""
     diamond = find_tool('diamond')
     run([diamond, 'makedb', '--in', faa, '-d', dmnd, '--threads', str(threads)])
 
@@ -317,7 +313,7 @@ def run_diamond(query, db, out, threads, max_hits, evalue):
     try:
         run(cmd)
     except SystemExit:
-        # 自愈: 数据库不完整 (中断残留的半成品 .dmnd) -> 原子重建后重试一次
+        # Rebuild an interrupted DIAMOND database atomically and retry once.
         faa = db[:-5] if db.endswith('.dmnd') else ''
         if faa and os.path.isfile(faa):
             print('[buildtree] DB unusable (%s), rebuilding atomically and retrying once'
@@ -605,9 +601,7 @@ def search_multi_subdb_batch(query, subdb_dir, batch_dir, engine, threads, evalu
     if not query_ids or not buckets:
         raise ValueError('EX batch requires nonempty queries and bucket list')
 
-    # 并行修复 (Fan Laoshi 2026-11): shared 模式也必须并行——桶级锁已经保证跨进程
-    # 认领去重, 每进程再按线程数并行认领多个桶 (原实现 shared 强制 workers=1,
-    # 导致 32 个 case 只有一个 diamond 在跑, 批搜索成为整条管线的瓶颈).
+    # Shared searches use per-bucket locks so independent cases can run concurrently.
     if shared:
         workers = max(1, min(len(buckets), int(threads)))
         bucket_threads = 1
@@ -714,9 +708,7 @@ def search_multi_subdb_batch(query, subdb_dir, batch_dir, engine, threads, evalu
 
     # POSIX record locks coordinate across cluster nodes; immutable atomic
     # publication remains safe even on a filesystem with ineffective locks.
-    # 并行修复 (Fan Laoshi 2026-11): 认领循环本身线程池并行——每进程 workers 个线程
-    # 各自非阻塞抢桶锁, 跨进程/跨线程由桶级 fcntl 锁去重; 原实现串行逐个桶搜索,
-    # 32 个 case 进程合计也只有 1 个 diamond 在跑.
+    # Use nonblocking per-bucket locks across workers and processes.
     remaining = list(buckets)
     claim_mu = threading.Lock()
     in_progress = set()
@@ -1613,6 +1605,11 @@ def run_alignment_chain(fa, base, aligner, threads):
             aligner = 'mafft' if nseq_in < 500 else 'famsa'
         else:
             aligner = 'muscle' if nseq_in < 100 else ('mafft' if nseq_in < 500 else 'famsa')
+        if aligner == 'famsa':
+            try:
+                find_tool('famsa')
+            except FileNotFoundError:
+                aligner = 'mafft'
     MAX_ALIGN_SEQ = 3000 if aligner == 'muscle' else 100000
 
     # 1. Clean fasta: --\S+-- → -, remove *; drop overly-long sequences
@@ -1896,11 +1893,7 @@ def _cleanup_search_intermediates(base, subdb_dir, ex_subdb):
 
 def _round1_emit(args, base, qname, main_lines, main_nid2bucket, ex_lines,
                  ex_nid2bucket, parent, rank, names):
-    """第一轮 (两轮门禁管线): 三管线 (HOG/EX/VOG) 各自 10x Pick,
-    输出选中 NID 清单 + 桶来源, 供 caller 提取序列、去重、建统一库。
-
-    返回 0; 任何一条管线失败只告警 (池子可以缺一条管线的贡献)。
-    """
+    """Collect first-round IDs and bucket sources from HOG, EX and VOG for the shared group database."""
     def _pick10(lines, tag, bucket_map):
         if not lines:
             return []
@@ -1974,8 +1967,7 @@ def _round1_emit(args, base, qname, main_lines, main_nid2bucket, ex_lines,
 
 # ---------- main ----------
 def run_prefilter_one(args, base, qname, query_taxid):
-    """prefilter 挂钩: EX 分桶搜索完成、Pick/比对建树开始前, 调 lib/prefilter --one
-    就地计算 hU/AI/CHS (消费 <base>.ex.search.<bucket>.tsv)。失败只告警, 不阻断建树。"""
+    """Run the prefilter on the EX tables before alignment. Report a failed prefilter without interrupting tree construction."""
     import glob
     libdir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'lib')
     pf = os.path.join(libdir, 'prefilter')
@@ -2018,7 +2010,7 @@ def run_prefilter_one(args, base, qname, query_taxid):
                   % (qname, rc.returncode), file=sys.stderr)
         else:
             print('[prefilter] %s done (hU/AI/CHS appended)' % qname)
-    except Exception as e:  # noqa: BLE001 - 预筛失败绝不能阻断建树
+    except Exception as e:  # noqa: BLE001 - A prefilter error must not stop tree construction.
         print('[prefilter] WARN: prefilter --one exception for %s: %s' % (qname, e),
               file=sys.stderr)
     return True
@@ -2130,7 +2122,7 @@ def main():
     qname = os.path.basename(args.query).split()[0].lstrip('>')
     base = os.path.join(args.outdir, qname)
 
-    # 第二轮模式 (两轮门禁管线): 单库 diamond 取代 MAIN/EX 两条搜索
+    # Use the pooled DIAMOND database for the second round.
     if getattr(args, 'round2_db', ''):
         if not os.path.isfile(args.round2_db):
             print('[ERR] round2 db not found: %s' % args.round2_db, file=sys.stderr)
@@ -2251,7 +2243,7 @@ def main():
     ex_subdb = args.exdb if args.exdb else ''
     ex_nid2bucket = {}
     ex_lines = []
-    main_info_lines = list(info_lines)   # 第一轮: MAIN-only 副本
+    main_info_lines = list(info_lines)   # Preserve a MAIN-only copy for round 1.
     if not skip_searches and ex_subdb and os.path.isfile(os.path.join(ex_subdb, 'subdb_list.txt')):
         if (args.ex_batch_target and os.path.realpath(ex_subdb)
                 != os.path.realpath(args.ex_batch_target)):
@@ -2269,8 +2261,8 @@ def main():
             info_lines = dedup_by_nid(info_lines)
             print('[buildtree] EX db (multi-subdb): %d hits' % len(ex_lines))
 
-    # prefilter 挂钩 (v4 门禁): EX 搜索结果已落盘、Pick/比对建树尚未开始;
-    # 非候选 -> 跳过建树与后续 inferHGT (预筛决定要不要往下走)
+    # Apply the prefilter after EX search and before selection or alignment.
+    # Skip tree construction and inference for rejected queries.
     pf_proceed = True
     if getattr(args, 'pf_workdir', None):
         pf_proceed = run_prefilter_one(args, base, qname, query_taxid)
@@ -2325,13 +2317,13 @@ def main():
         print('[buildtree] no homologs for %s' % qname)
         return 0
 
-    # 1.5 第一轮模式 (两轮门禁管线): 三管线各自 10x Pick, 输出 NID 清单后返回
+    # Collect first-round selections and bucket IDs for all three sources.
     if args.round1:
         rc = _round1_emit(args, base, qname, main_info_lines, main_nid2bucket,
                           ex_lines, ex_nid2bucket, parent, rank, names)
         return rc
 
-    # 2. prefilter 门禁: 非候选基因不再 Pick/比对/建树 (Fan Laoshi 2026-11)
+    # Do not align or build trees for rejected queries.
     if not pf_proceed:
         with open(base + '.prefilter.skip', 'w') as f:
             f.write('prefilter gate skip\n')

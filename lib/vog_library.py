@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""vog_library — 构建 VOG 全病毒合并库 (单桶)。
-
-从 <db>/subdb/*/vog/*.fasta 拼接全部病毒序列 → <db>/routinedatabase/vog/vog.faa
-→ diamond makedb → vog.faa.dmnd。db 级一次性操作 (第一轮 VOG 管线的搜索目标)。
-
-用法: python3 vog_library.py -db <database> [-th N] [-force]
-"""
+"""Combine VOG FASTA records into routinedatabase/vog/vog.faa and build the shared DIAMOND index once per database."""
 import argparse
 import glob
 import os
@@ -17,8 +11,8 @@ sys.path.insert(0, BASE_DIR)
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('-db', required=True, help='HGTstart 数据库目录')
-    ap.add_argument('-out', default='', help='输出 FASTA (默认 <db>/routinedatabase/vog/vog.faa)')
+    ap.add_argument('-db', required=True, help='HGTstart database directory')
+    ap.add_argument('-out', default='', help='Output FASTA (default: <db>/routinedatabase/vog/vog.faa)')
     ap.add_argument('-force', action='store_true')
     args = ap.parse_args(argv)
 

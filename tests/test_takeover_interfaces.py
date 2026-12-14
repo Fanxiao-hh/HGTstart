@@ -1,7 +1,4 @@
-"""接管作业题 #1/#2/#5: check_step / wait_previous / force-prepare / add-missing-steps。
-
-向后兼容: 默认行为 (无新标志) 与旧版完全一致。
-"""
+"""Check step status, waiting, preparation backups and incremental stage creation."""
 import contextlib
 import io
 import os
@@ -36,14 +33,14 @@ class CheckStepTests(unittest.TestCase):
     def test_sharded_done_total_and_missing(self):
         for cid, content in [(1, 'DONE\n'), (2, 'FAILED\nCMD\tx\n'), (3, 'RUNNING\n')]:
             self.receipt(3, 'case%d' % cid, content)
-        self.receipt(3, 'case1.policy.json', '{}')  # 附属文件必须被忽略
+        self.receipt(3, 'case1.policy.json', '{}')  # Ignore auxiliary files.
         done, total, missing = cc.check_step(str(self.w), 3)
         self.assertEqual((done, total), (1, 4))
         self.assertEqual(missing, [2, 3, 4])
 
     def test_non_sharded_uses_all_marker(self):
         self.receipt(4, 'all', 'DONE\n')
-        self.receipt(4, 'case1', 'DONE\n')  # 子案例标记不影响整体判定
+        self.receipt(4, 'case1', 'DONE\n')  # Individual case markers cannot replace the global marker.
         done, total, missing = cc.check_step(str(self.w), 4)
         self.assertEqual((done, total, missing), (1, 1, []))
         self.receipt(5, 'all', '')
@@ -57,8 +54,8 @@ class CheckStepTests(unittest.TestCase):
         self.assertEqual(cc.check_step_cli(['--check-step=1', '--workdir=' + str(self.w)]), 0)
 
     def test_check_step_write_backfills_marker_for_old_runs(self):
-        # 旧版 hgtstart 跑出的目录: 收据 DONE 但没有 STEP_COMPLETE.json;
-        # --write 依据现有收据补写标记 (2026-11-18, 用户: 不可能用新版重跑)。
+        # Older work directories may have complete receipts without a summary.
+        # Backfill the marker from those receipts.
         for cid in range(1, 5):
             self.receipt(1, 'case%d' % cid, 'DONE\n')
         self.assertFalse((self.w / '.progress' / 'step1' / 'STEP_COMPLETE.json').exists())
@@ -131,12 +128,12 @@ class RePrepareTests(unittest.TestCase):
                        ['-mode', 'multiseqs', '-fl', 'x.faa', '-db', 'db',
                         '-step', '3', '-case', '4', '-workdir', str(self.w)],
                        str(ROOT), merge=True)
-        self.assertEqual(kept.read_text(), 'tool-customized\n')  # 已有文件不动
+        self.assertEqual(kept.read_text(), 'tool-customized\n')  # Leave existing files unchanged.
         self.assertTrue((self.w / 'case_commands' / 'step3.commands.sh').is_file())
         manifest = cp.load(self.w / 'case_commands' / 'manifest.json')
         steps = sorted(str(s['step']) for s in manifest['stages'])
-        self.assertIn('2', steps)   # 旧 stage 保留
-        self.assertIn('3', steps)   # 新 stage 补上
+        self.assertIn('2', steps)   # Preserve existing stages.
+        self.assertIn('3', steps)   # Append the missing stage.
 
     def test_force_prepare_backs_up_and_regenerates(self):
         self.publish_first()
@@ -150,8 +147,7 @@ class RePrepareTests(unittest.TestCase):
 
 
 class MissingListTests(unittest.TestCase):
-    """缺案例清单 (2026-11-17): require_previous 与 gate_previous_step 都输出
-    全量未 DONE case 的编号清单 + 落盘 missing_commands.sh (四个 mode 共用)。"""
+    """Check missing-case lists and rerun commands for both previous-step checks."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -172,7 +168,7 @@ class MissingListTests(unittest.TestCase):
 
     def test_require_previous_writes_full_list_and_commands(self):
         self.receipt(1, 1, 'DONE\n')
-        self.receipt(1, 2, 'FAILED\nCMD\told-cmd\n')  # FAILED 也算未完成
+        self.receipt(1, 2, 'FAILED\nCMD\told-cmd\n')  # Failed cases count as incomplete.
         self.receipt(1, 3, 'RUNNING\n')
         out = io.StringIO()
         with contextlib.redirect_stdout(out), \
@@ -191,7 +187,7 @@ class MissingListTests(unittest.TestCase):
         self.assertTrue(all('-mode multiseqs' in c for c in cmds))
 
     def test_gate_previous_step_writes_list_and_exits(self):
-        # singleseq/singlegenome 走 gate_previous_step (caller_steps)
+        # Exercise the previous-step check for both single-input modes.
         self.receipt(1, 1, 'DONE\n')
         self.receipt(1, 2, 'FAILED\nCMD\tx\n')
         args = SimpleNamespace(workdir=str(self.w), force=False,
@@ -208,7 +204,7 @@ class MissingListTests(unittest.TestCase):
 
 
 class StepCompleteSummaryTests(unittest.TestCase):
-    """整步完成汇总 (2026-11-17): 最后一个案例自动落盘 STEP_COMPLETE.json。"""
+    """Check that the last completed case publishes a step completion marker."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

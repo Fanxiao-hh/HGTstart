@@ -186,7 +186,10 @@ def convert_gff(gff_path, pep_path, out_path):
                     else:
                         hashImrna[mrna] = content
                 elif 'Parent' in tag:
-                    hashPmrna[tag['Parent']] = content
+                    raise ValueError(
+                        f"{gff_path}: {method} with Parent={tag['Parent']} has no ID. "
+                        "Provide a transcript ID before normalizing this annotation."
+                    )
             elif method == 'CDS':
                 num += 1
                 mrna = None
@@ -289,17 +292,7 @@ def convert_gff(gff_path, pep_path, out_path):
 
 
 def expand_list_files(args):
-    """-fl/-gnm/-gff3|-gtf|-gff/-id 支持"每行一项"的列表文件 (hgtstart2 传统布局:
-    peplist_1 / fnalist_1 / gfflist_1 / taxlist_1, 每行一个绝对路径或 taxid)。
-
-    规则 (不破坏任何现有行为):
-    - 值含逗号 -> 原样 (逗号列表优先, 不展开);
-    - 值是文件且首数据行像"清单项" -> 读行展开, 回写逗号连接;
-    - 否则 (单个数据文件 / 单个 taxid) -> 不动。
-    判定: -fl/-gnm 首数据行含 '/' 视为路径清单; -gff* 首数据行不含制表符且含 '/'
-    视为路径清单; -id 首数据行是纯整数视为 taxid 清单。单个 FASTA/GFF 数据文件
-    不会被误展开 (fasta 以 '>' 开头、gff 含制表符、序列行不含 '/')。
-    """
+    """Expand one-path-per-line or one-taxid-per-line lists for sequence, genome, annotation and taxonomy inputs. Preserve comma-separated values and individual FASTA or GFF files."""
     def first_data_line(path):
         try:
             with open(path) as stream:
@@ -324,7 +317,7 @@ def expand_list_files(args):
             is_list = '/' in head and not head.startswith('>') \
                       and (kind == 'fasta' or '\t' not in head)
         elif kind == 'id':
-            # 单行逗号串 (taxlist_1 实测: "1330330,160798,...") 或每行一个 taxid 都算清单
+            # Preserve single-line comma-separated lists.
             is_list = all(part.isdigit() for part in head.split(','))
         if not is_list:
             return value
@@ -337,7 +330,7 @@ def expand_list_files(args):
         if not items:
             return value
         if len(items) == 1 and ',' in items[0]:
-            return items[0]  # 单行逗号串 -> 原样交给下游逗号拆分
+            return items[0]  # Let the downstream parser split comma-separated entries.
         return ','.join(items)
 
     for attr in ('fl', 'gnm'):

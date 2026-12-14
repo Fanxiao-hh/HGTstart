@@ -1,9 +1,4 @@
-"""-sss 增益计划·第三步: -sst mmseqs 模式的清理覆盖 (storage_cleanup + 收据登记 + EX 收据门禁).
-
-覆盖: .mmtmp / clust_* / mmseqs_map.tsv (引擎无关聚类中间物), subdb/round2 的
-mmseqs DB 家族 (仅非活动引擎登记), 收据登记行为, inode 弱化, ex_global_families
-引擎门禁放开 diamond/mmseqs。
-"""
+"""Check MMseqs cleanup rules, artifact registration and EX receipts."""
 import json
 import os
 import tempfile
@@ -102,7 +97,7 @@ class MmseqsCleanupTests(unittest.TestCase):
 
     def test_inode_mismatch_still_deletes_on_outputs_proof(self):
         entry = sc.target(self.work, str(self.g / 'clust_cluster.tsv'), [self.proof])
-        entry['inode'] = 424242  # th4->th8 重生成换 inode (修改 35)
+        entry['inode'] = 424242  # Regenerating with a different thread count changes the inode.
         entry['device'] = 999
         self.receipt(1, 'case1', [entry])
         removed = sc.cleanup_step(self.work, 1, self.status('case1'))
@@ -131,11 +126,11 @@ class MmseqsCleanupTests(unittest.TestCase):
         self.assertFalse((self.g / 'search_db.faa.dmnd').exists())
         self.assertFalse((self.g / 'search_db.faa.mmseqs.dbtype').exists())
         self.assertFalse((self.g / 'search_db.faa.phr').exists())
-        self.assertTrue((self.g / 'search_db.faa').is_file())  # 本体保留
+        self.assertTrue((self.g / 'search_db.faa').is_file())  # Preserve the source file.
 
 
 class Step1RegistrationTests(unittest.TestCase):
-    """_record_step1_cleanup 把 mmseqs 产物登记进收据 (engine 语义)。"""
+    """Verify that step 1 cleanup records the engine and its intermediate files."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -175,15 +170,15 @@ class Step1RegistrationTests(unittest.TestCase):
         self.assertIn('groups/g3/subdb/sub_A.faa.mmseqs.index', paths)
         self.assertNotIn('groups/g3/subdb/subdb_list.txt', paths)
         self.assertNotIn('groups/g3/groups.tsv', paths)
-        # 5b: search_db 索引族登记、本体不登记
+        # Record search indexes separately from the FASTA.
         self.assertIn('groups/g3/search_db.faa.dmnd', paths)
         self.assertIn('groups/g3/search_db.faa.mmseqs.dbtype', paths)
         self.assertNotIn('groups/g3/search_db.faa', paths)
 
     def test_mmseqs_run_keeps_active_family(self):
         paths = self.entries('mmseqs')
-        self.assertIn('groups/g3/.mmtmp', paths)          # 聚类 scratch 引擎无关
-        self.assertNotIn('groups/g3/subdb/sub_A.faa.mmseqs.dbtype', paths)  # 活动家族保留
+        self.assertIn('groups/g3/.mmtmp', paths)          # Clustering scratch files are engine independent.
+        self.assertNotIn('groups/g3/subdb/sub_A.faa.mmseqs.dbtype', paths)  # Preserve the active index family.
         self.assertNotIn('groups/g3/subdb/sub_A.faa.mmseqs.index', paths)
 
     def test_auto_run_registers_clust_only(self):
@@ -192,8 +187,7 @@ class Step1RegistrationTests(unittest.TestCase):
         self.assertNotIn('groups/g3/subdb/sub_A.faa.mmseqs.dbtype', paths)
 
     def test_receipt_recorded_regardless_of_sss_flag(self):
-        # 收据先行: 记录只授权后续清理, 删除动作由 -sss 触发的
-        # cleanup_completed_steps/case_tracked 统一门禁, 故无 -sss 也照常记录。
+        # Recording a receipt does not delete the files.
         cs._record_step1_cleanup(self.args('diamond', sss=False),
                                  str(self.g / 'nope.tblout'),
                                  str(self.g / 'nope.faa'), 1, [3])

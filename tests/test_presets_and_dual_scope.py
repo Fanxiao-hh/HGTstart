@@ -3,6 +3,7 @@ taxon-agnostic Dual-Scope Cohort-LCA consolidation (lib/presets.py & lib/dual_sc
 """
 from __future__ import annotations
 
+import copy
 import importlib.machinery
 import importlib.util
 import json

@@ -1,23 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-prefilter_bucket_sizes — 统计每个搜索桶的残基总数 (P11: E/m 归一化用)
-
-HGTstart 的 exclude 库按 taxon 分桶, diamond 逐桶搜索 → 各桶 evalue 标尺
-与桶大小 m 成正比 (E = K·m·n·e^(-λS))。prefilter 用 E/m 修正跨桶比较,
-需要每个桶的 m = 桶 fasta 的残基总数。
-
-用法:
-  prefilter_bucket_sizes -d <dir> [-pat "*.faa"] [-o sizes.tsv]
-
-  <dir> 下每个匹配 *.faa / *.faa.gz 的文件算一个桶:
-    桶名 = 文件名去掉 .faa/.gz 后缀
-    残基数 = 去掉 > 头行后的字母总数
-  输出 TSV: <bucket_name>\t<residues>
-  (prefilter 的 -msize 按"m8 文件名包含桶名"匹配, 因此桶名取
-   分桶 m8 命名中出现的部分即可, 如 n__0@@881290_2refseq_ex.Pseudomonadota.m8
-   对应桶名 Pseudomonadota)
-"""
+"""Count residues per database bucket for E/m normalization. Match each bucket to its search output by name."""
 import argparse
 import glob
 import gzip
@@ -41,14 +24,14 @@ def count_residues(path):
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="prefilter_bucket_sizes",
-        description="统计各搜索桶残基总数 (E/m 归一化用)")
-    ap.add_argument("-d", "--dir", required=True, help="桶 fasta 目录")
-    ap.add_argument("-pat", default="*.faa*", help="匹配模式 (默认 *.faa*)")
+        description="Count residues per search bucket for E/m normalization")
+    ap.add_argument("-d", "--dir", required=True, help="Directory containing bucket FASTA files")
+    ap.add_argument("-pat", default="*.faa*", help="Filename pattern (default: *.faa*)")
     ap.add_argument("--strip-prefix", default="sub_",
-                    help="桶名去掉的前缀 (hgtstart5 桶文件为 sub_<safe>.faa, "
-                         "而分桶 m8 名为 <base>.ex.search.<safe>.tsv, 需去前缀匹配; "
-                         "默认 sub_; 传空字符串则不去)")
-    ap.add_argument("-o", "--out", default="", help="输出 TSV (默认打印到 stdout)")
+                    help="Prefix to remove from bucket names. Files named sub_<safe>.faa "
+                         "correspond to <base>.ex.search.<safe>.tsv. "
+                         "The default prefix is sub_. Pass an empty string to keep the prefix.")
+    ap.add_argument("-o", "--out", default="", help="Write a TSV file (default: standard output)")
     args = ap.parse_args(argv)
 
     files = sorted(f for f in glob.glob(os.path.join(args.dir, args.pat))

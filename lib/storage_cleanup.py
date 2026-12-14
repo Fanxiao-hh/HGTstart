@@ -90,11 +90,10 @@ def receipt_path(workdir, step, tag):
     return os.path.join(_root(workdir), 'step%d' % step, tag + '.json')
 
 
-# -sss 增益计划·第三步: -sst mmseqs 模式专属产物的可删模式。
-# 聚类中间物由 step0 (--clust hog+mmseqs) 写入、step1 构建 scandb 时消费完毕;
-# mmseqs 桶库家族 (.mmseqs.dbtype/.index/...) 仅在"非活动引擎"时登记进收据。
-# 5b: search_db.faa 的引擎索引族 (孤儿索引) 一律可删 (resolve_db_for_engine
-# 可从 .faa 本体按引擎重建); .faa 本体保留 (step2 的 -db 输入 + makedb 重建源)。
+# MMseqs-specific intermediate files
+# Clustering scratch files originate in step 0.
+# MMseqs bucket databases
+# Retain search_db.faa so both engines can rebuild their indexes.
 _MMSEQS_CLUST_ARTIFACTS = (
     re.compile(r'groups/g[0-9]+/\.mmtmp'),
     re.compile(r'groups/g[0-9]+/clust_all_seqs\.fasta'),
@@ -111,7 +110,7 @@ _SEARCHDB_FAMILY = (
 
 
 def _is_mmseqs_artifact(relative):
-    """分类: 'tmpdir' (rmtree) / 'file' (remove) / None (不是可删产物)。"""
+    """Return tmpdir for removable directories, file for removable files, or None to retain the path."""
     if any(pat.fullmatch(relative) for pat in _MMSEQS_CLUST_ARTIFACTS):
         return 'tmpdir' if relative.endswith('/.mmtmp') else 'file'
     if _MMSEQS_DB_FAMILY.fullmatch(relative):
@@ -244,7 +243,7 @@ def cleanup_step(workdir, step, status):
                 allowed = {'groups/hmmscan_%s.tblout.log' % tag}
                 if tag != 'all':
                     allowed.add('groups/hmmscan_%s.faa' % tag)
-                # 两轮门禁: 第一轮(round1 池)完成后该组 scandb 即可回收
+                # A group search database can be reclaimed once its first round is complete.
                 if re.fullmatch(r'groups/g[0-9]+/subdb', relative) \
                         or re.fullmatch(r'groups/g[0-9]+/search_db.faa', relative) \
                         or re.fullmatch(r'\.round1/g[0-9]+', relative) \
@@ -262,8 +261,8 @@ def cleanup_step(workdir, step, status):
                     continue
                 candidates = [relative, '_run/' + relative]
             else:  # step 3: only this case's regenerable blast/alignment dirs.
-                # 保留集 (换 -cutoff 重跑 step3 所需): .caseN/ 碎片、treedir.caseN 树与
-                # info/candidates、filesdir/ top-10 证据、收据、groups.tsv、ID 表。
+                # Keep the artifacts needed for step 3 reruns with a different cutoff.
+                # These include evidence, receipts, groups.tsv and ID tables.
                 if not (re.fullmatch(r'\.case[1-9][0-9]*/blastdir', relative)
                         or re.fullmatch(r'\.case[1-9][0-9]*/alignmentdir', relative)
                         or re.fullmatch(r'blastdir\.case[1-9][0-9]*', relative)
@@ -276,9 +275,8 @@ def cleanup_step(workdir, step, status):
                     path = _safe_path(workdir, candidate)
                     if not path or not os.path.exists(path):
                         continue
-                    # 文件: inode 仅作历史记录 (重生成换新 inode 不挡清理, 修改 35)。
-                    # 目录: inode 必须匹配 — 路径被整体替换成别的目录时绝不 rmtree
-                    # (rmtree 不可恢复, 真正授权仍由 outputs sha256 + mapping 兜底)。
+                    # Files may have new inodes after regeneration.
+                    # Directory inodes must match to avoid deleting an unrelated replacement.
                     if os.path.isdir(path) and entry.get('inode') is not None:
                         stat = os.stat(path)
                         if (stat.st_ino, stat.st_dev) != (entry.get('inode'), entry.get('device')):

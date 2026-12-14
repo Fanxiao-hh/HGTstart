@@ -127,12 +127,7 @@ class ExCacheCleanedError(FileNotFoundError):
 
 
 def validate_ex_db(db):
-    """EX 批次收据的引擎/调度版本门禁 (-sss 增益计划·第三步)。
-
-    diamond 与 mmseqs 收据均可 (ex_step2 已按引擎校验 DB 文件族);
-    blastp 尚未接入 EX 收据链路, 抛出 UnsupportedExEngineError (ValueError 子类),
-    以便独立校验保持拒绝、而 Step 2 inference_hook 可安全降级填 EXFamilyStatus='NA'。
-    """
+    """Validate EX engine and scheduler receipts. Unsupported engines raise UnsupportedExEngineError so callers can distinguish unavailable evidence from a valid result."""
     if db.get('engine') not in ('diamond', 'mmseqs') or db.get('scheduling_version') != 2:
         raise UnsupportedExEngineError(
             'EX family backfill requires verified diamond/mmseqs batch receipts; '

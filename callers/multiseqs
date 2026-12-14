@@ -4,7 +4,7 @@
 Steps 0-4 use the shared cross-species orchestration in lib/caller_steps.py.
 Parameters identical to top-level hgtstart (-mode already stripped).
 
-Input rules (Fan Laoshi 2026-08-22):
+Input rules:
   -id -gnm -gff -fl are all comma-separated lists, positionally paired
   (same position = same species).
   -target genes are matched against each species' -fl pep (not in order);
@@ -147,7 +147,7 @@ def parse_args(argv):
 
 def main():
     args = parse_args(sys.argv[1:])
-    cs.expand_list_files(args)  # peplist/fnalist/gfflist/taxlist 列表文件展开 (2026-11-17)
+    cs.expand_list_files(args)  # Expand sequence, annotation and taxonomy list files.
     import step0_assemblies
     step0_assemblies.normalize(args, 'multiseqs')
     if getattr(args, 'th', 1) == -1:

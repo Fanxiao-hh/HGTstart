@@ -1,4 +1,4 @@
-"""-step 0123/-case N 生成器: step2/step3 分开的命令列表 (2026-11-15 拆分 step23)。"""
+"""Check that case command generation schedules steps 2 and 3 separately."""
 import os
 import tempfile
 import unittest

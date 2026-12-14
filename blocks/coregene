@@ -226,7 +226,7 @@ def run_busco_offline(fasta, lineage, lineage_dir, outdir, threads=4):
         try:
             table, receipt = validate_completed_busco(fasta, lineage_path, busco_out)
         except FileNotFoundError as exc:
-            # 中断/取消残留: 输出不完整 -> 清理后重跑 (大规模批量下的自动恢复)
+            # Discard incomplete output from an interrupted run before retrying.
             print('[coregene] incomplete BUSCO output (%s) - cleaning and rerunning %s'
                   % (exc, busco_out), file=sys.stderr)
             shutil.rmtree(busco_out, ignore_errors=True)

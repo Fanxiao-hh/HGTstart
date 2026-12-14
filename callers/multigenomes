@@ -156,7 +156,7 @@ def parse_args(argv):
 
 def main():
     args = parse_args(sys.argv[1:])
-    cs.expand_list_files(args)  # peplist/fnalist/gfflist/taxlist 列表文件展开 (2026-11-17)
+    cs.expand_list_files(args)  # Expand sequence, annotation and taxonomy list files.
     import step0_assemblies
     step0_assemblies.normalize(args, 'multigenomes')
     if getattr(args, 'th', 1) == -1:

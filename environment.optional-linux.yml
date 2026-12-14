@@ -1,0 +1,18 @@
+# Optional Linux x86_64 extension dependencies for HGTstart v1.0.1:
+#   - treepl: required only when `-timeHGT` molecular-clock dating is enabled
+#   - famsa: optional ultra-long (>3,000 aa) protein aligner (`-align famsa`)
+#   - busco: optional de novo BUSCO lineage search when precomputed HOGs are absent
+#   - revolutionhtl: optional orthology/reconciliation graph helper
+# Note: `treepl` and `revolutionhtl` are not available in Bioconda's macOS `osx-64` index.
+# Install on Linux x86_64 on top of `environment.yml`:
+#   mamba env update -n hgtstart -f environment.optional-linux.yml
+name: hgtstart
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - treepl>=1.0
+  - famsa>=2.2
+  - busco>=5.5
+  - revolutionhtl>=2.0

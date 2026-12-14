@@ -277,10 +277,11 @@ def main():
         try:
             import json
             if runtime_bootstrap.has_bundled_runtime(BASE_DIR):
-                print(json.dumps(runtime_bootstrap.check(BASE_DIR, argv), indent=2))
+                info = runtime_bootstrap.check(BASE_DIR, argv)
             else:
-                print(json.dumps(runtime_bootstrap.check_conda(BASE_DIR), indent=2))
-            return 0
+                info = runtime_bootstrap.check_conda(BASE_DIR)
+            print(json.dumps(info, indent=2))
+            return 0 if info.get('status') == 'ready' and not info.get('missing_required') else 1
         except (OSError, ValueError, RuntimeError, KeyError, ImportError) as exc:
             print('[ERR] runtime check: %s' % exc, file=sys.stderr)
             return 2
@@ -349,8 +350,7 @@ def main():
     # Mandatory pre-run: patch the taxonomy tree (Chromalveolate / Archaeplastida
     # grouping) before any caller reads it. All modes resolve donor/receptor
     # kingdoms against this tree, so it must be patched once up front.
-    # multigenomes/singlegenome 的 case_commands 生成器会实跑 step0 (读分类树),
-    # 同样必须先 patch; 仅 singleseq 的纯计划生成 (不落盘计算) 跳过。
+    # Patch the taxonomy before running the genome modes.
     db = extract_db(rest)
     if db:
         patch_taxdump.ensure_taxdump_patched(db)

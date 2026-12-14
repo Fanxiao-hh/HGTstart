@@ -34,12 +34,7 @@ def selected_steps(value):
 
 
 def phases(value):
-    """每步一个 stage: step2 与 step3 分开生成命令 (2026-11-15, 用户要求拆分)。
-
-    旧版曾把相邻的 2+3 合并成单个 '23' stage; 现在按 -step 的每个数字分别出列,
-    例如 -step 0123 -> ['0','1','2','3']、-step all -> ['0','1','2','3','4','5']。
-    已生成的旧 '23' 计划/命令文件不受影响; 运行器仍兼容执行旧计划里的 '23'。
-    """
+    """Create separate stages for steps 2 and 3 so each can be scheduled independently."""
     return [str(step) for step in selected_steps(value)]
 
 
@@ -63,8 +58,7 @@ def requested(argv):
 
 
 def auto_cores():
-    """每节点资源自动检测 (Fan Laoshi 2026-11): LSF/SLURM/PBS 环境变量优先,
-    否则本机 CPU 数。供 -th -1 与 --max-slots -1 使用 (在计算节点运行时解析)。"""
+    """Resolve per-node resources from the scheduler allocation or local CPU count at runtime."""
     for env in ("SLURM_CPUS_PER_TASK", "LSB_DJOB_NUMPROC", "PBS_NUM_PPN"):
         v = os.environ.get(env)
         if v:
@@ -411,7 +405,7 @@ def main(argv=None):
     parser.add_argument('--retry-failed', action='store_true')
     args = parser.parse_args(argv)
     if args.max_slots <= 0:
-        args.max_slots = auto_cores()  # 每节点核数 (计算节点运行时解析)
+        args.max_slots = auto_cores()  # Resolve node capacity at execution time.
     if args.worker:
         return worker(load(args.worker))
     try:

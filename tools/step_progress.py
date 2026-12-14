@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""队列级进度总览 (2026-11-17): 一眼看清"哪个任务哪一步全部 case 跑完了"。
-
-用法:
-    python3 tools/step_progress.py <路径1> [路径2 ...] [--write-complete]
-每个参数若是 workdir (含 .progress/ 或 case_commands/manifest.json) 直接统计;
-若是目录则递归(≤3 层)查找其下的 workdir。统计依据与 hgtstart 内部完全一致
-(step_complete_summary: case* 收据内容含 DONE; step4/5 看 all), 完成列带 ✓。
-
---write-complete: 对已完成的步但尚无 STEP_COMPLETE.json 的目录, 依据现有收据
-补写标记 (旧版 hgtstart 跑出的目录没有该标记; 补写只读收据, 不触碰 case 收据)。
-
-输出: 每个 workdir 一行, 列 step0..5 显示 done/total(✓/!)。退出码: 0=全部完成, 1=存在未完成。
-"""
+"""Summarize steps 0 through 5 for each work directory, searching up to three levels below a supplied directory. With --write-complete, backfill missing completion markers without changing case receipts. Exit with status 1 if any step is incomplete."""
 import os
 import re
 import sys

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Eight cores within one scheduler task. Pass the ordinary scientific arguments.
 set -eu
-root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
+root=$(CDPATH="" cd -P "$(dirname "$0")/.." && pwd)
 for arg in "$@"; do
     case "$arg" in
         -th|--th|-pj|--pj|-th=*|--th=*|-pj=*|--pj=*)

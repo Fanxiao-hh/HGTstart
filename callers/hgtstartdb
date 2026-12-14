@@ -1,7 +1,17 @@
 #!/usr/bin/env -S python3 -u
 """hgtstartdb — database preparation using bundled scientific tools."""
-import os, sys, shutil
+import argparse
+import glob
+import gzip
+import math
+import os
+import re
 import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 from vendor_tools import find_tool as bundled_tool
 
@@ -31,7 +41,7 @@ def _check_deps(silent=False):
     if not silent:
         print(f"  Dependencies: {len(ok)}/{len(deps)} OK", file=sys.stderr)
         for name, hint in missing:
-            print(f"    ✗ {name} — {hint}", file=sys.stderr)
+            print(f"    [ERR] {name} — {hint}", file=sys.stderr)
         if missing:
             print(f"  Install missing deps before running.", file=sys.stderr)
     
@@ -44,9 +54,6 @@ _DEPS_OK, _DEPS_MISSING = _check_deps(silent=True)
 # ── utils.py ──
 """Shared utilities for hgtstartdb pipeline."""
 
-import os
-import subprocess
-import sys
 
 
 def run(cmd, dry_run=False, cwd=None, timeout=None):
@@ -118,7 +125,6 @@ def python_script(script, args_str, scripts_dir=None, dry_run=False):
 # ── correct.py ──
 """M3: CDS correction via six-frame translation."""
 
-import os
 
 
 
@@ -129,7 +135,6 @@ def cmd_correct(args, scripts_dir=None):
 
 # ── parse_genome.py ──
 """Python replacement for ParseGenomeData.pl — parse .fna + .gff + .pep → .genomic."""
-import os, re, gzip
 
 def parse_genome_data(fna_path, pep_path, gff_path, tax_id=None, species_name=None):
     """Parse genome data and write .genomic + .pep.fasta files.
@@ -286,7 +291,6 @@ def _extract_attr(attrs, key):
 
 # ── parse_mmetsp.py ──
 """Python replacement for ParseMMETSP.pl."""
-import os, re
 
 def parse_mmetsp(pep_path, fna_path, map_path, name_path):
     """Parse MMETSP data → .genomic file.
@@ -445,7 +449,6 @@ def _read_pep_headers(pep_path):
 
 # ── make_hgtstart_db.py ──
 """Python replacement for makehgtstartdatabase.pl — merge Pfam + OMA + taxonomy → pfamout."""
-import os, re, gzip
 
 def _run_vog_scan(pep_fasta, vog_hmm, threads):
     """Scan orphan sequences against viruses.hmm with hmmscan; return {protein_id: vOG}.
@@ -767,7 +770,6 @@ def _get_long_name(taxid, protein_id, parent, rank_val, names):
 
 # ── split_by_taxon.py ──
 """Python replacement for SplitGenomicByGenus.pl — split .genomic by taxonomy rank."""
-import os, re
 
 def split_genomic_by_taxon(genomic_file, taxdb_dir, outdir, level="genus", tax_data=None):
     """Split a .genomic TSV into per-taxon FASTA files.
@@ -911,8 +913,6 @@ Usage:
   python3 extract_cds_by_pep.py <input_file> [output_file]
 """
 
-import sys
-import re
 
 # --- Standard genetic code ---
 CODON_TABLE = {
@@ -982,7 +982,7 @@ def find_cds_six_frame(dna, pep):
     """
     pep_clean = pep.upper().replace('*', '')  # Remove stop symbols.
     if not pep_clean:
-        return None, "空pep"
+        return None, "Empty peptide"
 
     pep_pattern = make_pep_pattern(pep_clean)
     expected_cds_len = len(pep_clean) * 3
@@ -1026,7 +1026,7 @@ def find_cds_six_frame(dna, pep):
                 info = f"{strand_name}_frame{offset}"
                 return cds, info
 
-    return None, "六框搜索无匹配"
+    return None, "No match in any of the six reading frames"
 
 
 def find_cds_greedy(dna, pep):
@@ -1039,7 +1039,7 @@ def find_cds_greedy(dna, pep):
     """
     pep_clean = pep.upper().replace('*', '')
     if not pep_clean:
-        return None, "空pep"
+        return None, "Empty peptide"
 
     strands = [
         ("forward", dna.upper()),
@@ -1050,7 +1050,7 @@ def find_cds_greedy(dna, pep):
         cds, info = _greedy_track(sequence, pep_clean)
         if cds is not None:
             return cds, f"{strand_name}_greedy_{info}"
-    return None, "回退贪婪追踪也无匹配"
+    return None, "No match after greedy fallback"
 
 
 def _greedy_track(dna, pep):
@@ -1068,7 +1068,7 @@ def _greedy_track(dna, pep):
             break
 
     if start < 0:
-        return None, f"找不到起始密码子(pep[0]={pep0})"
+        return None, f"No start codon for pep[0]={pep0}"
 
     # 2. Greedy traversal.
     exons = []
@@ -1100,7 +1100,7 @@ def _greedy_track(dna, pep):
                     found = True
                     break
             if not found:
-                return None, f"pep[{pep_pos}]={pep[pep_pos]} 在内含子中找不到"
+                return None, f"Could not locate pep[{pep_pos}]={pep[pep_pos]} within the intron"
 
     if dna_pos > exon_start:
         exons.append((exon_start, dna_pos))
@@ -1109,16 +1109,16 @@ def _greedy_track(dna, pep):
 
     # Strict validation.
     if len(cds) != len(pep) * 3:
-        return None, f"CDS长度={len(cds)} != pep×3={len(pep)*3}"
+        return None, f"CDS length {len(cds)} differs from three times the peptide length ({len(pep)*3})"
 
     translated = []
     for i in range(0, len(cds) - 2, 3):
         translated.append(CODON_TABLE.get(cds[i:i+3], 'X'))
     for i, (ta, pa) in enumerate(zip(translated, pep)):
         if pa != 'X' and ta != pa:
-            return None, f"翻译不匹配@{i}: {ta}!={pa}"
+            return None, f"Translation mismatch at {i}: {ta} != {pa}"
     if len(translated) != len(pep):
-        return None, "翻译长度不匹配"
+        return None, "Translation length mismatch"
 
     return cds, f"exons={len(exons)}"
 
@@ -1132,7 +1132,7 @@ def process_file(input_path, output_path):
 
     log_path = output_path + '.fail.log'
     flog = open(log_path, 'w')
-    flog.write("行号\taccession\tpep_len\tdna_len\t失败原因\n")
+    flog.write("line_number\taccession\tpep_len\tdna_len\tfailure_reason\n")
 
     with open(input_path, 'r') as fin, open(output_path, 'w') as fout:
         for line_num, line in enumerate(fin, 1):
@@ -1183,7 +1183,7 @@ def process_file(input_path, output_path):
             if cds_seq is not None:
                 ratio = len(cds_seq) / len(pep_seq) if pep_seq else 0
                 if abs(ratio - 3.0) > 0.001:
-                    info = f"提取CDS长度比={ratio:.2f} (期望3.0)"
+                    info = f"CDS-to-peptide length ratio {ratio:.2f} (expected 3.0)"
                     cds_seq = None
 
             if cds_seq is not None:
@@ -1212,23 +1212,23 @@ def process_file(input_path, output_path):
                 flog.write(f"{line_num}\t{fields[3]}\t{len(pep_seq)}\t{len(dna_seq)}\t{info}\n")
 
             if total % 500 == 0:
-                print(f"  已处理 {total} 行... (成功={success}, 失败={failed})",
+                print(f"  Processed {total} rows ({success} successful, {failed} failed)",
                       file=sys.stderr)
 
     # --- Summary ---
     flog.close()
     print(f"\n{'='*60}", file=sys.stderr)
-    print(f"处理完成！", file=sys.stderr)
-    print(f"  总行数:     {total}", file=sys.stderr)
-    print(f"  成功提取:   {success} ({100*success/total:.1f}%)" if total else "",
+    print(f"Finished processing.", file=sys.stderr)
+    print(f"  Total rows: {total}", file=sys.stderr)
+    print(f"  Extracted:  {success} ({100*success/total:.1f}%)" if total else "",
           file=sys.stderr)
-    print(f"  失败:       {failed} ({100*failed/total:.1f}%)" if total else "",
+    print(f"  Failed:     {failed} ({100*failed/total:.1f}%)" if total else "",
           file=sys.stderr)
-    print(f"  失败日志:   {log_path}", file=sys.stderr)
-    print(f"\n输出文件: {output_path}", file=sys.stderr)
+    print(f"  Failure log: {log_path}", file=sys.stderr)
+    print(f"\nOutput file: {output_path}", file=sys.stderr)
 
     # Quickly summarize CDS length distributions.
-    print(f"\nCDS 长度统计（成功行）:", file=sys.stderr)
+    print(f"\nCDS lengths for successful rows", file=sys.stderr)
     lengths = []
     with open(output_path, 'r') as f:
         for line in f:
@@ -1241,16 +1241,16 @@ def process_file(input_path, output_path):
                     lengths.append(len(cds))
     if lengths:
         lengths.sort()
-        print(f"  数量: {len(lengths)}", file=sys.stderr)
-        print(f"  最小: {lengths[0]:,}", file=sys.stderr)
-        print(f"  最大: {lengths[-1]:,}", file=sys.stderr)
-        print(f"  中位: {lengths[len(lengths)//2]:,}", file=sys.stderr)
+        print(f"  Count: {len(lengths)}", file=sys.stderr)
+        print(f"  Minimum: {lengths[0]:,}", file=sys.stderr)
+        print(f"  Maximum: {lengths[-1]:,}", file=sys.stderr)
+        print(f"  Median: {lengths[len(lengths)//2]:,}", file=sys.stderr)
 
         # Flag anomalous lengths exceeding peptide length times 3 plus a 10% allowance.
         total_within = sum(1 for l in lengths if l <= lengths[-1] * 0.1)
         long_count = sum(1 for l in lengths if l > 10000)
         if long_count > 0:
-            print(f"  ⚠ 仍有 {long_count} 条 CDS > 10,000 bp", file=sys.stderr)
+            print(f"  [WARN] {long_count} CDS records exceed 10,000 bp", file=sys.stderr)
 
 
 # --- Entry point ---
@@ -1268,9 +1268,6 @@ Auto-detects Genome/ and MMETSP/ subdirectories under --source.
               Required when GFF files lack Dbxref=taxon: annotation.
 """
 
-import os
-import glob
-import re
 
 
 
@@ -1287,7 +1284,7 @@ def cmd_acquire(args, scripts_dir=None):
     if taxid_file:
         taxid_file = os.path.abspath(taxid_file)
         taxid_map = _load_taxid_map(taxid_file)
-        print(f"  ℹ  taxid 映射: {len(taxid_map)} 个物种")
+        print(f"  Taxonomy IDs mapped for {len(taxid_map)} species")
 
     if args.check:
         _check_source(source)
@@ -1306,22 +1303,22 @@ def cmd_acquire(args, scripts_dir=None):
         # Try Genome/ dir first, fallback to source if symlink fails on compute nodes
         count += _acquire_genome(genome_dir, outdir, scripts_dir, args.dry_run, taxid_map, threads)
         if count == 0:
-            print(f"  ⚠ Genome/ 无 .fna/.fna.gz，尝试直接用 source 目录")
+            print(f"  [WARN] No .fna or .fna.gz files in Genome/. Trying the source directory.")
             count += _acquire_genome(source, outdir, scripts_dir, args.dry_run, taxid_map, threads)
     else:
-        print("  (无 Genome/ 目录，跳过)")
+        print("  Skipping absent Genome/ directory.")
 
     if os.path.isdir(mmetsp_dir):
         count += _acquire_mmetsp(mmetsp_dir, outdir, scripts_dir, args.dry_run, taxonomy)
     else:
-        print("  (无 MMETSP/ 目录，跳过)")
+        print("  Skipping absent MMETSP/ directory.")
 
     if os.path.isdir(refseq_dir):
         count += _acquire_refseq(refseq_dir, outdir)
     else:
-        print("  (无 refseq/ 目录，跳过)")
+        print("  Skipping absent refseq/ directory.")
 
-    print(f"\n✓ 产出 {count} 个 .genomic 文件 → {outdir}")
+    print(f"\nWrote {count} .genomic files to {outdir}")
 
 
 # ── CHECK MODE ──
@@ -1332,7 +1329,7 @@ def _check_source(source):
     warn = 0
     err = 0
 
-    print(f"检查数据源: {source}\n")
+    print(f"Checking data source: {source}\n")
 
     # Genome
     genome_dir = os.path.join(source, "Genome")
@@ -1340,7 +1337,7 @@ def _check_source(source):
         ok_g, warn_g, err_g = _check_genome(genome_dir)
         ok += ok_g; warn += warn_g; err += err_g
     else:
-        print("  ℹ 无 Genome/ 子目录 (如不需要可忽略)")
+        print("  Optional directory Genome/ is absent.")
 
     # MMETSP
     mmetsp_dir = os.path.join(source, "MMETSP")
@@ -1348,7 +1345,7 @@ def _check_source(source):
         ok_m, warn_m, err_m = _check_mmetsp(mmetsp_dir)
         ok += ok_m; warn += warn_m; err += err_m
     else:
-        print("  ℹ 无 MMETSP/ 子目录 (如不需要可忽略)")
+        print("  Optional directory MMETSP/ is absent.")
 
     # RefSeq
     refseq_dir = os.path.join(source, "refseq")
@@ -1356,24 +1353,24 @@ def _check_source(source):
         refseq_files = glob.glob(os.path.join(refseq_dir, "*.genomic.genomic"))
         print(f"\n── RefSeq ──")
         if refseq_files:
-            print(f"  ✓ {len(refseq_files)} 个 .genomic.genomic 文件")
+            print(f"  Found {len(refseq_files)} .genomic.genomic files")
             ok += len(refseq_files)
         else:
-            print(f"  ⚠ 目录存在但无 .genomic.genomic，将跳过")
+            print(f"  [WARN] Skipping directory with no .genomic.genomic files")
             warn += 1
 
     # Summary
     print(f"\n{'='*50}")
-    print(f"检查完成: ✓={ok}  ⚠={warn}  ✗={err}")
+    print(f"Checks complete: {ok} passed, {warn} warnings, {err} errors")
     if err > 0:
-        print(f"\n请修复上述 {err} 个错误后再运行 acquire。")
-        print("提示: Genome 需要每样本同时有 .fna .gff 蛋白序列(.pep/.fasta/.fa/.faa)")
-        print("      MMETSP 需要每样本同时有 .transdecoder.pep .renamed.fasta .namemap.csv")
-        print("      外加 specie-id.csv 总表")
+        print(f"\nResolve the {err} errors above before running acquire.")
+        print("Each Genome sample needs .fna, .gff and a protein file (.pep/.fasta/.fa/.faa).")
+        print("Each MMETSP sample needs .transdecoder.pep, .renamed.fasta and .namemap.csv")
+        print("  plus a shared specie-id.csv table.")
     elif warn > 0:
-        print(f"\n有 {warn} 个警告，建议检查但不阻塞。")
+        print(f"\nReview the {warn} warnings before proceeding.")
     else:
-        print(f"\n全部就绪，可以运行: hgtstartdb acquire --source {source} --outdir <outdir>")
+        print(f"\nReady to run: hgtstartdb acquire --source {source} --outdir <outdir>")
 
 
 def _check_genome(genome_dir):
@@ -1383,8 +1380,8 @@ def _check_genome(genome_dir):
     
     fna_files = sorted(glob.glob(os.path.join(genome_dir, "*.fna")) +
                        glob.glob(os.path.join(genome_dir, "*.fna.gz")))
-    print(f"\n── Genome/ ({len(fna_files)} 个 .fna[.gz] 文件) ──")
-    print(f"    支持格式: {SUPPORTED}")
+    print(f"\nGenome/ ({len(fna_files)} .fna or .fna.gz files)")
+    print(f"    Supported formats: {SUPPORTED}")
 
     # Check for files that look like protein but have unsupported extensions
     all_files = set(os.listdir(genome_dir))
@@ -1404,12 +1401,12 @@ def _check_genome(genome_dir):
                 pass  # already caught above
             unsupported.add(fname)
     if unsupported:
-        print(f"  ⚠ {len(unsupported)} 个文件扩展名不支持:")
+        print(f"  [WARN] {len(unsupported)} files have unsupported extensions:")
         for u in sorted(unsupported)[:10]:
             print(f"     {u}")
         if len(unsupported) > 10:
-            print(f"     ... 等 {len(unsupported)} 个")
-        print(f"     → 支持: {SUPPORTED}")
+            print(f"     ... {len(unsupported)} in total")
+        print(f"     Supported formats: {SUPPORTED}")
         warn += len(unsupported)
 
     # Check for .pep.fasta.gz / .pep.fasta and suggest rename
@@ -1418,18 +1415,18 @@ def _check_genome(genome_dir):
                      glob.glob(os.path.join(genome_dir, "*.pep.fa.gz")) +
                      glob.glob(os.path.join(genome_dir, "*.pep.fa")))
     if bad_pep:
-        print(f"  ⚠ {len(bad_pep)} 个蛋白文件扩展名不标准 (.pep.fasta/.pep.fa):")
+        print(f"  [WARN] {len(bad_pep)} nonstandard protein file extensions (.pep.fasta/.pep.fa):")
         for b in bad_pep[:5]:
             target = os.path.basename(b).replace(".pep.fasta.gz", ".pep.gz").replace(".pep.fasta", ".pep").replace(".pep.fa.gz", ".pep.gz").replace(".pep.fa", ".pep")
-            print(f"     {os.path.basename(b)} → 应改为 {target}")
+            print(f"     Rename {os.path.basename(b)} to {target}")
         if len(bad_pep) > 5:
-            print(f"     ... 等 {len(bad_pep)} 个")
-        print("     → 请改为 .pep.gz（如 mv NAME.pep.fasta.gz NAME.pep.gz）")
+            print(f"     ... {len(bad_pep)} in total")
+        print("     Use .pep.gz (for example, mv NAME.pep.fasta.gz NAME.pep.gz).")
         warn += len(bad_pep)
 
     if not fna_files:
-        print("  ✗ 未找到 .fna/.fna.gz 文件")
-        print(f"     Genome 目录需要每样本提供: {SUPPORTED}")
+        print("  [ERR] No .fna or .fna.gz files found")
+        print(f"     Each sample in Genome/ requires: {SUPPORTED}")
         return ok, warn, 1
 
     for fna in fna_files:
@@ -1452,15 +1449,15 @@ def _check_genome(genome_dir):
         if not gff:
             missing.append(".gff/.gff.gz")
         if not pep:
-            missing.append("蛋白序列 (.pep/.pep.gz/.fasta/.fasta.gz/.fa/.fa.gz/.faa/.faa.gz)")
+            missing.append("protein file (.pep/.pep.gz/.fasta/.fasta.gz/.fa/.fa.gz/.faa/.faa.gz)")
 
         if missing:
-            print(f"  ✗ {name}: 缺少 {', '.join(missing)}")
+            print(f"  [ERR] {name}: missing {', '.join(missing)}")
             err += 1
         else:
             for f, label in [(fna, ".fna"), (gff, ".gff")]:
                 if os.path.getsize(f) == 0:
-                    print(f"  ✗ {name}: {os.path.basename(f)} 是空文件")
+                    print(f"  [ERR] {name}: empty file {os.path.basename(f)}")
                     err += 1
                     break
             else:
@@ -1472,7 +1469,7 @@ def _check_genome(genome_dir):
         for f in glob.glob(os.path.join(genome_dir, pat)):
             base = re.sub(r'\.gff(\.gz)?$', '', f)
             if base not in fna_bases:
-                print(f"  ⚠ {os.path.basename(f)}: 孤立的 gff (无对应 .fna)")
+                print(f"  [WARN] {os.path.basename(f)}: GFF file has no matching .fna file")
                 warn += 1
     for pat in ["*.pep", "*.pep.gz", "*.fasta", "*.fasta.gz", "*.fa", "*.fa.gz", "*.faa", "*.faa.gz"]:
         for f in glob.glob(os.path.join(genome_dir, pat)):
@@ -1481,7 +1478,7 @@ def _check_genome(genome_dir):
                 if base and base in fna_bases:
                     break
             else:
-                print(f"  ⚠ {os.path.basename(f)}: 孤立的蛋白文件 (无对应 .fna)")
+                print(f"  [WARN] {os.path.basename(f)}: protein file has no matching .fna file")
                 warn += 1
 
     return ok, warn, err
@@ -1493,20 +1490,20 @@ def _check_mmetsp(mmetsp_dir):
     pep_files = sorted(glob.glob(os.path.join(mmetsp_dir, "*transdecoder.pep")))
     name_file = os.path.join(mmetsp_dir, "specie-id.csv")
 
-    print(f"\n── MMETSP/ ({len(pep_files)} 个 .transdecoder.pep) ──")
+    print(f"\nMMETSP/ ({len(pep_files)} .transdecoder.pep files)")
 
     if not pep_files:
-        print("  ✗ 未找到 .transdecoder.pep 文件")
-        print("     MMETSP 目录需要每样本提供:")
+        print("  [ERR] No .transdecoder.pep files found")
+        print("     Each sample in MMETSP/ requires:")
         print("       MMETSPXXXX.trinity_out...transdecoder.pep")
         print("       MMETSPXXXX.trinity_out...renamed.fasta")
         print("       MMETSPXXXX.trinity_out...namemap.csv")
-        print("     外加 specie-id.csv 物种总表")
+        print("     Also provide a shared specie-id.csv table.")
         return ok, warn, 1
 
     if not os.path.exists(name_file):
-        print("  ✗ 缺少 specie-id.csv (物种 ID 映射表)")
-        print("     → 格式: DISPLAY_ID \\t GENUS \\t SPECIES \\t NCBI_TAXON_ID")
+        print("  [ERR] Missing species ID table specie-id.csv")
+        print("     Format: DISPLAY_ID \\t GENUS \\t SPECIES \\t NCBI_TAXON_ID")
         err += 1
 
     for pep in pep_files:
@@ -1523,8 +1520,8 @@ def _check_mmetsp(mmetsp_dir):
             missing.append(".namemap.csv")
 
         if missing:
-            print(f"  ✗ {base}: 缺少 {', '.join(missing)}")
-            print(f"     → 需要 .transdecoder.pep + .renamed.fasta + .namemap.csv 三件套")
+            print(f"  [ERR] {base}: missing {', '.join(missing)}")
+            print(f"     Required files: .transdecoder.pep, .renamed.fasta and .namemap.csv")
             err += 1
         else:
             # Check specie-id.csv contains this sample
@@ -1536,13 +1533,13 @@ def _check_mmetsp(mmetsp_dir):
                             found = True
                             break
                 if not found:
-                    print(f"  ⚠ {base}: specie-id.csv 中未找到对应条目")
+                    print(f"  [WARN] {base}: no entry in specie-id.csv")
                     warn += 1
 
             # Quick check files non-empty
             for f, label in [(pep, ".pep"), (fna, ".fasta"), (namemap, ".namemap")]:
                 if os.path.getsize(f) == 0:
-                    print(f"  ✗ {base}: {label} 是空文件")
+                    print(f"  [ERR] {base}: empty file {label}")
                     err += 1
                     break
             else:
@@ -1584,7 +1581,7 @@ def _acquire_genome(genome_dir, outdir, scripts_dir, dry_run, taxid_map=None, th
                 pep = candidate
                 # Warn if .pep.fasta exists but .fasta matched first
                 if ext == ".fasta" and os.path.exists(f"{base}.pep.fasta"):
-                    print(f"  ⚠ {os.path.basename(base)}: .fasta matched before .pep.fasta — check your data organization", file=sys.stderr)
+                    print(f"  [WARN] {os.path.basename(base)}: .fasta matched before .pep.fasta — check your data organization", file=sys.stderr)
                 break
         if not (gff and pep):
             continue
@@ -1617,14 +1614,14 @@ def _acquire_genome(genome_dir, outdir, scripts_dir, dry_run, taxid_map=None, th
             with print_lock:
                 nonlocal completed
                 completed += 1
-                print(f"  [{completed}/{total}] ✓ {name}")
+                print(f"  [{completed}/{total}] [OK] {name}")
 
     if threads <= 1 or total <= 1:
         for name, fna, pep, gff, perl_extra in jobs:
             print(f"\n[Genome] {name}")
             _process_one(name, fna, pep, gff, perl_extra)
     else:
-        print(f"\n[Genome] 并行处理 {total} 个基因组 (线程数={threads})")
+        print(f"\n[Genome] Processing {total} genomes with {threads} threads")
         with ThreadPoolExecutor(max_workers=threads) as executor:
             futures = {
                 executor.submit(_process_one, name, fna, pep, gff, perl_extra): name
@@ -1666,13 +1663,13 @@ def _acquire_mmetsp(mmetsp_dir, outdir, scripts_dir, dry_run, taxonomy=None):
             dest = os.path.join(outdir, os.path.basename(g))
             if not dry_run:
                 os.rename(g, dest)
-            print(f"  ✓ {dest}")
+            print(f"  [OK] {dest}")
 
             # Post-process: fix NA taxid via genus lookup
             if not dry_run and taxonomy:
                 fixed = _fix_mmetsp_taxid(dest, genus_taxid)
                 if fixed is False:
-                    print(f"  ⚠  taxid 缺失且 genus 查不到，已删除: {os.path.basename(dest)}")
+                    print(f"  [WARN] Removed {os.path.basename(dest)} because neither taxid nor genus could be resolved")
                     continue
                 elif fixed:
                     print(f"  ↻ taxid NA → {fixed}")
@@ -1695,7 +1692,7 @@ def _acquire_refseq(refseq_dir, outdir):
         if not os.path.exists(dest):
             import shutil
             shutil.copy2(f, dest)
-            print(f"  [RefSeq] ✓ {name}")
+            print(f"  [RefSeq] [OK] {name}")
             count += 1
     return count
 
@@ -1723,7 +1720,7 @@ def _build_genus_taxid_map(taxonomy_dir):
     nodes_path = os.path.join(taxonomy_dir, "nodes.dmp")
 
     if not os.path.exists(names_path) or not os.path.exists(nodes_path):
-        print(f"  ⚠  taxonomy 目录不完整，跳过 genus→taxid 映射")
+        print(f"  [WARN] Incomplete taxonomy directory. Skipping genus-to-taxid mapping.")
         return {}
 
     # First pass: find genus-level taxids from nodes.dmp
@@ -1746,7 +1743,7 @@ def _build_genus_taxid_map(taxonomy_dir):
                 if taxid in genus_ids and name_class == "scientific name":
                     genus_taxid[name.lower()] = taxid
 
-    print(f"  ℹ  genus→taxid 映射: {len(genus_taxid)} 个属")
+    print(f"  Mapped taxids for {len(genus_taxid)} genera")
     return genus_taxid
 
 
@@ -1812,8 +1809,6 @@ Groups sequences by taxonomy level (e.g., all Viridiplantae together),
 then clusters each group independently to avoid coverage imbalance.
 """
 
-import os
-import glob
 
 
 
@@ -1828,9 +1823,9 @@ def cmd_dedup(args, scripts_dir=None):
     for req in ["nodes.dmp", "names.dmp", "merged.dmp"]:
         p = os.path.join(taxonomy, req)
         if not os.path.isfile(p):
-            print(f"Error: --taxonomy 目录不完整，缺少 {req}")
-            print(f"  指定路径: {taxonomy}")
-            hint = "  需要: nodes.dmp, names.dmp, merged.dmp" if req == "nodes.dmp" else ""
+            print(f"Error: incomplete --taxonomy directory, missing {req}")
+            print(f"  Directory: {taxonomy}")
+            hint = "  Required: nodes.dmp, names.dmp, merged.dmp" if req == "nodes.dmp" else ""
             if hint:
                 print(hint)
             return
@@ -1847,10 +1842,10 @@ def cmd_dedup(args, scripts_dir=None):
         predir = os.path.abspath(predir)
         predir_by_taxon = os.path.join(predir, "Deredundancy", f"by_{taxlevel}")
         if not os.path.isdir(predir_by_taxon):
-            print(f"Warning: --predir 中没有 by_{taxlevel}/ 目录，忽略")
+            print(f"Warning: no by_{taxlevel}/ directory under --predir. Skipping merge.")
             predir_by_taxon = None
         else:
-            print(f"合并旧数据: {predir_by_taxon}")
+            print(f"Merging previous data from {predir_by_taxon}")
 
     genomic_files = sorted(glob.glob(os.path.join(input_dir, "*.genomic")))
     if not genomic_files:
@@ -2017,11 +2012,6 @@ def cmd_dedup(args, scripts_dir=None):
 """M3: Pfam scan + OMA annotation + integrate via makehgtstartdatabase.pl.
 Now supports per-genome .rep processing with correct release numbering."""
 
-import os
-import glob
-import re
-import math
-import gzip
 
 
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -2162,7 +2152,7 @@ def cmd_annotate(args, scripts_dir=None):
     for tmp in [temp_output + ".gz", temp_ex_gz]:
         if os.path.exists(tmp):
             os.remove(tmp)
-    print(f"\n✓ Produced {len(rep_files)} per-genome pfamout.new.gz files")
+    print(f"\n[OK] Produced {len(rep_files)} per-genome pfamout.new.gz files")
 
 
 def _split_pfamout_by_release(pfamout_gz, rep_dir, rep_files, releases, data_dir,
@@ -2239,7 +2229,7 @@ def _split_pfamout_by_release(pfamout_gz, rep_dir, rep_files, releases, data_dir
         print(f"  complete.{release}.genomic.pfamout.new.gz: {gz_size:.0f} MB ({size_mb:.0f} MB raw)")
 
     if unmatched:
-        print(f"  ⚠ {unmatched} lines unmatched (no proteinID→release mapping)")
+        print(f"  [WARN] {unmatched} lines unmatched (no proteinID→release mapping)")
 
     return matched
 
@@ -2403,7 +2393,7 @@ def _run_pfam(args, pfam, chunks, data_dir, scripts_dir):
         rc = p.wait()
         if rc != 0:
             failed += 1
-            print(f"  [{ch['index']}] part {i:02d} ✗ (exit {rc})")
+            print(f"  [{ch['index']}] part {i:02d} [ERR] (exit {rc})")
 
     # Merge the n_hmm parts for each query chunk into one scan_out.
     for ch in chunks:
@@ -2610,12 +2600,12 @@ def _ensure_slim_pfam(pfam_path):
     if not has_non_pf:
         return pfam_path
 
-    print(f"  ⚡ 检测到 Pfam 含 NCBIFAM 条目，自动生成 Pfam-A 精简版（跳过 hmmpress 可节省时间）...")
+    print(f"  Found NCBIFAM entries in Pfam. Preparing a reduced Pfam-A file.")
     # Resolve realpath: Pfam.hmm can be a symlink, such as routinedatabase/pfam/Pfam.hmm -> database/pfam/Pfam.hmm.
     # Write the slim version beside the real file, leaving the routinedatabase reference directory clean.
     slim_path = os.path.realpath(pfam_path) + ".slim"
     if os.path.exists(slim_path + ".h3f"):
-        print(f"  → 复用已有精简版: {slim_path}")
+        print(f"  Reusing reduced file: {slim_path}")
         return slim_path
 
     kept = 0
@@ -2640,9 +2630,9 @@ def _ensure_slim_pfam(pfam_path):
             fout.write("".join(block))
             kept += 1
 
-    print(f"  Pfam-A: {kept} 条目, 跳过 NCBIFAM: {skipped} 条目")
+    print(f"  Retained {kept} Pfam-A entries and skipped {skipped} NCBIFAM entries")
     subprocess.run([bundled_tool("hmmpress"), "-f", slim_path], capture_output=True, timeout=120)
-    print(f"  → 精简版: {slim_path}")
+    print(f"  Reduced file: {slim_path}")
     return slim_path
 
 
@@ -2657,7 +2647,6 @@ def _ensure_hogmap_format(filepath, data_dir):
 
 # ── build.py ──
 """M5: Convert to compressed DB format + merge global indexes."""
-import os, re, glob, subprocess
 
 
 def cmd_build(args, scripts_dir=None):
@@ -2969,7 +2958,6 @@ Flow:
   7. Merge pfidx.gz + hogidx.gz (filter duplicates)
   8. Merge excluded.faa → rebuild excluded search DBs (inlined)
 """
-import os, sys, re, gzip, glob, shutil, subprocess, tempfile
 from collections import defaultdict
 
 
@@ -3178,7 +3166,7 @@ def merge_db(source1, source2, target, taxonomy, threads=16, lineages=None, time
             _f.truncate(_pep_offset)
         with open(_cds_cache_path, "r+") as _f:
             _f.truncate(_cds_offset)
-        print("  断点恢复: 已合并 %d 组, pep_offset=%d, cds_offset=%d" % (len(_done_groups), _pep_offset, _cds_offset))
+        print("  Resuming after %d merged groups, pep_offset=%d, cds_offset=%d" % (len(_done_groups), _pep_offset, _cds_offset))
 
     # Collect paired peptide/CDS files; each pep.gz and matching cds.gz share NID order.
     all_pairs = []
@@ -3300,8 +3288,8 @@ def merge_db(source1, source2, target, taxonomy, threads=16, lineages=None, time
                 _cols = [r[1] for r in _cur.execute("PRAGMA table_info(seqs)").fetchall()]
                 if "grp" not in _cols:
                     if total > 50000000:
-                        print("  [WARN] 内置 dedup 要给 %d 行回填 grp 列：实测 gpfs 上约 10-13 taxid/分钟，"
-                              "这一步会跑数天。大库请用 --mmseqscase（taxid 映射只走内存，不写表）。" % total,
+                        print("  [WARN] Built-in deduplication must update the grp column in %d rows. "
+                              "For large databases use --mmseqscase to keep the taxid mapping in memory." % total,
                               file=sys.stderr, flush=True)
                     _t0 = _time.time()
                     _cur.execute("ALTER TABLE seqs ADD COLUMN grp TEXT")
@@ -3351,7 +3339,7 @@ def merge_db(source1, source2, target, taxonomy, threads=16, lineages=None, time
         _genus_counts = {_r[0]: _r[1] for _r in _cg_rows}
         print(f"  {len(cluster_genus):,} groups to cluster ({len(_singleton):,} singleton kept)")
         if not mmseqs:
-            print("  ⚠ mmseqs not found — falling back to exact match dedup")
+            print("  [WARN] mmseqs not found — falling back to exact match dedup")
             _exact_dedup_sqlite(_conn, _db_path, _pep_cache_path)
         elif cluster_genus:
             _mmseqs_dedup_sqlite(_conn, _db_path, _pep_cache_path, mmseqs, threads, cluster_genus, _genus_counts, _grp_col, _identity)
@@ -3456,7 +3444,7 @@ def merge_db(source1, source2, target, taxonomy, threads=16, lineages=None, time
     # ── Summary ──
     n_pep = len(glob.glob(os.path.join(tseq, "*.pep.gz")))
     final_n = _cur.execute("SELECT COUNT(*) FROM seqs WHERE kept=1").fetchone()[0]
-    print(f"\n✓ Merged: {n_pep} pep.gz files, {final_n:,} sequences → {target}")
+    print(f"\n[OK] Merged: {n_pep} pep.gz files, {final_n:,} sequences → {target}")
 
     # Remove the streaming-cache temporary directory.
     _conn.close()
@@ -3506,8 +3494,8 @@ def _extract_groups_sequential(db_path, pep_cache_path, case_dir, rows, grp_of_t
               file=sys.stderr, flush=True)
         return 0, 0
     if len(_todo) + 32 > _limit:
-        print("  [WARN] %d groups vs ulimit -n %d：句柄不够，顺序扫描会失败。"
-              "请提高 ulimit -n 或分批。" % (len(_todo), _limit),
+        print("  [WARN] %d groups exceed the open file limit (ulimit -n %d). "
+              "Raise the limit or process groups in batches." % (len(_todo), _limit),
               file=sys.stderr, flush=True)
 
     _t0 = _time.time()
@@ -3795,8 +3783,8 @@ def _apply_tsv_reps(db_path, case_dir):
                       file=sys.stderr, flush=True)
 
         if _n_noncontig:
-            print("  [WARN] %d 个 cluster 的行不连续（同一 rep 在批内重复出现），"
-                  "代表可能多选，请检查 mmseqs createtsv 输出顺序" % _n_noncontig,
+            print("  [WARN] %d clusters have noncontiguous rows for the same representative. "
+                  "Check the order of mmseqs createtsv output to avoid selecting extra representatives." % _n_noncontig,
                   file=sys.stderr, flush=True)
 
         # --- 3. Set kept with one sequential UPDATE over seqs, not per-row random writes ---
@@ -4252,7 +4240,7 @@ def _link_deps_merge(target, source1, source2, taxonomy, lineages=None, timeline
         p = os.path.join(src, "routinedatabase")
         if os.path.isdir(p):
             shutil.copytree(p, dst, symlinks=False)
-            print(f"  routinedatabase/ ← {p} ({len(os.listdir(dst))} 项)")
+            print(f"  Copying {len(os.listdir(dst))} entries from {p} to routinedatabase/")
             return
 
     # Legacy layout: resolve source pfam/oma symlinks and assemble the remaining parameter paths.
@@ -4317,7 +4305,7 @@ def _link_deps_merge(target, source1, source2, taxonomy, lineages=None, timeline
         shutil.copy2(timeline, os.path.join(dst, "TimeLine.txt"))
         n += 1
 
-    print(f"  routinedatabase/ 复制完成 ({n} 项)")
+    print(f"  Copied {n} entries to routinedatabase/")
 
 
 def _load_taxonomy(taxdir):
@@ -4995,7 +4983,6 @@ def cmd_repair(args):
 No dependency on .genomic or Deredundancy/.
 """
 
-import os
 
 
 def _parse_lineage(defn):
@@ -5421,7 +5408,6 @@ def cmd_dedup_apply(args, scripts_dir=None):
 
 # ── filter.py ──
 """filter: Remove contaminated sequences from database (post-build)."""
-import os, sys, re, glob, gzip, zlib, subprocess, tempfile, shutil
 
 def cmd_filter(args):
     database = os.path.abspath(args.database)
@@ -6191,9 +6177,6 @@ Example:
       --resumepfam precomputed_scan_out_dir/ --threads 32
 """
 
-import os
-import argparse
-import sys
 
 
 
@@ -6257,7 +6240,7 @@ def _move_intermediates(outdir, tmpdir):
             _shutil.move(f, dst)
             moved += 1
     if moved:
-        print(f"  清理中间产物: {moved} 个文件 → {dst_seq}/ (seq/ 仅保留 pep.gz + cds.gz)")
+        print(f"  Moved {moved} intermediate files to {dst_seq}/. Only pep.gz and cds.gz remain in seq/.")
     return moved
 
 
@@ -6275,7 +6258,7 @@ def cmd_run_all(args, scripts_dir=None):
     if force:
         acquire_done = dedup_done = annotate_done = build_done = False
         print("\n" + "=" * 60)
-        print("--force: 忽略已有产出，全流程重跑")
+        print("--force: ignore existing outputs and rerun all steps")
         print("=" * 60)
     else:
         acquire_done, dedup_done, annotate_done, build_done = _run_all_step_done(outdir, tmpdir)
@@ -6283,15 +6266,15 @@ def cmd_run_all(args, scripts_dir=None):
                   "ANNOTATE (pfamout.new.gz)", "BUILD    (pep.gz)"]
         states = [acquire_done, dedup_done, annotate_done, build_done]
         print("\n" + "=" * 60)
-        print("断点检测 — 已完成的步骤自动跳过")
+        print("Checking checkpoints. Completed steps will be skipped.")
         print("=" * 60)
         for i, (lbl, done) in enumerate(zip(labels, states), 1):
-            print(f"  Step {i}/4 {lbl}: {'✅ 已完成，跳过' if done else '⏳ 待运行'}")
+            print(f"  Step {i}/4 {lbl}: {'complete, skipping' if done else 'pending'}")
         if all(states):
             _link_deps(outdir, args)
             _move_intermediates(outdir, tmpdir)
-            print("\n✓ 全部步骤已完成，无需重跑 (加 --force 可强制全流程重跑)")
-            print(f"  数据库:  {outdir}")
+            print("\nAll steps are complete. Use --force to rerun them.")
+            print(f"  Database: {outdir}")
             return
 
     # ── Step 1: acquire → tmpdir ──
@@ -6395,9 +6378,9 @@ def cmd_run_all(args, scripts_dir=None):
     _move_intermediates(outdir, tmpdir)
 
     print("\n" + "=" * 60)
-    print(f"✓ 全流程完成！")
-    print(f"  数据库:  {outdir}")
-    print(f"  临时文件: {tmpdir}  (可删除)")
+    print(f"All steps completed.")
+    print(f"  Database: {outdir}")
+    print(f"  Temporary files can now be removed from {tmpdir}")
     print("=" * 60)
 
 
@@ -6427,7 +6410,7 @@ def _link_deps(outdir, args):
     if rd_src and os.path.isdir(rd_src):
         # path/autodownload mode: copy the entire directory, dereferencing symlinks.
         shutil.copytree(rd_src, dst, symlinks=False)
-        print(f"  routinedatabase/ ← {rd_src} ({len(os.listdir(dst))} 项)")
+        print(f"  Copying {len(os.listdir(dst))} entries from {rd_src} to routinedatabase/")
         return
 
     # Manual mode (NA or omitted): assemble routinedatabase/ from individual dependencies.
@@ -6479,7 +6462,7 @@ def _link_deps(outdir, args):
         shutil.copy2(tl, os.path.join(dst, "TimeLine.txt"))
         n += 1
 
-    print(f"  routinedatabase/ 复制完成 ({n} 项)")
+    print(f"  Copied {n} entries to routinedatabase/")
 
 
 # --- routinedatabase: centralize pfam, oma, taxdump, lineages, and TimeLine.txt ---
@@ -6596,8 +6579,6 @@ def _auto_download_refs(args):
 # ── status.py ──
 """Status: show pipeline progress for a workdir."""
 
-import os
-import glob
 
 
 def cmd_status(args):
@@ -6615,7 +6596,7 @@ def cmd_status(args):
 
     print(f"Pipeline status for: {workdir}\n")
     for label, files in checks:
-        status = "✅" if files else "⏳"
+        status = "[OK]" if files else "[PENDING]"
         detail = ""
         if files:
             if label.startswith("M1"):
@@ -6639,8 +6620,6 @@ def cmd_status(args):
 # ── cli.py ──
 """CLI argument parsing and dispatch."""
 
-import argparse
-import os
 
 
 
@@ -7046,7 +7025,7 @@ def main():
 if __name__ == "__main__":
     # Show dep warnings before running
     if _DEPS_MISSING:
-        print("⚠ Missing dependencies:", file=sys.stderr)
+        print("[WARN] Missing dependencies:", file=sys.stderr)
         for name, hint in _DEPS_MISSING:
             print(f"  {name} — {hint}", file=sys.stderr)
         print("", file=sys.stderr)

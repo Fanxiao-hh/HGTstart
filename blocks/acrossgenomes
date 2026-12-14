@@ -139,7 +139,7 @@ def make_clade_colors(clade_map):
 # make-tree: taxids -> NCBI taxonomy tree.
 # ---------------------------------------------------------------------------
 def parse_nodes(nodes_path):
-    """nodes.dmp -> ({taxid: parent}, {taxid: rank})。"""
+    """nodes.dmp -> ({taxid: parent}, {taxid: rank})."""
     parent_of = {}
     rank_of = {}
     dup = []
@@ -223,7 +223,7 @@ def extract_taxid_from_hgtinfo(path):
 
 
 def path_to_root(taxid, parent_of):
-    """taxid -> [taxid, parent, ..., '1']。"""
+    """taxid -> [taxid, parent, ..., '1']."""
     path = []
     cur = taxid
     seen = set()
@@ -900,7 +900,7 @@ def cmd_plot_html(args):
     for fname, placeholder in ((args.echarts_js, "__ECHARTS_JS__"),
                                (args.jspdf_js, "__JSPDF_JS__")):
         if not os.path.isfile(fname):
-            raise SystemExit(f"[ERR] {fname} 不存在")
+            raise SystemExit(f"[ERR] File not found: {fname}")
     with open(args.echarts_js, encoding="utf-8") as f:
         echarts_js = f.read()
     with open(args.jspdf_js, encoding="utf-8") as f:

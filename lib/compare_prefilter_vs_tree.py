@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-compare_prefilter_vs_tree — 预筛(blast/diamond) vs 建树(inferHGT) 结果对比
-
-输入:
-  -f <HGT_final_info.txt.prefilter.txt>   (merge 后的最终表, 含 Pre_* 与 AI(CHE)/hU(CHS) 列)
-  -p <HGT_prefilter_results.txt>          (可选: 预筛明细, 含候选列)
-输出:
-  基因数、预筛候选数、树判定 HGT 数、重叠/召回/精度,
-  数值相关性 (Pearson, 纯标准库), Top-K 一致性, 按 Role 分组的指标统计
-"""
+"""Compare prefilter scores and tree-based calls in HGT_final_info.txt.prefilter.txt. Optionally read the complete HGT_prefilter_results.txt table."""
 import argparse
 import math
 import os
@@ -57,25 +48,25 @@ def pearson(xs, ys):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="prefilter vs tree-based HGT comparison")
-    ap.add_argument("-f", "--final", required=True, help="merge 后的 HGT_final_info.txt.prefilter.txt")
-    ap.add_argument("-p", "--prefilter", default="", help="可选: HGT_prefilter_results.txt")
+    ap.add_argument("-f", "--final", required=True, help="HGT_final_info.txt.prefilter.txt after merging")
+    ap.add_argument("-p", "--prefilter", default="", help="Optional HGT_prefilter_results.txt")
     args = ap.parse_args(argv)
     if not os.path.isfile(args.final):
         print(f"ERROR: {args.final} not found", file=sys.stderr)
         return 1
     header, rows = parse_final(args.final)
-    print(f"== 总基因数: {len(rows)} ==")
+    print(f"Total genes: {len(rows)}")
     has_pre = any(r.get("Pre_hU") not in ("", None, "NA") for r in rows)
     if not has_pre:
-        print("WARN: 表中没有 Pre_hU 标注 (prefilter 未运行或 merge 未执行)", file=sys.stderr)
+        print("WARN: Pre_hU is absent. Check the prefilter and merge steps.", file=sys.stderr)
 
-    # 树判定 HGT: Role 列 (HGTstart 口径)
+    # Determine tree-based calls from the Role column.
     role_col = next((c for c in ("Role", "role") if c in header), None)
     tree_hgt = {r[next((c for c in header if c == "#GeneName" or c == "GeneName"), "")]: r
                 for r in rows if role_col and r.get(role_col, "").upper() == "HGT"}
-    print(f"树判定 HGT 基因数: {len(tree_hgt)}")
+    print(f"Tree-based HGT calls: {len(tree_hgt)}")
 
-    # 预筛候选: Pre_BBSUMCAT=OUTGROUP 且 Pre_hU/AI/CHS 过阈
+    # Check OUTGROUP membership and the prefilter cutoffs.
     pref_cand = set()
     for r in rows:
         g = r.get("#GeneName") or r.get("GeneName") or ""
@@ -85,14 +76,14 @@ def main(argv=None):
         if (r.get("Pre_BBSUMCAT") == "OUTGROUP" and hu >= 30 and ai is not None
                 and ai >= 10 and chs is not None and chs >= 90):
             pref_cand.add(g)
-    print(f"预筛候选 (hU>=30 & AI>=10 & CHS>=90 & OUTGROUP): {len(pref_cand)}")
+    print(f"Prefilter candidates (hU>=30, AI>=10, CHS>=90, OUTGROUP): {len(pref_cand)}")
     if tree_hgt and pref_cand:
         overlap = pref_cand & set(tree_hgt)
         rec = len(overlap) / len(tree_hgt)
         prec = len(overlap) / len(pref_cand)
-        print(f"重叠: {len(overlap)} | 召回(对树HGT): {rec:.1%} | 精度: {prec:.1%}")
+        print(f"Overlap: {len(overlap)} | Recall relative to tree calls: {rec:.1%} | Precision: {prec:.1%}")
 
-    # 数值相关性: Pre_hU vs hU(CHS), Pre_AI vs AI(CHE)
+    # Compare Pre_hU and Pre_AI with the corresponding tree metrics.
     for pre_col, tree_col in (("Pre_hU", "hU(CHS)"), ("Pre_AI", "AI(CHE)"),
                               ("Pre_CHS", "CHS"), ("Pre_AIS", "NodeLevel")):
         xs, ys = [], []
@@ -104,11 +95,11 @@ def main(argv=None):
         if xs:
             p = pearson(xs, ys)
             print(f"Pearson({pre_col}, {tree_col}): n={len(xs)}, r={p:.3f}" if p is not None
-                  else f"{pre_col} vs {tree_col}: n={len(xs)}, 无方差")
+                  else f"{pre_col} vs {tree_col}: n={len(xs)}, zero variance")
 
-    # 按 Role 分组的预筛指标均值
+    # Group mean prefilter scores by role.
     if role_col:
-        print("\n== 按 Role 分组的预筛指标均值 ==")
+        print("\nMean prefilter metrics by role")
         print(f"{'Role':<10} {'n':>6} {'Pre_hU':>9} {'Pre_AI':>9} {'Pre_CHS':>9} {'Pre_ACC':>9} {'Pre_AIS':>9}")
         by_role = {}
         for r in rows:

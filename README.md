@@ -2,15 +2,14 @@
 
 **Phylogeny-Coupled, Contamination-Aware Horizontal Gene Transfer Detection Across the Tree of Life**
 
-[![Version](https://img.shields.io/badge/version-v1.0.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v1.0.1-blue.svg)](#)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25031157.svg)](https://doi.org/10.5281/zenodo.25031157)
-[![Data DOI](https://img.shields.io/badge/Data%20DOI-10.5281%2Fzenodo.YYYYYYY-orange.svg)](#citation--data-availability)
+[![Software DOI (all versions)](https://zenodo.org/badge/DOI/10.5281/zenodo.25031156.svg)](https://doi.org/10.5281/zenodo.25031156)
 [![Web Portal](https://img.shields.io/badge/Web%20%26%20Reviewer%20Sandbox-hgtstart.cn-teal.svg)](https://hgtstart.cn)
 
 HGTstart is an end-to-end, reproducible command-line pipeline and web resource for genome-scale horizontal gene transfer (HGT) detection, direction inference, evolutionary dating, and multi-omics characterization. HGTstart integrates hierarchical orthologous group (HOG) and gene-family clustering, two-round taxonomy-balanced homology sampling, maximum-likelihood gene-tree reconstruction, phylogeny-coupled directional metrics (`AI`, `hU`, `hBL`, `CHE`, `CHS`, `CHBL`), native MAD/outgroup-rooted direction inference, physical flanking-locus decontamination, post-hoc AU topology testing, and `treePL` molecular-clock dating in a single unified interface.
 
-> **Reviewer Sandbox (No Registration Required):** Test HGTstart interactively in your browser at **[https://hgtstart.cn](https://hgtstart.cn)** using the **Reviewer Sandbox** tab (pre-loaded demo datasets + live parameter inspection).
+Try the [web example](https://www.hgtstart.cn/predict/) or run the four local examples below.
 
 ---
 
@@ -54,67 +53,96 @@ HGTstart operates as a unified 3-stage pipeline (`-step 0` → `-step 1` → `-s
 
 ## System Requirements & Dependencies
 
-- **Operating Systems:** Linux (`x86_64`) and macOS (`arm64` / `x86_64`).
+- **Operating Systems & Architectures:**
+  - **Linux x86_64** requires a C11 compiler and make. Install optional tools separately for analyses that use them.
+  - **macOS** uses the Intel `osx-64` environment. On Apple Silicon, install Rosetta 2 and the Apple Command Line Tools. The lockfile was tested on Apple Silicon using Rosetta 2. It is not a native `osx-arm64` environment.
 - **Hardware:**
   - *Reviewer Demo / `singleseq` / `multiseqs`:* Standard 2–8 core desktop or laptop, 8–16 GB RAM.
   - *Whole-genome (`singlegenome`) / Multi-genome (`multigenomes`):* Multi-core workstation or HPC cluster (SLURM/LSF sharding supported via `--case N`, `--step0-part`, and `--step2-part`); 16–64 GB RAM depending on database tier.
-- **Core Stack (`environment.yml`):**
-  - Python (`>=3.10`, tested `3.10–3.12`) with `numpy`, `scipy`, `pandas`, `matplotlib`, `biopython`, `ete3`, `pytables`
+- **Core Stack (`environment.yml` / `environment.mac-core.yml` / `environments/osx-64.explicit.txt`):**
+  - Python (`3.11`, compatible with `3.10–3.12`) with `numpy`, `scipy`, `pandas`, `matplotlib-base`, `biopython`, `ete3=3.1.3`, `pytables`
   - Native C direction/nesting engine: `nestedin13c` (`blocks/nestedin13c_src/`, compiled automatically by `scripts/install_deps.sh`)
-  - Bioinformatics tools: `mmseqs2`, `diamond`, `blast+`, `hmmer`, `mafft`, `muscle`, `famsa`, `trimal`, `FastTree`, `iqtree`, `omamer`, `busco`, `revolutionhtl`, `treePL`, `codonw`, `KaKs_Calculator`
+  - Required core bioinformatics tools (15 executables, with functional checks for MUSCLE, trimAl, CodonW and KaKs_Calculator): `mmseqs2`, `diamond`, `blast` (`blastp`, `blastn`, `makeblastdb`), `hmmer` (`hmmscan`, `hmmsearch`), `mafft`, `muscle=3.8.1551` *(locked to MUSCLE 3 `-in/-out` CLI; MUSCLE 5.x `-align` is rejected by `--check-runtime`)*, `trimal=1.5.1`, `fasttree`, `iqtree`, `omamer`, `codonw=1.4.4`, `kakscalculator2=2.0.1` (`KaKs_Calculator`)
+- **Optional Linux Extensions (`environment.optional-linux.yml`, `linux-64` only):**
+  - `treepl>=1.0` (required only when `-timeHGT` molecular-clock dating is enabled), `famsa>=2.2` (optional ultra-long `>3,000 aa` aligner; `-align auto` automatically falls back to `mafft` when `famsa` is absent), `busco>=5.5`, `revolutionhtl>=2.0`. *(Separated from `environment.yml` because `treepl` and `revolutionhtl` are unavailable in Bioconda's `osx-64` index.)*
 
 ---
 
-## Installation (Git Clone + Conda / Mamba)
+## Installation (Git Clone + Conda / Micromamba)
+
+Clone this release once, then choose the instructions for your platform. If you have already extracted the release archive, open its root directory instead.
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/Fanxiao-hh/HGTstart.git
+git clone --branch v1.0.1 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
 cd HGTstart
+```
 
-# 2. Create and activate the Conda/Mamba environment
+### A. Linux (`x86_64`)
+
+```bash
+# Create and activate the core environment
 mamba env create -f environment.yml   # or: conda env create -f environment.yml
 conda activate hgtstart
 
-# 3. Compile native nestedin13c and register environment tools
+# Optional (Linux x86_64 only): add treePL (-timeHGT), FAMSA, BUSCO, RevolutionH-tl
+# mamba env update -n hgtstart -f environment.optional-linux.yml
+
+# Compile native nestedin13c, register shims, and run functional smoke checks
 bash scripts/install_deps.sh
 
-# 4. Verify runtime readiness
+# Verify runtime readiness (exits 0 only when status == "ready")
 ./hgtstart --version
 ./hgtstart --check-runtime
 ```
 
-Expected output reports `HGTstart v1.0.0` and `"status": "ready"` in `--check-runtime`.
+### B. macOS (Intel `x86_64` or Apple Silicon `arm64` + Rosetta 2)
 
-> **Typical installation time:** ~5–10 minutes for Conda/Mamba environment creation from `environment.yml`, and `< 5 seconds` for `scripts/install_deps.sh`. Precompiled standalone release tarballs (with bundled `vendor/`) can also be verified directly via `./hgtstart --check-runtime`.
+```bash
+# Prerequisite on Apple Silicon: Rosetta 2 + Xcode Command Line Tools
+# Install Rosetta 2 if macOS prompts for it.
+# xcode-select --install
+
+# Option 1 (Recommended — deterministic 217-package osx-64 lockfile, no solver delay):
+micromamba create --platform osx-64 -n hgtstart -f environments/osx-64.explicit.txt -y
+micromamba activate hgtstart
+# (Or with Conda: CONDA_SUBDIR=osx-64 conda create -n hgtstart --file environments/osx-64.explicit.txt -y)
+
+# Option 2 (Spec-based osx-64 solve):
+# micromamba create --platform osx-64 -n hgtstart -f environment.mac-core.yml -y
+
+# Compile native nestedin13c, register vendor/mac/ shims, and verify functional smoke checks
+bash scripts/install_deps.sh
+./hgtstart --version
+./hgtstart --check-runtime
+```
+
+Expected output reports `HGTstart v1.0.1` and `"status": "ready"` (`"missing_required": []`) in `--check-runtime`. If any required tool is missing or fails its functional CLI check (e.g., `MUSCLE 5.x` lacking `-in`), `--check-runtime` returns `"status": "partial"` and `scripts/install_deps.sh` terminates with non-zero exit status (`1`).
+
+The first launch on macOS may take several minutes. The bundled examples require no additional database downloads.
 
 ---
 
-## Quick Test with Built-in `example/` (< 1 minute)
+## Verify the four example modes
 
-HGTstart ships with a self-contained `example/` dataset (`example/data/Ath_demo.{faa,fna,gff3}` + miniature database `example/mini_thin_db/`, `< 2 MB`) so you can verify your installation end-to-end before downloading full reference databases:
+HGTstart ships with a self-contained `example/` (`demo/`) dataset (`example/data/Ath_demo.{faa,fna,gff3}` + miniature database `example/mini_thin_db/`, `< 2 MB`) that verifies all four execution modes (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) and full interactive SVG report generation end-to-end:
 
 ```bash
-# Option A: One-command automated example test (Step 0 -> Step 1 -> Step 2 + assertions)
-bash example/run_example.sh
-
-# Option B: Run the example directly with ./hgtstart
-./hgtstart -mode singlegenome \
-  -db example/mini_thin_db \
-  -fl example/data/Ath_demo.faa -id 3702 \
-  -gnm example/data/Ath_demo.fna -gff3 example/data/Ath_demo.gff3 \
-  -sst mmseqs -tbt FastTree -cut 70 -flank-n 1 \
-  -preset M3 -minHBL 1 -minCH 80 -th 2 -workdir example/example_out
+# Verify all four modes and the generated reports
+bash example/run_example.sh     # or bash demo/run_demo.sh
 ```
 
-Expected verified output (in ~30–60 seconds on 2 cores):
+Expected verified output across all 4 modes:
 ```text
-[PASS] Verified HGT call: Ath_HGT_01 | Role=asReceptor | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | hBL(CHBL)=73.2(100.0) | Negative controls FP=0
+[PASS] singleseq    | calls=['Ath_HGT_01'] (asReceptor) | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | reports=1 | svgs=5 | FP=0
+[PASS] multiseqs    | calls=['Ath_HGT_01'] (asReceptor) | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | reports=1 | svgs=5 | FP=0
+[PASS] singlegenome | calls=['Ath_HGT_01'] (asReceptor) | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | reports=1 | svgs=5 | FP=0
+[PASS] multigenomes | calls=['Ath2_HGT_01', 'Ath_HGT_01'] (asReceptor) | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | reports=2 | svgs=10 | FP=0
+[ALL 4 MODES PASSED] singleseq, multiseqs, singlegenome, multigenomes verified! (HTML reports=5, report SVGs=25)
 ```
 
-Outputs are written to `example/example_out/results/` (`HGT_final_info.txt`, `HGTids.txt`, interactive `HGT_report.html`, and `reportdir/` vector plots). *(The identical verification script is also available at `bash demo/run_demo.sh`.)*
+The example writes to `example/demo_out/`. Repeated runs create a new directory with a unique suffix. To choose another destination, set `HGTSTART_DEMO_OUT` to a new path. Each run prints the output location.
 
-> **Need full parameter details, database tier guides, or HPC sharding instructions?** Please refer to the **[User Manual (Markdown)](docs/USER_MANUAL.md)** or **[User Manual Monograph (PDF)](docs/HGTstart_User_Manual_v1.0.0_Monograph.pdf)**.
+> **Need full parameter details, database tier guides, or HPC sharding instructions?** Please refer to the **[User Manual (Markdown)](docs/USER_MANUAL.md)** or **[Archived v1.0.0 manual (PDF)](docs/HGTstart_User_Manual_v1.0.0_Monograph.pdf)**.
 
 ---
 
@@ -124,20 +152,18 @@ For full genome-scale analyses, HGTstart decouples the software from the referen
 
 | Tier | Clustering Level & Identity | Retained Proteins | Recommended Use Case |
 |---|---|---|---|
-| **`thin`** | Phylum-level (`124` taxonomic buckets), `70%` identity (`mmseqs linclust`) | `69.59M` (`69,588,659`) | Fast screening, CI/Reviewer Demo, resource-limited workstations |
+| **`thin`** | Phylum-level, 70% identity | See the README for the selected snapshot | Initial screening |
 | **`middle`** | Class-level grouping, `80%` identity (`mmseqs linclust`) | `94.14M` (`94,135,707`) | Balanced sensitivity & runtime for clade-level genome scans |
 | **`fat`** | Genus-level grouping, `90%` identity (`mmseqs linclust`) | `136.38M` (`136,382,592`) | Maximum taxonomic resolution for fine-grained donor assignment & confirmation |
 
-Download and verify any tier with SHA-256 checking using `scripts/download_db.sh`:
+The [public thin database directory](https://www.hgtstart.cn/ftp/02_Reference_Database_thin/) contains a README and the database files. Point `-db` to the local directory containing `subdb/`, `idx/` and `routinedatabase/`. Record the database snapshot separately from the software version. Check the [download page](https://www.hgtstart.cn/download/) for available distributions.
+
+For an archive supplied with an HTTPS address and SHA-256 digest, use the following command. The destination must be new. The helper requires both values and does not select a mirror automatically.
 
 ```bash
-bash scripts/download_db.sh --tier thin --dest /path/to/databases/
+bash scripts/download_db.sh --tier thin --dest ./reference \
+  --url "$ARCHIVE_URL" --sha256 "$ARCHIVE_SHA256"
 ```
-
-Supported mirrors (`--mirror auto|hgtstart|zenodo|sciencedb`):
-- HGTstart Portal: `https://hgtstart.cn/databases/`
-- Zenodo Archive: `https://zenodo.org/records/YYYYYYY` *(DOI placeholder — update upon release)*
-- ScienceDB: `https://www.scidb.cn/` *(DOI placeholder — update upon release)*
 
 Every valid `-db` directory contains:
 ```text
@@ -229,7 +255,7 @@ All 4 callers (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) and sta
    Once Step 1 trees are built, re-evaluating alternative presets (`-preset M1|M2|M3|M4`) or flanking requirements (`-flank-n 1|2|3`) requires **no homology search or tree reconstruction**—re-run `-step 2 -force` (or `blocks/inferHGT --annotate-only`) to generate updated callsets in seconds.
 
 4. **Demo vs. Production Databases & Web Portal Scope:**
-   - The bundled `demo/` (`example/`) micro-database (`mini_thin_db`, `< 2 MB`) verifies all four execution modes (`singleseq`, `multiseqs`, `singlegenome`, `multigenomes`) online or offline in `< 1 minute`. **For real biological discoveries, always use the full `thin` (`69.59M`), `middle` (`94.14M`), or `fat` (`136.38M`) reference database** from `https://www.hgtstart.cn/download/`.
+   - The examples test the software using a small fixture. They do not measure performance on a complete reference database. The fixture lacks the full OMAmer database and BUSCO lineages.
    - The web portal (**[https://www.hgtstart.cn](https://www.hgtstart.cn)**) provides interactive **Search**, **Browse**, and **Predict (`singleseq` mode only)** services with one-click demo testing; use the command-line `hgtstart` package for `multiseqs`, `singlegenome`, and `multigenomes` workloads.
 
 ### Running the Test Suite
@@ -249,11 +275,9 @@ python3 -m unittest discover -s tests -p "test_*.py"
 
 ## Citation & Data Availability
 
-- **Manuscript:** *HGTstart: phylogeny-coupled, contamination-aware detection of horizontal gene transfer across the tree of life* (submitted to *Nature Methods*, 2026).
-- **Source Code Repository:** `https://github.com/Fanxiao-hh/HGTstart`
-- **Source Code Archive (Zenodo):** [https://doi.org/10.5281/zenodo.25031157](https://doi.org/10.5281/zenodo.25031157) (`v1.0.0`)
-- **Reference Databases & Benchmark Datasets (Zenodo):** `https://doi.org/10.5281/zenodo.YYYYYYY` *(placeholder — mint upon submission)*
-- **Web Portal & Reviewer Sandbox:** [https://hgtstart.cn](https://hgtstart.cn)
+Cite the software version you ran. The [v1.0.1 release](https://github.com/Fanxiao-hh/HGTstart/releases/tag/v1.0.1) identifies the tagged source. The [Zenodo software record](https://doi.org/10.5281/zenodo.25031156) links all archived versions. Select v1.0.1 on Zenodo for its version-specific DOI. The [initial v1.0.0 archive](https://doi.org/10.5281/zenodo.25031157) contains an earlier source snapshot.
+
+The [reference database](https://www.hgtstart.cn/ftp/02_Reference_Database_thin/) is distributed separately. Include the database version or download date when reporting results.
 
 ## License
 

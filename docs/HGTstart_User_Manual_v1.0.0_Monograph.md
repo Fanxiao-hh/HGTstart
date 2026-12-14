@@ -1,7 +1,7 @@
-# HGTstart Reference Monograph & Comprehensive User Manual (v1.0.0)
+# HGTstart Reference Monograph & Comprehensive User Manual (v1.0.1)
 
 **Horizontal Gene Transfer Detection, Outgroup-Assisted Polarity Inference, Multi-Layer Cobiont Decontamination, Bounded Molecular-Clock Dating, and Multi-Omics Domestication Across the Tree of Life**  
-**Codebase Version:** `v1.0.0`  
+**Codebase Version:** `v1.0.1` *(maintenance & cross-platform reproducibility update on the `v1.0` series)*
 **Author:** Xiao Fan (`fanxiao@ysfri.ac.cn`)  
 **Official Portal & Interactive Sandbox:** [https://hgtstart.cn](https://hgtstart.cn)
 
@@ -1303,7 +1303,7 @@ With the conceptual biology of Part I and the methodological history, mathematic
 
 Parts I and II established the evolutionary mechanisms of horizontal gene transfer across cellular and viral domains and demonstrated why classical composition-based surrogates (Generation 1), uncalibrated pairwise bitscore ratios (Generation 2), and species-tree-dependent duplication-transfer-loss (`DTL`) reconcilers (Generation 3) each fail under realistic genomic conditions—most notably cobiont contig co-assembly, `100-N` scaffolding chimeras, database self-clade leakage, lineage-specific empty-ingroup orphans, reverse-transfer polarity inversions, endosymbiotic (`EGT`) conflation, and unconstrained molecular-clock distortions.
 
-Part III presents the complete mathematical, data-structural, and software-engineering specification of **`HGTstart v1.0.0`**—a Generation 4 phylogeny-coupled, synteny-gated, outgroup-polarized, and bounded-clock discovery engine engineered to operate seamlessly from a single protein query on a laptop to thousand-proteome comparative campaigns across the Tree of Life. Every data schema, asymptotic complexity bound, threshold inequality, and algorithmic procedure documented across Chapters 7–10 corresponds directly to the production Python 3 and POSIX C11 implementation distributed in `HGTstart v1.0.0`.
+Part III presents the complete mathematical, data-structural, and software-engineering specification of **`HGTstart v1.0.0`**—a Generation 4 phylogeny-coupled, synteny-gated, outgroup-polarized, and bounded-clock discovery engine engineered to operate from a single protein query on a laptop to thousand-proteome comparative campaigns across the Tree of Life. Every data schema, asymptotic complexity bound, threshold inequality, and algorithmic procedure documented across Chapters 7–10 corresponds directly to the production Python 3 and POSIX C11 implementation distributed in `HGTstart v1.0.0`.
 
 ![Figure M5. Complete technical architecture of the HGTstart v1.0.0 reference database ecosystem, unified caller dispatcher, and sixteen stateless algorithmic blocks mapped across logical phases Step 0 through Step 5.](figures/Fig_M05_HGTstart_Database_and_5Step_Engine_Architecture.png)
 
@@ -1385,7 +1385,7 @@ Every valid `HGTstart v1.0.0` reference database (`-db`) adheres to a strict dua
 
 Two systems-engineering optimizations inside `blocks/buildhog` and `lib/subdb_sequences.py` eliminate I/O bottlenecks when thousands of cluster workers query `-db` simultaneously:
 - **BGZF Virtual-Offset Random Seeking (`_load_idx_random` in `blocks/buildhog`):** Compressed global inverted indexes (`pfidx.gz` ~`500 MB`, `hogidx.gz` ~`660 MB`) pair with lightweight SQLite virtual-offset indexes (`key2offset(key, voffset)`). Because a single gene family queries at most `1` HOG key and `1–20` Pfam accessions, `buildhog` decodes the 64-bit BGZF virtual offset into `(block_offset = voffset >> 16, within_block = voffset & 0xffff)` and inflates only the exact `64 KB` deflate block containing each posting list—reducing index lookup latency from `~4.5 s` of full-file gzip streaming to `< 3 ms`.
-- **Translation-Verified Authoritative Triplets (`POLICY = 'primary-subdb-v1'` in `lib/subdb_sequences.py`):** Downstream functional modules (`codonUsage`, `compare`, `intron`) frequently require the exact nucleotide `CDS` corresponding to a reference donor protein (`MSMH_OUT`). Rather than maintaining an unsynchronized secondary nucleotide database, `subdb_sequences.py` resolves `(accession, taxid, nid)` against SHA-256-verified `.annot` manifests under `subdb/<Bucket>/{hog,pfam,vog}/`, extracts the paired `.fasta` protein and `.cds` nucleotide sequences, and tests in-frame translation across all standard genetic codes (`translation_tables(protein, dna)`), labeling each record `translation_verified`, `protein_cds_mismatch`, or `cds_absent_in_primary_subdb`. Even on read-only network mounts (`EROFS` / `EACCES`), `subdb_sequences.py` falls back seamlessly to streaming `.annot` verification without mutating `-db`.
+- **Translation-Verified Authoritative Triplets (`POLICY = 'primary-subdb-v1'` in `lib/subdb_sequences.py`):** Downstream functional modules (`codonUsage`, `compare`, `intron`) frequently require the exact nucleotide `CDS` corresponding to a reference donor protein (`MSMH_OUT`). Rather than maintaining an unsynchronized secondary nucleotide database, `subdb_sequences.py` resolves `(accession, taxid, nid)` against SHA-256-verified `.annot` manifests under `subdb/<Bucket>/{hog,pfam,vog}/`, extracts the paired `.fasta` protein and `.cds` nucleotide sequences, and tests in-frame translation across all standard genetic codes (`translation_tables(protein, dna)`), labeling each record `translation_verified`, `protein_cds_mismatch`, or `cds_absent_in_primary_subdb`. Even on read-only network mounts (`EROFS` / `EACCES`), `subdb_sequences.py` falls back to streaming `.annot` verification without mutating `-db`.
 
 #### 7.1.3 Bayesian Logistic Posterior Database Decontamination (`hgtstartdb filter`)
 
@@ -2396,63 +2396,65 @@ On multi-tenant Lustre and GPFS clusters, metadata servers (`MDS`) throttle jobs
 
 ### 11.2 Multi-Platform Installation: Conda/Mamba, Native C/Java Compilation, Rootless HPC Containers, and Code Ocean Capsule
 
-`HGTstart v1.0.0` supports Linux (`x86_64`, kernel `>= 3.10`, glibc `>= 2.17`) and macOS (`arm64` Apple Silicon and `x86_64` Intel, macOS `>= 12.0`). Windows users should install inside **WSL2** (Ubuntu 22.04/24.04 LTS) with native Linux filesystem paths (`/home/<user>/...` rather than `/mnt/c/...` to avoid 9P DrvFs I/O penalties).
+`HGTstart v1.0.1` supports Linux (`x86_64`, kernel `>= 3.10`, glibc `>= 2.17`) and macOS (`osx-64`: Intel `x86_64`, and Apple Silicon `arm64` via **Rosetta 2** `/usr/bin/arch -x86_64` + Apple Command Line Tools `cc`/`make`, macOS `>= 12.0`). *Note: Upstream Bioconda packages `muscle=3.8.1551`, `codonw=1.4.4`, and `kakscalculator2=2.0.1` target `osx-64`; pure native `osx-arm64` environments without Rosetta 2 are not supported.* Windows users should install inside **WSL2** (Ubuntu 22.04/24.04 LTS) with native Linux filesystem paths (`/home/<user>/...` rather than `/mnt/c/...` to avoid 9P DrvFs I/O penalties).
 
-#### 11.2.1 Standard Conda / Mamba Installation (`environment.yml`)
+#### 11.2.1 Standard Conda / Micromamba Installation (`environment.yml` & `environments/osx-64.explicit.txt`)
 
-The recommended installation path on workstations and user-managed cluster accounts uses `mamba` (or `conda` with the `libmamba` solver) to provision the exact `Python 3.11` scientific stack and all bioinformatics executables declared in `environment.yml`:
+To prevent `osx-64` solver failures on Linux-only packages (`treepl`, `revolutionhtl`), `HGTstart v1.0.1` cleanly separates the required cross-platform core environment (`environment.yml` / `environment.mac-core.yml`, plus a deterministic 217-package macOS lockfile `environments/osx-64.explicit.txt`) from optional Linux extensions (`environment.optional-linux.yml`):
 
 ```yaml
-# Verbatim environment.yml from HGTstart v1.0.0
+# Verbatim core environment.yml from HGTstart v1.0.1
 name: hgtstart
 channels:
   - conda-forge
   - bioconda
-  - defaults
+  - nodefaults
 dependencies:
   - python=3.11
-  - numpy>=1.26
-  - scipy>=1.11
-  - pandas>=2.0
-  - matplotlib>=3.7
+  - numpy>=1.26,<2
+  - scipy>=1.11,<1.17
+  - pandas>=2,<3
+  - matplotlib-base>=3.7
   - biopython>=1.81
-  - ete3>=3.1.3
+  - ete3=3.1.3
   - pytables>=3.8
-  - iqtree>=2.2
+  - iqtree>=2.2,<3
   - fasttree>=2.1
   - diamond>=2.1
   - mmseqs2>=15
   - blast>=2.14
   - hmmer>=3.3
   - mafft>=7.5
-  - muscle>=3.8
-  - famsa>=2.2
-  - trimal>=1.4
-  - treepl>=1.0
+  - muscle=3.8.1551
   - omamer>=2.0
-  - busco>=5.5
-  - revolutionhtl>=2.0
-  - codonw
-  - kaks_calculator2
-  - make
-  - c-compiler
+  - trimal=1.5.1
+  - kakscalculator2=2.0.1
+  - codonw=1.4.4
 ```
 
-Execute the four-step bootstrap sequence from a clean shell:
+Run step 1 and then choose either step 2A or step 2B. On macOS, skip the Linux block and uncomment the two micromamba commands. Finish with steps 3 and 4.
 
 ```bash
-# Step 1: Clone the official HGTstart v1.0.0 repository
-git clone https://github.com/Fanxiao-hh/HGTstart.git
+# Step 1: Clone the official HGTstart repository
+git clone --branch v1.0.1 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
 cd HGTstart
 
-# Step 2: Build and activate the isolated Conda/Mamba environment (~5-10 min)
+# Step 2A (Linux x86_64): Build and activate the isolated core environment
 mamba env create -f environment.yml
 conda activate hgtstart
+# Optional Linux extensions (-timeHGT treePL, FAMSA, BUSCO, RevolutionH-tl):
+# mamba env update -n hgtstart -f environment.optional-linux.yml
 
-# Step 3: Compile native C11 nestedin13c and populate vendor/<platform>/ tool shims (<5 sec)
+# Step 2B (macOS Intel x86_64 or Apple Silicon + Rosetta 2):
+# Deterministic 217-package lockfile install:
+# micromamba create --platform osx-64 -n hgtstart -f environments/osx-64.explicit.txt -y
+# micromamba activate hgtstart
+
+# Step 3: Compile native C11 nestedin13c, populate vendor/<platform>/ tool shims,
+#         and run functional CLI smoke checks (exits 1 if status is partial)
 bash scripts/install_deps.sh
 
-# Step 4: Verify version string and JSON runtime readiness
+# Step 4: Verify version string (v1.0.1) and JSON runtime readiness
 ./hgtstart --version
 ./hgtstart --check-runtime
 ```
@@ -2468,7 +2470,7 @@ bash scripts/install_deps.sh \
 
 `scripts/install_deps.sh` automatically generates lightweight POSIX `#!/bin/sh` wrapper shims under `vendor/linux/` (or `vendor/mac/`) that export `LD_LIBRARY_PATH` (Linux) or `DYLD_LIBRARY_PATH` (macOS) before `exec`-ing each resolved binary.
 
-> **Note (macOS Apple Silicon `arm64` Compatibility):** Several legacy Bioconda packages (`treepl`, `codonw`, `kaks_calculator2`) publish `osx-64` binaries alongside universal or native `osx-arm64` Python packages. On Apple Silicon Macs (`M1/M2/M3/M4`), if `mamba env create -f environment.yml` reports a missing `osx-arm64` build for `codonw` or `treepl`, create the environment with `CONDA_SUBDIR=osx-64 mamba env create -f environment.yml` (running seamlessly under Rosetta 2), while `scripts/install_deps.sh` still compiles `blocks/native/mac/nestedin13c` natively for `arm64` using AppleClang (`cc -O2`).
+> On Apple Silicon, use Rosetta 2 and the `osx-64` lockfile. The package name for KaKs_Calculator is `kakscalculator2`. The core environment does not include treePL or FAMSA.
 
 #### 11.2.2 Native C Engine Compilation (`blocks/nestedin13c_src`) and Java/Python Parity Engines
 
@@ -2508,14 +2510,13 @@ chmod 0755 "../native/${PLAT}/nestedin13c"
 
 #### 11.2.3 Reference Database Acquisition (`scripts/download_db.sh`)
 
-After installing the software stack, download one or more pre-built `RefSeq + GTDB R232` reference database tiers using `scripts/download_db.sh`, which supports automatic mirror failover (`auto`, `hgtstart`, `zenodo`, `sciencedb`) and cryptographic SHA-256 verification:
+The [public thin database directory](https://www.hgtstart.cn/ftp/02_Reference_Database_thin/) contains a README and the database files. Point `-db` to the local directory containing `subdb/`, `idx/` and `routinedatabase/`. Record the database snapshot separately from the software version. Check the [download page](https://www.hgtstart.cn/download/) for available distributions.
+
+For an archive supplied with an HTTPS address and SHA-256 digest, use the following command. The destination must be new. The helper requires both values and does not select a mirror automatically.
 
 ```bash
-# Download and SHA-256-verify the compact 'thin' database (70% phylum clustering)
-bash scripts/download_db.sh --tier thin --dest /data/databases/hgtstart_db
-
-# Optional: download the 'fat' database (90% genus clustering) for fine-grained donor resolution
-bash scripts/download_db.sh --tier fat --dest /data/databases/hgtstart_db --mirror auto
+bash scripts/download_db.sh --tier thin --dest ./reference \
+  --url "$ARCHIVE_URL" --sha256 "$ARCHIVE_SHA256"
 ```
 
 On first execution against a newly unpacked `-db` directory, `./hgtstart` automatically invokes `lib/patch_taxdump.py:ensure_taxdump_patched(db)` to inject canonical `Archaeplastida` and `Chromalveolate` supergroup nodes into `<db>/routinedatabase/taxdump/` idempotently (protected by atomic lockfile), ensuring consistent 14-group eukaryotic and prokaryotic donor/receptor resolution across all subsequent runs. Note that in read-only container mounts, you should trigger `./hgtstart -mode singleseq --help` or run one quick initialization command with write permission to `<db>/routinedatabase/taxdump/` **before** binding `-db` read-only (`:ro`).
@@ -2705,79 +2706,20 @@ Table 11.2 catalogs every external binary and Python package utilized by `HGTsta
 | `HGTSTART_DEMO_DB`, `HGTSTART_DEMO_DATA`, `HGTSTART_DEMO_OUT`, `HGTSTART_THREADS` | `demo/run_demo.sh` | `demo/mini_thin_db`, `demo/data`, `demo/demo_out`, `2` | Customizes database, input data, output path, and CPU threads for the self-contained Reviewer Demo. |
 | `XDG_CACHE_HOME` | `blocks/buildtree`, `lib/flank_swissprot.py` | `~/.cache` (or node scratch) | Redirects `matplotlib` font caches and `ete3`/tool user caches; point to `$SLURM_TMPDIR/.cache` on read-only `$HOME` clusters. |
 
-#### 11.3.3 Automated Environment Verification (`--check-runtime`, `demo/run_demo.sh`, and 633-Test Regression Suite)
+#### 11.3.3 Installation checks
 
-Every new installation, container build, or HPC module update should pass three ascending levels of automated verification before launching production analyses.
-
-**Level 1 — Instant JSON Runtime Readiness Audit (`./hgtstart --check-runtime`):**
-Running `./hgtstart --check-runtime` inspects the active Python interpreter, all required C/Python extensions, the compiled `nestedin13c` native binary, and every registered `vendor/<platform>/` executable shim, returning a machine-parsable JSON diagnostic report (exit code `0` when `"status": "ready"`, exit code `2` on missing mandatory dependencies):
+Run these checks from the release root in the active environment.
 
 ```bash
+./hgtstart --version
 ./hgtstart --check-runtime
-```
-
-Representative healthy JSON output:
-
-```json
-{
-  "status": "ready",
-  "version": "HGTstart v1.0.0",
-  "platform": "linux",
-  "python": {
-    "executable": "/opt/conda/envs/hgtstart/bin/python3.11",
-    "version": "3.11.9"
-  },
-  "python_packages": {
-    "numpy": "ok",
-    "scipy": "ok",
-    "pandas": "ok",
-    "matplotlib": "ok",
-    "Bio": "ok",
-    "ete3": "ok",
-    "tables": "ok"
-  },
-  "native_engine": {
-    "nestedin13c": "blocks/native/linux/nestedin13c",
-    "ready": true
-  },
-  "tools": {
-    "mmseqs": "/opt/HGTstart/vendor/linux/mmseqs",
-    "diamond": "/opt/HGTstart/vendor/linux/diamond",
-    "hmmscan": "/opt/HGTstart/vendor/linux/hmmscan",
-    "FastTree": "/opt/HGTstart/vendor/linux/FastTree",
-    "iqtree": "/opt/HGTstart/vendor/linux/iqtree",
-    "mafft": "/opt/HGTstart/vendor/linux/mafft",
-    "famsa": "/opt/HGTstart/vendor/linux/famsa",
-    "trimal": "/opt/HGTstart/vendor/linux/trimal",
-    "omamer": "/opt/HGTstart/vendor/linux/omamer"
-  }
-}
-```
-
-**Level 2 — End-to-End Reproducible Reviewer Smoke Test (`bash demo/run_demo.sh`, `< 60 seconds`):**
-`demo/run_demo.sh` executes a complete `Step 0 → Step 1 → Step 2` `singlegenome` run against the bundled miniature reference database (`demo/mini_thin_db/`, containing real `subdb/*.pep`/`.offset` buckets, `idx/pfidx.gz`, `hogidx.gz`, SQLite lookup indexes, `Pfam.hmm`, `uniprot_sprot.dmnd`, `TimeLine.txt`, `gtdb_phylum_map.tsv`, and `taxdump/`) and a four-locus *Arabidopsis thaliana* (`taxid: 3702`) test assembly (`demo/data/Ath_demo.{faa,fna,gff3}`):
-
-```bash
-HGTSTART_THREADS=4 bash demo/run_demo.sh
-```
-
-The script programmatically asserts seven biological and software invariants:
-1. `HGT_final_info.txt`, `HGTids.txt`, `HGT_report.html`, and `reportdir/*.svg` are generated without error;
-2. `HGTids.txt` contains **exclusively** `['Ath_HGT_01']` (100% recall on the planted `Bacteria.Bacillota.Lactobacillales -> Viridiplantae` transfer);
-3. Native plant flanking loci (`Ath_flank_up1`, `Ath_flank_dn1`) and the vertical eukaryotic control (`Ath_CORE_01`) yield **`0` false positives**;
-4. `Role == 'asReceptor'` and `'Bacteria.Bacillota' in DonorNode`;
-5. `AI > 50.0` (`105.62`) and `CHE == 100.0%`;
-6. `hU > 100.0` (`294.0`) and `CHS == 100.0%`;
-7. `50.0 <= hBL < 100.0` (`73.2`, proving that `hBL` is computed against a finite vertical Viridiplantae ingroup—*Physcomitrium*, *Marchantia*, *Chlamydomonas*—rather than merely triggering the `100.0` empty-ingroup fallback).
-
-**Level 3 — Complete 633-Test Unit & Regression Suite (`tests/`):**
-For developers modifying blocks, compiling custom `nestedin13c` builds, or validating unusual HPC filesystems, execute the full Python `unittest` suite covering ~90 test modules (633 individual unit and integration assertions spanning `fixformat`, `protein_quality`, `contig_flanks`, `flank_swissprot`, `flank_votes`, `nestedin13c` empty-ingroup baselines, `MAD`/outgroup direction voting, `--au-test`, `timeHGT` geological bounds, WGD `EventKey` deduplication, `--case` sharding, `--step0-part`, `--step2-part`, `clean_deliverables`, and `HGT_report.html` rendering):
-
-```bash
+bash demo/run_demo.sh
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-All tests must report `OK` before deploying custom changes into production.
+1. Check for `HGTstart v1.0.1` and an exit status of zero. For source installations, the JSON output should contain `"status": "ready"` and `"missing_required": []`. The check locates the required executables and exercises the command-line interfaces of MUSCLE, trimAl, KaKs_Calculator and CodonW. Review `missing_optional` before using optional features. A partial runtime exits with code 1. Errors that prevent the check from completing can return code 2.
+2. Run the four example modes. The script compares the calls in `HGT_final_info.txt` and `HGTids.txt` with the expected IDs and checks the receptor role, donor group, HTML reports and SVG plots. The miniature database is intended for software testing. The included controls do not measure performance on new genomes.
+3. Inspect the regression test summary for failures, errors and skipped tests. Some tests require external data or a second filesystem.
 
 ---
 
@@ -3291,7 +3233,7 @@ Under `blocks/`, `HGTstart v1.0.0` organizes its scientific algorithms into **si
      python3 blocks/exsearch --query orphan_queries.faa --db /path/to/db/exclude/subdb \
        --out ex_hits.tsv --engine mmseqs --threads 8 [--gate-json gate.json] [--gate-only]
      ```
-   - *Key Checkpoint:* `ex_hits.tsv` (merged seamlessly into Round-2 candidate pools by `buildtree`).
+   - *Key Checkpoint:* `ex_hits.tsv` (merged into Round-2 candidate pools by `buildtree`).
 
 5. **`blocks/buildtree` — Taxonomy-Balanced Homolog Sampling, MSA, Trimming & ML Gene-Tree Engine**
    - *Role:* Searches representative query protein(s) against the family `scandb` (`-subdb`) and `-exdb` (`E <= 1e-5`, `-k 20000`), applies hierarchical taxonomy-balanced round-robin sampling (`-tt` total, `-py 100` per phylum, `-cs 50` per class, `-sf 10` per species), aligns sequences (`auto` / `famsa` / `mafft` / `muscle`), trims gappy columns via `trimal`, and reconstructs the maximum-likelihood gene tree (`FastTree` or `iqtree`). For `FLANKING`-only loci (`--search-only`), halts cleanly after homology search without wasting CPU on tree inference.
@@ -4338,7 +4280,7 @@ Before launching multi-core genome scans on a production `thin`, `middle`, or `f
 Create a clean working folder outside the repository tree, inspect the bundled `demo/` assets, and run the built-in `--version` and `--check-runtime` diagnostics through the top-level `hgtstart` dispatcher:
 
 ```bash
-# 1. Define environment variables pointing to your HGTstart v1.0.0 installation
+# 1. Define environment variables pointing to your HGTstart v1.0.1 installation
 export HGTSTART_HOME="/opt/HGTstart"
 export TUT1_WORK="${HOME}/hgtstart_tutorials/tut01_arabidopsis"
 mkdir -p "${TUT1_WORK}" && cd "${TUT1_WORK}"
@@ -4351,85 +4293,19 @@ mkdir -p "${TUT1_WORK}" && cd "${TUT1_WORK}"
 > [!IMPORTANT]
 > Always invoke `${HGTSTART_HOME}/hgtstart` directly—never invoke `python3 callers/singlegenome` or individual scripts under `blocks/` for standard pipeline runs. The top-level `hgtstart` executable automatically sanitizes host `PYTHONHOME`, `PYTHONPATH`, and `LD_LIBRARY_PATH` variables, binds the isolated `vendor/` or `hgtstart` Conda runtime, and runs `patch_taxdump.ensure_taxdump_patched(db)` so Archaeplastida and Chromalveolate supergroup nodes resolve identically across modes.
 
-A healthy installation prints the exact version banner and JSON readiness receipt:
-
-```text
-HGTstart v1.0.0
-{
-  "status": "ready",
-  "version": "v1.0.0",
-  "platform": "linux-x86_64",
-  "python": "3.11.9",
-  "native_engine": {
-    "nestedin13c": "OK (blocks/native/nestedin13c)"
-  },
-  "core_tools": {
-    "mmseqs": "OK",
-    "diamond": "OK",
-    "hmmscan": "OK",
-    "famsa": "OK",
-    "mafft": "OK",
-    "trimal": "OK",
-    "FastTree": "OK",
-    "iqtree": "OK",
-    "omamer": "OK",
-    "revolutionhtl": "OK",
-    "treePL": "OK",
-    "codonw": "OK"
-  }
-}
-```
-
-Next, inspect the bundled `demo/` directory layout before executing `demo/run_demo.sh`:
-
-```text
-demo/
-├── run_demo.sh               # Automated 60-second end-to-end validation harness
-├── build_demo_assets.py      # Deterministic generator for miniature database & controls
-├── mini_thin_db/             # Authentic <2 MB thin-tier reference database
-│   ├── subdb/                # Phylum-bucketed protein archives (Bacillota, Pseudomonadota, Viridiplantae...)
-│   ├── exclude/subdb/        # Phylum-bucketed excluded sequence reservoirs
-│   ├── idx/                  # Pfam/HOG pre-indexed lookup tables (pfidx.gz, hogidx.gz)
-│   └── routinedatabase/      # Patched taxdump/, oma/omamerdb.h5, pfam/Pfam.hmm, swissprot/, TimeLine.txt
-└── data/
-    ├── Ath_demo.faa          # 4 proteins: Ath_flank_up1, Ath_HGT_01, Ath_flank_dn1, Ath_CORE_01
-    ├── Ath_demo.fna          # Contiguous Chr1 genomic segment (zero >=10-N scaffold gaps)
-    └── Ath_demo.gff3         # Physical gene/mRNA/CDS coordinates linking all 4 loci on Chr1
-```
-
-Execute the bundled smoke test into `${TUT1_WORK}/demo_quickstart_out`:
+Check the version and runtime status as described in Section 11.3.3. The four-mode example uses `demo/data/` and a temporary copy of `demo/mini_thin_db/`. The directory specified by `HGTSTART_DEMO_OUT` must be new.
 
 ```bash
-HGTSTART_DEMO_OUT="${TUT1_WORK}/demo_quickstart_out" \
-HGTSTART_THREADS=4 \
-  bash "${HGTSTART_HOME}/demo/run_demo.sh"
+HGTSTART_DEMO_OUT="${TUT1_WORK}/demo_quickstart_out" HGTSTART_THREADS=4 bash "${HGTSTART_HOME}/demo/run_demo.sh"
 ```
 
-Expected console trace (`~35 seconds` on 4 threads):
+A successful run ends with the following summary and the path to the output directory.
 
 ```text
-============================================================
-HGTstart Reproducible Reviewer Demo (singlegenome + mini_thin_db)
-============================================================
-[1/3] Checking runtime & native nestedin13c...
-HGTstart v1.0.0
-[2/3] Running end-to-end singlegenome pipeline (Step 0 -> Step 1 -> Step 2)...
-[taxdump] verified Archaeplastida/Chromalveolate patch in mini_thin_db/routinedatabase/taxdump
-[step0] split 4 sequence(s) -> demo_quickstart_out/Query_sequences_id.txt
-[step0] protein_quality: retained 4 / 4 sequences (>=40 aa); 0 short/corrupt dropped
-[step0] annotate: OMAmer HOG assignment complete (4 queries mapped)
-[step0] coregene: identified 1 BUSCO single-copy vertical control -> COREids.txt (Ath_CORE_01)
-[step1] family_flow: processing 4 family units (-sst mmseqs -align auto -tbt FastTree -th 4)
-[step1] completed 4 / 4 homology pools & ML gene trees (0 failed)
-[step2] inferHGT: running native nestedin13c (--root-method mad --root-window 0.05 -cut 70)
-[step2] context_filter: -flank-n 1 -txr 3 verified physical synteny on Chr1 (1 retained, 0 scaffold chimeras)
-[step2] clean_deliverables: collated 9 deliverables -> demo_quickstart_out/results
-[3/3] Verifying canonical HGT positive & negative control assertions...
-[PASS] Verified HGT call: Ath_HGT_01 | Role=asReceptor | Donor=Bacteria.Bacillota.Lactobacillales | AI(CHE)=105.62(100.0) | hU(CHS)=294.0(100.0) | hBL(CHBL)=73.2(100.0) | Negative controls FP=0
-[OK] Demo outputs written to: /home/researcher/hgtstart_tutorials/tut01_arabidopsis/demo_quickstart_out/results
+[ALL 4 MODES PASSED] singleseq, multiseqs, singlegenome, multigenomes verified! (HTML reports=5, report SVGs=25)
 ```
 
-Look closely at the assertion line (`Figure M8, Panel A`). `Ath_HGT_01` exhibits **both** a finite vertical Viridiplantae `ingroup` (*Physcomitrium patens*, *Marchantia polymorpha*, *Chlamydomonas reinhardtii*) **and** a deeply nested `Bacteria.Bacillota.Lactobacillales` donor clade. Consequently, `AI = 105.62` (not an infinite or division-by-zero artifact), `CHE = 100.0%` (every bacterial outgroup leaf strictly beats the best non-recipient plant E-value), `hU = 294.0` bits (`CHS = 100.0%`), and `hBL = 73.2%` (`CHBL = 100.0%`), while `Ath_flank_up1`, `Ath_flank_dn1`, and the conserved eukaryotic control `Ath_CORE_01` produce `0` false positives.
+Each mode calls `Ath_HGT_01`. The two-genome example also calls `Ath2_HGT_01`. Check the per-mode result tables before moving to a full reference database.
 
 ---
 
@@ -7011,7 +6887,7 @@ awk -F'\t' 'NR>1 {c[$NF]++} END {for (k in c) print c[k], k}' sp1_dir/HGT_contex
 #   MAFFT/FAMSA above 3,000 aa so ultra-long proteins are never dropped during alignment.
 
 # 4. Demo vs. Production Reference Databases & Web Portal Scope:
-#    The bundled `demo/mini_thin_db` (<2 MB) is strictly for <1 min 4-mode installation
+#    The bundled `demo/mini_thin_db` (<2 MB) is for four-mode installation
 #    verification. Always use the full `thin` (69.59M), `middle` (94.14M), or `fat` (136.38M)
 #    reference database (https://www.hgtstart.cn/download/) for real biological analyses.
 #    The web portal (https://www.hgtstart.cn) supports Search, Browse, and `singleseq`

@@ -1,22 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-prefilter — HGTstart 预筛模块 (EGT step-survey-hgt 核心算法移植, Python 版 v3)
-
-架构 (v3): 不再自行运行 diamond。diamond 由 buildtree(step2) 完成, 并在搜索时
-额外输出 m8 (`--outfmt 6 ... --out ${seq}_2refseq_ex.m8`); 本脚本在
-"搜索完成、建树开始前" 消费这些 m8 计算 hU/AI/CHS/供体分类。
-
-三种模式:
-  1) --one   增量模式 (buildtree 挂钩): 读单个 m8, 把该基因的行(含零命中 NA 行)
-             追加进共享结果表/标注表 (fcntl 锁, 并行安全)。
-  2) batch   全量重算 (默认): 扫描 <workdir>/filesdir/*_2refseq_ex.m8, 按全基因
-             清单写完整 results/candidates/annot 三表 (改阈值后重算用, --step p)。
-  3) -m8 单文件调试模式: 对一个 m8 写完整三表。
-
-边界/指标算法与修正见 ALGORITHM_REVIEW.md (P1-P7)。
-仅依赖 Python 标准库。自检: prefilter --selftest
-"""
+"""Compute prefilter scores from buildtree search output. With --one, append a query under a lock, including an NA row for zero hits. Batch mode rebuilds the results, candidates and annotations from the complete query list. Use -m8 to inspect a single file or --selftest to check the implementation."""
 import argparse
 import fcntl
 import glob
@@ -28,15 +12,15 @@ import sys
 
 VERSION = "3.0"
 
-# 界级等价类群 (NCBI 秩为 phylum/no-rank 但在 EGT 惯例中按 kingdom 对待)
+# Treat these lineages as kingdom equivalents regardless of their NCBI rank.
 KINGDOM_EQUIV = {
-    "2763":   "Rhodophyta",       # 红藻 (phylum)
-    "33090":  "Viridiplantae",    # 绿色植物 (kingdom)
-    "38254":  "Glaucophyta",      # 灰藻 (phylum)
-    "4751":   "Fungi",            # 真菌 (kingdom)
-    "33208":  "Metazoa",          # 后生动物 (kingdom)
-    "2157":   "Archaea",          # 古菌 (superkingdom)
-    "2":      "Bacteria",         # 细菌 (superkingdom)
+    "2763":   "Rhodophyta",       # phylum
+    "33090":  "Viridiplantae",    # kingdom
+    "38254":  "Glaucophyta",      # phylum
+    "4751":   "Fungi",            # kingdom
+    "33208":  "Metazoa",          # kingdom
+    "2157":   "Archaea",          # superkingdom
+    "2":      "Bacteria",         # superkingdom
     "33630":  "Alveolata",        # Chromalveolate
     "543769": "Rhizaria",
     "33634":  "Stramenopiles",
@@ -44,7 +28,7 @@ KINGDOM_EQUIV = {
     "2830":   "Haptophyta",
 }
 
-# 未分类/未鉴定序列 (EGT: unassigned → 剔除, 不算外源证据)
+# Unassigned hits do not count as outgroup evidence.
 UNASSIGNED_TAXIDS = {"32644", "12908"}
 
 EPS = 1e-200
@@ -61,7 +45,7 @@ def die(msg):
 
 
 # ----------------------------------------------------------------------
-# 分类树 (带 pickle 缓存: --one 并行挂钩时避免每个进程重复解析 nodes.dmp)
+# Cache the taxonomy so concurrent --one workers avoid reparsing nodes.dmp.
 # ----------------------------------------------------------------------
 def load_taxonomy(taxdir, cache_dir=""):
     nodes_f = os.path.join(taxdir, "nodes.dmp")
@@ -118,12 +102,12 @@ def _parse_taxonomy(nodes_f, names_f, merged_f):
                     continue
                 f = [x.strip() for x in line.split("|")]
                 if len(f) >= 2:
-                    parent[f[0]] = f[1]   # 旧 taxid 视为新 taxid 的子节点
+                    parent[f[0]] = f[1]   # Treat the old taxid as a child of the replacement taxid.
     return parent, rank, name
 
 
 def find_boundary(taxid, target_rank, parent, rank, quiet):
-    """从 query taxid 向外探索 IN/OUT 边界 (P4 修正版)."""
+    """Walk up the query lineage to find the IN/OUT boundary."""
     cur, guard = taxid, 0
     while guard < 256:
         guard += 1
@@ -132,12 +116,12 @@ def find_boundary(taxid, target_rank, parent, rank, quiet):
                 f"'{target_rank}'; boundary=root(1) → all hits IN", quiet)
             return "1"
         if cur in KINGDOM_EQUIV:
-            return cur                     # 界级等价类群
+            return cur                     # kingdom equivalent
         rk = rank.get(cur, "")
         if rk == target_rank:
-            return cur                     # 目标秩
+            return cur                     # requested rank
         if rk == "superkingdom":
-            return cur                     # 兜底: 超界
+            return cur                     # superkingdom fallback
         p = parent.get(cur)
         if not p or p == cur:
             return "1"
@@ -146,7 +130,7 @@ def find_boundary(taxid, target_rank, parent, rank, quiet):
 
 
 def walk_to_category(taxid, boundary, parent, skip_taxid):
-    """返回 ('IN'|'OUT'|'unassigned'|'skip')."""
+    """Classify a taxid as IN, OUT, unassigned or skip."""
     cur, guard = taxid, 0
     while guard < 256:
         guard += 1
@@ -160,19 +144,18 @@ def walk_to_category(taxid, boundary, parent, skip_taxid):
             return "OUT"
         p = parent.get(cur)
         if not p or p == cur:
-            return "unassigned"   # taxid 不在树内
+            return "unassigned"   # taxid absent from the tree
         cur = p
     return "unassigned"
 
 
 def clade_key_of(taxid, parent, rank):
-    """ACC 用: 命中所属支系 = 第一个 phylum 级祖先 taxid
-    (界级等价类群/superkingdom 兜底; 与 find_boundary 同停止规则)."""
+    """Return the first phylum ancestor for ACC, falling back to the kingdom-equivalent group or superkingdom."""
     return find_boundary(taxid, "phylum", parent, rank, quiet=True)
 
 
 def walk_to_phylum_lineage(taxid, parent, rank, name):
-    """供体分类: superkingdom;kingdom;phylum_name_taxid (同 EGT 下游格式)."""
+    """Format donor taxonomy as superkingdom, kingdom and phylum_name_taxid separated by semicolons."""
     sk = kg = ph = "undef"
     cur, guard = taxid, 0
     while guard < 256:
@@ -182,7 +165,7 @@ def walk_to_phylum_lineage(taxid, parent, rank, name):
         if rk == "phylum":
             ph = f"{nm}_{cur}".replace(" ", "_")
         elif rk == "superkingdom":
-            sk = nm.replace(" ", "_")           # 超界优先于界级等价类群
+            sk = nm.replace(" ", "_")           # Prefer superkingdom to kingdom-equivalent groups.
         elif rk == "kingdom" or cur in KINGDOM_EQUIV:
             kg = nm.replace(" ", "_")
         if cur == "1":
@@ -195,7 +178,7 @@ def walk_to_phylum_lineage(taxid, parent, rank, name):
 
 
 # ----------------------------------------------------------------------
-# 数据库布局解析 (同 buildtree 约定)
+# Resolve database paths consistently with buildtree.
 # ----------------------------------------------------------------------
 def find_taxdump_dir(root):
     for cand in (os.path.join(root, "taxdump"),
@@ -225,22 +208,15 @@ def resolve_taxdir(db):
 
 
 # ----------------------------------------------------------------------
-# m8 解析 (P3/P6 修正版; P11: 按桶大小归一化 evalue)
-#   diamond 的 E ≈ K·m·n·e^(-λS) 与搜索库总残基数 m 成正比; 分桶搜索时
-#   各桶 m 不同 → 合并后 evalue 标尺不一致。bitscore 用矩阵固定 λ/K
-#   (默认无 comp-based-stats), 跨桶可比。因此:
-#     - hU/CHS 直接跨桶合并 (bitscore/计数口径);
-#     - AI 用归一化 evalue: ev_norm = ev / bucket_size (桶大小缺省时=ev)。
-#   返回 (bits, evals_norm, evals_raw, stat)。
+# E-values scale with the number of residues searched, which varies by bucket.
+# Use comparable bit scores and counts for hU and CHS.
+# Normalize E by bucket size for AI when residue counts are available.
+# Return bit scores, normalized and raw E-values, and search statistics.
 # ----------------------------------------------------------------------
 
 
 def _parse_text_m8(m8_f, boundary, parent, skip_taxid, bucket_size, stat, warn_once):
-    """新 buildtree 的 <qname>.ex.text.<bucket> blast 文本格式 (无 TSV 列)。
-
-    块: '>subject' + ' Score = X bits ...' + ' Expect = Z ...'。
-    query 取自文件名 ('.ex.text.' 之前), bucket 取自其后缀 (供 E/m 归一化)。
-    """
+    """Read BLAST text blocks from <query>.ex.text.<bucket>. Derive query and bucket from the filename and read scores and E-values from the alignment text."""
     bits, evals_norm, evals_raw = {}, {}, {}
     base_name = os.path.basename(m8_f)
     parts = base_name.split('.ex.text.')
@@ -339,9 +315,9 @@ def parse_m8(m8_f, boundary, parent, skip_taxid, bucket_size=0):
                 continue
             stat["total"] += 1
             f = line.split("\t")
-            # 自动识别两种 outfmt6 布局:
-            #   12 列 (标准): qseqid sseqid pident length ... evalue(10) bitscore(11)
-            #    8 列 (hgtstart5): qseqid qlen sseqid slen pident length evalue(6) bitscore(7)
+            # Detect the standard 12-column or compact 8-column outfmt 6 layout.
+            # Standard columns 10 and 11 hold E-value and bit score (zero-based).
+            # The compact layout uses columns 6 and 7.
             if len(f) >= 12:
                 q, s, ei, bi = f[0], f[1], 10, 11
             elif len(f) >= 8:
@@ -372,7 +348,7 @@ def parse_m8(m8_f, boundary, parent, skip_taxid, bucket_size=0):
                 warn_once(f"bad:{taxid}", f"taxid {taxid} not in nodes.dmp (hit '{s}')")
                 continue
             if not stat["first_taxid"]:
-                stat["first_taxid"] = taxid   # 桶归类用 (AIS 的 m_in/m_out 汇总)
+                stat["first_taxid"] = taxid   # Assign buckets for ingroup and outgroup residue totals.
             cat = walk_to_category(taxid, boundary, parent, skip_taxid)
             if cat == "unassigned":
                 stat["unassigned"] += 1
@@ -380,7 +356,7 @@ def parse_m8(m8_f, boundary, parent, skip_taxid, bucket_size=0):
             if cat == "skip":
                 stat["skipped"] += 1
                 continue
-            ev_n = ev / bucket_size if bucket_size else ev   # P11 归一化
+            ev_n = ev / bucket_size if bucket_size else ev   # Normalize E-values by bucket size.
             bits.setdefault(q, {}).setdefault(taxid, []).append(bt)
             evals_norm.setdefault(q, {}).setdefault(taxid, []).append(ev_n)
             evals_raw.setdefault(q, {}).setdefault(taxid, []).append(ev)
@@ -388,8 +364,8 @@ def parse_m8(m8_f, boundary, parent, skip_taxid, bucket_size=0):
 
 
 # ----------------------------------------------------------------------
-# 桶大小表: <bucket_name> \t <residues>
-#   匹配规则: m8 文件名包含 bucket_name (取最长的匹配, 最特异)
+# Each row gives the bucket name and total residue count.
+# Match the bucket name against the search filename.
 # ----------------------------------------------------------------------
 def load_bucket_sizes(msize_f):
     sizes = []
@@ -419,17 +395,15 @@ def bucket_size_for(m8_path, sizes):
 
 
 # ----------------------------------------------------------------------
-# 单基因指标计算 (P1/P7/P11 修正版; P12 新增 CHS_w/ACC/AIS)
-#   evals_norm: E/m 归一化后的 evalue (AI 口径, 跨桶可比)
-#   evals_raw : 原始 evalue (EVAL_OUT/EVAL_IN 展示列)
-#   m_in/m_out: IN/OUT 搜索空间总残基数 (0=未知, AIS 按等大处理)
+# Compute per-gene scores using raw and normalized E-values.
+# Use normalized values for AI and raw values for reporting.
+# m_in and m_out are the search space sizes in residues.
 #
-#   CHS_w = 冠军类别 bitscore 质量占比 (修 CHS 的计数权重盲区)
-#   ACC   = 外源命中 bitscore 质量在单一支系(phylum 级)的凝聚度
-#           (建树前近似"嵌套位置"判据; 100=全部集中一个支系)
-#   AIS   = 外源对比显著性: 零假设下 S_out-S_in ~ Logistic(Δ,β),
+# CHS_w is the winning category's share of the total bit score.
+# ACC measures the concentration of outgroup bit scores in one lineage.
+# AIS models the score difference under a logistic null distribution.
 #           p = 1/(1+2^hU·m_in/m_out); AIS = -log10(p)
-#           (hU=0 且等大库 → p=0.5, AIS≈0.30; hU 越大 AIS 越大)
+# With equal search spaces and zero hU, p is 0.5 and AIS is about 0.30.
 # ----------------------------------------------------------------------
 
 PF_RANK_LIST = ('species', 'genus', 'family', 'order', 'class', 'phylum', 'kingdom', 'superkingdom')
@@ -518,12 +492,7 @@ def species_comparison(groups, unmapped):
 
 def compute_ladder(q, bits, evals_norm, evals_raw, levels, parent, rank, name,
                    thr, m_of=None, bits_only=False):
-    """逐级计算: 返回 (rows, best_r, any_candidate)。
-
-    rows     = 每级一行 dict (含 LEVEL/LEVEL_NAME/INGROUP/OUTGROUP/指标/candidate)
-    best_r   = 候选级中 hU 最大者 (无候选则 hU 最大的级)
-    m_of(cat, boundary, skip) = 该级 IN/OUT 搜索空间残基数 (AIS 用; 可为 None)
-    """
+    """Return the rows for all levels, the highest-hU candidate (or the highest-hU row if none qualify), and whether any level qualifies."""
     rows = []
     best_r = None
     any_cand = False
@@ -555,18 +524,15 @@ def compute_ladder(q, bits, evals_norm, evals_raw, levels, parent, rank, name,
 
 def compute_query(q, bits, evals_norm, evals_raw, boundary, parent, rank, name,
                   thr, m_in=0.0, m_out=0.0, skip_taxid="", species=None, bits_only=False):
-    """单级 (skip/ingroup/outgroup) 计算: thr=(hu,ai,chs); 单项 -1 禁用。
-
-    EGT step-survey-hgt 口径: skipgroup=含 query 的当前级分类单元(不计),
-    ingroup=上一级单元减去 skipgroup, outgroup=其余。"""
+    """Compute one level after excluding the query group. The remainder of its parent is the ingroup. A threshold of -1 disables the corresponding test."""
     best_in = best_out = 0.0
-    evn_in = evn_out = 1.0          # 归一化 evalue (AI 用)
-    evr_in = evr_out = 1.0          # 原始 evalue (展示用)
+    evn_in = evn_out = 1.0          # normalized E-values for AI
+    evr_in = evr_out = 1.0          # raw E-values for display
     sum_in = sum_out = 0.0
-    taxids_in = taxids_out = 0          # CHS = 不同 taxid 比例 (原脚本口径)
+    taxids_in = taxids_out = 0          # CHS uses distinct taxids.
     total_taxids = 0
     win_taxid, win_sum = "", -1.0
-    clade_sum = {}                   # ACC: OUT 支系 → bitscore 质量
+    clade_sum = {}                   # Accumulate bit scores by outgroup lineage.
 
     species_scores = {'IN': {}, 'OUT': {}}
     unmapped = 0
@@ -603,7 +569,7 @@ def compute_query(q, bits, evals_norm, evals_raw, boundary, parent, rank, name,
             evr_out = min(evr_out, min(evals_raw.get(taxid, [1.0])))
             sum_out += sm
             taxids_out += 1
-            ck = clade_key_of(taxid, parent, rank)   # P12: 支系凝聚度
+            ck = clade_key_of(taxid, parent, rank)   # Lineage concentration
             clade_sum[ck] = clade_sum.get(ck, 0.0) + sm
 
     comparison = species_comparison(species_scores, unmapped)
@@ -618,19 +584,18 @@ def compute_query(q, bits, evals_norm, evals_raw, boundary, parent, rank, name,
         return {**comparison, 'QUERY':q, 'hU':hU, 'BIT_OUT':best_out, 'BIT_IN':best_in,
                 'AI':'NA','AIS':'NA','CHS':'NA','CHS_w':'NA','ACC':'NA','EVAL_OUT':'NA','EVAL_IN':'NA',
                 'winner':'NA','win_taxid':'','candidate':False}
-    AI = math.log10(evn_in + EPS) - math.log10(evn_out + EPS)   # P11: E/m 口径
-    winner = "OUTGROUP" if sum_out > sum_in else "INGROUP"  # 平局归 INGROUP (EGT)
+    AI = math.log10(evn_in + EPS) - math.log10(evn_out + EPS)   # E/m normalization
+    winner = "OUTGROUP" if sum_out > sum_in else "INGROUP"  # Resolve ties in favor of the ingroup.
     taxids_winner = taxids_out if winner == "OUTGROUP" else taxids_in
     CHS = 100.0 * taxids_winner / total_taxids
 
-    # ---- P12 新指标 ----
-    # CHS_w: 质量加权支持度
+    # Bit-score-weighted support
     total_mass = sum_in + sum_out
     winner_mass = sum_out if winner == "OUTGROUP" else sum_in
     CHS_w = 100.0 * winner_mass / total_mass if total_mass > 0 else "NA"
-    # ACC: 外源支系凝聚度 (phylum 级, 界级等价类群兜底)
+    # Outgroup concentration by phylum or equivalent group
     ACC = 100.0 * max(clade_sum.values()) / sum_out if sum_out > 0 else "NA"
-    # AIS: 外源对比显著性 (log 域稳定计算)
+    # Compute outgroup significance in log space.
     r = (m_in / m_out) if (m_in > 0 and m_out > 0) else 1.0
     x = hU * math.log10(2.0) + math.log10(r)
     AIS = x if x > 300 else math.log10(1.0 + 10.0 ** x)
@@ -678,7 +643,7 @@ def make_annot(q, r, parent, rank, name):
 
 
 # ----------------------------------------------------------------------
-# 带锁追加 (--one 并行安全)
+# Lock appends from concurrent --one workers.
 # ----------------------------------------------------------------------
 def append_locked(path, header, row):
     with open(path, "a+", encoding="utf-8") as fh:
@@ -695,7 +660,7 @@ def append_locked(path, header, row):
 
 
 # ----------------------------------------------------------------------
-# 自检 (纯 Python, 无需 diamond)
+# Run synthetic checks without DIAMOND.
 # ----------------------------------------------------------------------
 def selftest():
     print("[selftest] running synthetic test (no diamond needed)", file=sys.stderr)
@@ -715,16 +680,16 @@ def selftest():
         print("[selftest] FAIL fungi cat", file=sys.stderr); ok = False
     if walk_to_category("881290", b, parent, "881290") != "skip":
         print("[selftest] FAIL self-skip", file=sys.stderr); ok = False
-    # 红藻: 无 kingdom 秩 → 应停在界级等价类群 2763 而不是 Eukaryota
+    # Stop at the kingdom-equivalent lineage when no kingdom rank exists.
     parent2 = dict(parent); parent2["2763"] = "2759"; parent2["999"] = "2763"
     rank2 = dict(rank); rank2["2763"] = "phylum"; rank2["999"] = "species"
     b2 = find_boundary("999", "kingdom", parent2, rank2, quiet=True)
     if b2 != "2763":
         print(f"[selftest] FAIL red-alga boundary={b2} expect 2763", file=sys.stderr); ok = False
 
-    # 指标口径: taxid-based CHS (原 EGT 脚本: percentage(count_categories, keys %bitscore_hash))
-    # geneW: 1 个 OUT taxid 9 条命中 + 1 个 IN taxid 1 条命中
-    #   → hU=900-500=400, CHS_taxids=1/2=50 (hit 口径是 90, 不采用)
+    # CHS counts distinct taxids rather than individual hits.
+    # Nine OUT hits share one taxid and one IN hit has a second taxid.
+    # The expected hU is 400 and taxid-based CHS is 50.
     bits = {"1234": [900.0] * 9, "451864": [500.0]}
     evals = {"1234": [1e-100] * 9, "451864": [1e-50]}
     res = compute_query("geneW", bits, evals, evals, b, parent, rank, name, (30, -1, 90))
@@ -733,19 +698,18 @@ def selftest():
     if res["candidate"]:
         print("[selftest] FAIL geneW should NOT be candidate (CHS=50<90)", file=sys.stderr); ok = False
 
-    # P12: 新指标 CHS_w / ACC / AIS
-    # geneW: OUT 质量 8100, IN 500 → CHS_w=94.19; 单一 OUT 支系 → ACC=100
+    # Bit score totals of 8100 and 500 give CHS_w of 94.19 and ACC of 100.
     if abs(res["CHS_w"] - 94.19) > 0.01:
         print(f"[selftest] FAIL CHS_w={res['CHS_w']} expect 94.19", file=sys.stderr); ok = False
     if abs(res["ACC"] - 100.0) > 1e-6:
         print(f"[selftest] FAIL ACC={res['ACC']} expect 100", file=sys.stderr); ok = False
-    # AIS: hU=400, 无桶大小 → x=400·log10(2)=120.41 → AIS≈120.41
+    # With no bucket sizes, use the unscaled search spaces.
     if abs(res["AIS"] - 120.41) > 0.01:
         print(f"[selftest] FAIL AIS={res['AIS']} expect 120.41", file=sys.stderr); ok = False
 
-    # P11: 桶大小归一化 (E/m) 修正
-    # OUT 命中在 m=1e9 的大桶 (ev 1e-100), IN 命中在 m=1e8 的小桶 (ev 1e-30)
-    #   原始 AI = 70; 修正 AI = 70 + log10(1e9/1e8) = 71
+    # Test E/m normalization across unequal search spaces.
+    # Use E-values of 1e-100 and 1e-30 with bucket sizes of 1e9 and 1e8.
+    # The raw AI is 70. Normalization adds log10(1e9 / 1e8).
     bits2 = {"1234": [800.0], "451864": [200.0]}
     ev_raw = {"1234": [1e-100], "451864": [1e-30]}
     ev_nrm = {"1234": [1e-100 / 1e9], "451864": [1e-30 / 1e8]}
@@ -764,7 +728,7 @@ def selftest():
 
 
 # ----------------------------------------------------------------------
-# 全基因清单 (P2: 零命中基因也输出 NA 行)
+# Include an NA row for queries with no hits.
 # ----------------------------------------------------------------------
 def collect_query_ids(args, m8s):
     ids = []
@@ -793,7 +757,7 @@ def collect_query_ids(args, m8s):
 
 
 def _m8_query_ids(m8_f):
-    """快速取 m8 的 query id: 文本格式 (.ex.text.) 取文件名前缀, TSV 取第一列."""
+    """Read the query ID from the filename for text output or from the first TSV field."""
     ids = set()
     if not os.path.isfile(m8_f):
         return ids
@@ -810,43 +774,42 @@ def _m8_query_ids(m8_f):
 
 
 # ----------------------------------------------------------------------
-# 主流程
 # ----------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="prefilter",
-        description="HGTstart 预筛: 消费 buildtree 的 diamond m8 → hU/AI/CHS/供体分类 "
-                    "(EGT step-survey-hgt 移植, v3)")
+        description="Compute hU, AI, CHS and donor assignments from buildtree DIAMOND m8 output "
+                    "(adapted from EGT step-survey-hgt, v3)")
     ap.add_argument("--gate", action="store_true",
-                    help="门禁协议: 非候选退出码 3 (buildtree 据此跳过建树与后续)")
+                    help="Exit with status 3 for noncandidates so buildtree skips further analysis")
     ap.add_argument("--one", action="store_true",
-                    help="增量模式(buildtree 挂钩): 读单个 m8 追加进共享结果表 (并行安全)")
-    ap.add_argument("-m8", default="", help="单个 outfmt6 m8 (--one 或调试模式)")
-    ap.add_argument("-query", default="", help="--one 模式下该 m8 对应的 query id "
-                    "(零命中时也需要, 用于写 NA 行)")
-    ap.add_argument("-m8dir", default="", help="batch/--one 模式扫描目录 (默认 <workdir>/filesdir)")
-    ap.add_argument("-m8pat", default="*_2refseq_ex.m8", help="batch/--one 模式 m8 匹配模式")
-    ap.add_argument("-msize", default="", help="桶大小表 <bucket>\\t<residues> (P11: "
-                    "分桶搜索的 evalue 按 E/m 归一化; 无此文件时不做修正)")
-    ap.add_argument("-qdir", default="", help="filesdir: 全基因清单 = n_* 文件名")
-    ap.add_argument("-qid", default="", help="Query_sequences_id.txt: 全基因清单 = 第 1 列")
-    ap.add_argument("-fl", "--file", default="", help="fasta: 全基因清单 = 序列头")
-    ap.add_argument("-db", "--database", default="", help="HGTstart 数据库目录 (需 taxdump/)")
-    ap.add_argument("-id", "--taxid", default="", help="query 物种 NCBI taxid")
-    ap.add_argument("-w", "--workdir", default="", help="工作目录 (默认 <prefix>_prefilter_dir)")
-    ap.add_argument("-prefix", default="", help="输出前缀")
-    ap.add_argument("-rank", default="kingdom", help="IN/OUT 边界秩 (默认 kingdom)")
+                    help="Append a single m8 result to the shared table under a file lock")
+    ap.add_argument("-m8", default="", help="Single outfmt 6 file for --one or debugging")
+    ap.add_argument("-query", default="", help="Query ID associated with the m8 file in --one mode "
+                    "(required even for zero hits so an NA row can be written)")
+    ap.add_argument("-m8dir", default="", help="Directory to scan in batch or --one mode (default: <workdir>/filesdir)")
+    ap.add_argument("-m8pat", default="*_2refseq_ex.m8", help="File pattern for m8 input in batch or --one mode")
+    ap.add_argument("-msize", default="", help="Bucket size table with tab-separated bucket names and residue counts. "
+                    "Normalize E-values by bucket size (E/m) only when this file is supplied.")
+    ap.add_argument("-qdir", default="", help="Read all query IDs from n_* filenames in filesdir")
+    ap.add_argument("-qid", default="", help="Use the first column of Query_sequences_id.txt as the query list")
+    ap.add_argument("-fl", "--file", default="", help="Read the query list from FASTA headers")
+    ap.add_argument("-db", "--database", default="", help="HGTstart database directory containing taxdump/")
+    ap.add_argument("-id", "--taxid", default="", help="NCBI taxonomy ID of the query species")
+    ap.add_argument("-w", "--workdir", default="", help="Working directory (default: <prefix>_prefilter_dir)")
+    ap.add_argument("-prefix", default="", help="Output prefix")
+    ap.add_argument("-rank", default="kingdom", help="Taxonomic rank separating IN and OUT (default: kingdom)")
     ap.add_argument("-minrank", "--pfminrank", dest="min_rank", default=None,
-                    help="最低内群分类阶元 (如 phylum)")
-    ap.add_argument("-t", "--boundary_taxid", default="0", help="直接指定边界 taxid")
+                    help="Minimum ingroup rank, such as phylum")
+    ap.add_argument("-t", "--boundary_taxid", default="0", help="Set the boundary taxid explicitly")
     ap.add_argument("-skip", "--taxid_skip", type=int, default=-1,
-                    help="跳过该 taxid 子树; -1=自动用 -id (默认); 0=不跳过")
-    ap.add_argument("-hu", type=float, default=30, help="hU 候选阈值 (默认 30; -1 禁用)")
-    ap.add_argument("-ai", type=float, default=10, help="AI 候选阈值 (默认 10; -1 禁用)")
-    ap.add_argument("-chs", type=float, default=80, help="CHS 候选阈值 (默认 80; -1 禁用)")
-    ap.add_argument("-force", action="store_true", help="batch/调试模式覆盖已有输出")
-    ap.add_argument("-quiet", action="store_true", help="静默")
-    ap.add_argument("-selftest", "--selftest", action="store_true", help="内置合成数据自检")
+                    help="Exclude the subtree at this taxid. Use -1 for the query taxid (default) or 0 to include all.")
+    ap.add_argument("-hu", type=float, default=30, help="Minimum hU (default: 30, -1 disables)")
+    ap.add_argument("-ai", type=float, default=10, help="Minimum AI (default: 10, -1 disables)")
+    ap.add_argument("-chs", type=float, default=80, help="Minimum CHS (default: 80, -1 disables)")
+    ap.add_argument("-force", action="store_true", help="Overwrite existing results in batch or debug mode")
+    ap.add_argument("-quiet", action="store_true", help="Suppress progress messages")
+    ap.add_argument("-selftest", "--selftest", action="store_true", help="Run the built-in checks on synthetic data")
     ap.add_argument("--version", action="version", version=f"prefilter {VERSION}")
     args = ap.parse_args(argv)
 
@@ -857,7 +820,7 @@ def main(argv=None):
     if not args.taxid:
         die("-id <taxid> (query species NCBI taxid) is required")
 
-    # ---- 输出路径 ----
+    # Output paths
     prefix = os.path.splitext(args.prefix or "prefilter")[0]
     wd = args.workdir or (prefix + "_prefilter_dir")
     pd = os.path.join(wd, "prefilter")
@@ -866,9 +829,9 @@ def main(argv=None):
     candidates_f = os.path.join(pd, f"{prefix}.HGT_prefilter_candidates.txt")
     annot_f = os.path.join(pd, f"{prefix}.HGT_prefilter_annot.tsv")
 
-    # ---- 分类树 ----
+    # Taxonomy
     taxdir = resolve_taxdir(args.database)
-    cache_dir = pd if args.one else ""     # 仅 --one 需要缓存 (并行进程)
+    cache_dir = pd if args.one else ""     # Only concurrent --one calls need the cache.
     parent, rank, name = load_taxonomy(taxdir, cache_dir)
     log(f"[prefilter] taxonomy loaded: {len(parent)} nodes, {len(name)} names", args.quiet)
 
@@ -882,7 +845,7 @@ def main(argv=None):
             return 0
         die('No usable classification boundary for the requested host and rank')
 
-    # ================ 模式 1: --one 增量 ================
+    # Append one query.
     if args.one:
         sizes = load_bucket_sizes(args.msize)
         if args.m8dir:
@@ -894,7 +857,7 @@ def main(argv=None):
                 die("--one requires -m8 <file> or -m8dir <dir>")
             m8s = [args.m8]
         bits, ev_n, ev_r, stat = {}, {}, {}, None
-        bucket_meta = []                    # (sz, first_taxid) 供逐级 m_in/m_out
+        bucket_meta = []                    # Use bucket sizes and the first taxid for per-level search space totals.
         for m in m8s:
             sz = bucket_size_for(m, sizes)
             b, en, er, st = parse_m8(m, levels[0][1], parent, skip_taxid, sz)
@@ -918,7 +881,7 @@ def main(argv=None):
             return m_in, m_out
         qids = list(bits.keys())
         if args.query and args.query not in qids:
-            qids.append(args.query)          # 零命中 NA 行
+            qids.append(args.query)          # Record queries with no hits.
         if not qids:
             qids = [args.query or "unknown"]
         last_best = None
@@ -951,7 +914,7 @@ def main(argv=None):
             print(f"[prefilter] GATE proceed {qids[0]}", file=sys.stderr)
         return 0
 
-    # ================ 模式 2/3: batch / 单 m8 ================
+    # Batch and single-file modes
     if args.m8:
         m8s = [args.m8]
         if not os.path.isfile(args.m8):
@@ -961,7 +924,7 @@ def main(argv=None):
         m8s = sorted(glob.glob(os.path.join(m8dir, '**', args.m8pat), recursive=True))
         if not m8s:
             die(f"no '{args.m8pat}' found in '{m8dir}'. "
-                "先跑 buildtree(step2) 生成 m8, 或直接 -m8 指定文件")
+                "Run buildtree in step 2 to generate m8 files or supply one with -m8")
         log(f"[prefilter] batch: {len(m8s)} m8 files in {m8dir}", args.quiet)
 
     query_ids = collect_query_ids(args, m8s)
@@ -970,7 +933,7 @@ def main(argv=None):
     sizes = load_bucket_sizes(args.msize)
     if sizes:
         log(f"[prefilter] bucket sizes loaded from {args.msize} "
-            f"({len(sizes)} buckets; AI 用 E/m 归一化口径)", args.quiet)
+            f"({len(sizes)} buckets, AI calculated using E/m)", args.quiet)
 
     n_cand = 0
     tot_stat = {"total": 0, "bad_taxid": 0, "no_taxid": 0,
@@ -982,7 +945,7 @@ def main(argv=None):
         cand_f.write("\t".join(HEADER) + "\n")
         ann_f.write("\t".join(ANN_HEADER) + "\n")
 
-        # 逐个 m8 解析聚合 (一个 m8 可能含多个 query; 每个 m8 按其桶大小归一化)
+        # A single m8 file can contain multiple queries.
         bits_all, evn_all, evr_all = {}, {}, {}
         bucket_meta = []
         for m in m8s:

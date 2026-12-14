@@ -111,6 +111,89 @@ def has_bundled_runtime(root):
     return (Path(root) / 'vendor' / platform / 'runtime.json').is_file()
 
 
+def _smoke_check_core_tools(components):
+    """Execute minimal functional CLI compatibility checks on registered core tools.
+
+    Catches ABI/dylib launch errors, missing Rosetta (`arch -x86_64`) on macOS,
+    and CLI-breaking version mismatches such as MUSCLE 5.x rejecting `-in/-out`.
+    """
+    import subprocess
+    import tempfile
+
+    errors = {}
+    with tempfile.TemporaryDirectory(prefix='hgtstart_rtcheck_') as td:
+        td_p = Path(td)
+        if 'muscle' in components:
+            in_fa = td_p / 'smoke.fa'
+            out_afa = td_p / 'smoke.afa'
+            in_fa.write_text('>s1\nMKVLWAALLVTFLAGCQAKVEQAV\n>s2\nMKVLWAALLVTFLAGCQAKVEQAT\n')
+            try:
+                p = subprocess.run(
+                    [components['muscle'], '-in', str(in_fa), '-out', str(out_afa)],
+                    capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+                )
+                if p.returncode != 0 or not out_afa.is_file() or out_afa.stat().st_size == 0:
+                    detail = (p.stderr or p.stdout or '').strip().splitlines()
+                    msg = detail[0] if detail else ('exit %d' % p.returncode)
+                    errors['muscle'] = (
+                        'MUSCLE 3.8.x `-in/-out` interface failed (%s); '
+                        'pin `muscle=3.8.1551` (MUSCLE 5.x `-align` CLI is incompatible)' % msg
+                    )
+            except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+                errors['muscle'] = str(exc)
+
+        if 'trimal' in components:
+            aln_fa = td_p / 'aln.fa'
+            trim_fa = td_p / 'trim.fa'
+            aln_fa.write_text('>s1\nMKVLW-AALLVT\n>s2\nMKVLWAAALLVT\n')
+            try:
+                p = subprocess.run(
+                    [components['trimal'], '-in', str(aln_fa), '-out', str(trim_fa), '-gt', '0.2'],
+                    capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+                )
+                if p.returncode != 0 or not trim_fa.is_file() or trim_fa.stat().st_size == 0:
+                    detail = (p.stderr or p.stdout or '').strip().splitlines()
+                    errors['trimal'] = detail[0] if detail else ('exit %d' % p.returncode)
+            except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+                errors['trimal'] = str(exc)
+
+        if 'KaKs_Calculator' in components:
+            axt = td_p / 'pair.axt'
+            kaks_out = td_p / 'pair.kaks'
+            axt.write_text('0 q 0 12 s 0 12 + 12\nATGGCCATTGTA\nATGGCTATTGTA\n\n')
+            try:
+                p = subprocess.run(
+                    [components['KaKs_Calculator'], '-i', str(axt), '-o', str(kaks_out), '-m', 'YN'],
+                    capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL,
+                )
+                if p.returncode != 0 or not kaks_out.is_file() or kaks_out.stat().st_size == 0:
+                    detail = (p.stderr or p.stdout or '').strip().splitlines()
+                    errors['KaKs_Calculator'] = detail[0] if detail else ('exit %d' % p.returncode)
+            except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+                errors['KaKs_Calculator'] = str(exc)
+
+        if 'codonw' in components:
+            cds_fa = td_p / 'cds.fa'
+            cds_fa.write_text('>g1\nATGGCCATTGTAAATGGGCCGCTGAAAGGGTGCCCGATAG\n')
+            cmd = (['arch', '-x86_64'] if sys.platform == 'darwin' else []) + [
+                components['codonw'], 'cds.fa', 'cds.out', 'cds.blk',
+                '-all_indices', '-nomenu', '-nowarn',
+            ]
+            try:
+                p = subprocess.run(
+                    cmd, cwd=str(td_p), input='y\n' * 16,
+                    capture_output=True, text=True, timeout=15,
+                )
+                out_f = td_p / 'cds.out'
+                if p.returncode != 0 or not out_f.is_file() or out_f.stat().st_size == 0:
+                    detail = (p.stderr or p.stdout or '').strip().splitlines()
+                    errors['codonw'] = detail[0] if detail else ('exit %d' % p.returncode)
+            except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
+                errors['codonw'] = str(exc)
+
+    return errors
+
+
 def check_conda(root):
     """Verify Conda/source installation without requiring multi-GB bundled vendor/ binaries."""
     import subprocess
@@ -134,27 +217,41 @@ def check_conda(root):
         components['nestedin13c'] = nested_bin
         versions['nestedin13c'] = subprocess.check_output([nested_bin, '-version'], text=True).strip()
     tool_names = ('diamond', 'mmseqs', 'hmmscan', 'hmmsearch', 'FastTree', 'iqtree',
-                  'mafft', 'muscle', 'blastp', 'blastn', 'makeblastdb', 'omamer')
-    optional_tools = ('treePL', 'famsa', 'trimal', 'codonw', 'KaKs_Calculator')
+                  'mafft', 'muscle', 'trimal', 'blastp', 'blastn', 'makeblastdb',
+                  'omamer', 'codonw', 'KaKs_Calculator')
+    optional_tools = ('treePL', 'famsa')
     path_dirs = [Path(d) for d in os.environ.get('PATH', '').split(os.pathsep) if d]
     missing = []
     missing_optional = []
+    unregistered_on_path = []
     for t in tool_names + optional_tools:
-        shim = root_p / 'vendor' / platform / t
-        found = str(shim) if (shim.is_file() and os.access(shim, os.X_OK)) else None
-        if not found:
-            for d in path_dirs:
-                cand = d / t
-                if cand.is_file() and os.access(cand, os.X_OK):
-                    found = str(cand)
-                    break
+        found = None
+        # The repository ships a generic omamer launcher even before installation.
+        # It cannot run without its platform-specific target in a source checkout.
+        candidates = [root_p / 'vendor' / platform / t]
+        if t != 'omamer':
+            candidates.append(root_p / 'vendor' / t)
+        for cand_shim in candidates:
+            if cand_shim.is_file() and os.access(cand_shim, os.X_OK):
+                found = str(cand_shim)
+                break
         if found:
             components[t] = found
-        elif t in tool_names:
-            missing.append(t)
         else:
-            missing_optional.append(t)
-    return {
+            on_path = any((d / t).is_file() and os.access(d / t, os.X_OK) for d in path_dirs)
+            if on_path and t in tool_names:
+                unregistered_on_path.append(t)
+            if t in tool_names:
+                missing.append(t)
+            else:
+                missing_optional.append(t)
+
+    smoke_errors = _smoke_check_core_tools(components)
+    for bad_tool in smoke_errors:
+        if bad_tool not in missing:
+            missing.append(bad_tool)
+
+    result = {
         'mode': 'conda-source',
         'python': sys.executable,
         'python_version': sys.version.split()[0],
@@ -165,3 +262,9 @@ def check_conda(root):
         'versions': versions,
         'status': 'ready' if not missing else 'partial',
     }
+    if unregistered_on_path:
+        result['unregistered_on_path'] = unregistered_on_path
+        result['hint'] = 'Run `bash scripts/install_deps.sh` to register environment tools into vendor/%s/' % platform
+    if smoke_errors:
+        result['smoke_errors'] = smoke_errors
+    return result

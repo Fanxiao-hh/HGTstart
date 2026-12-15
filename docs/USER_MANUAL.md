@@ -1,11 +1,11 @@
-# HGTstart Reference Monograph & Comprehensive User Manual (v7.0.0)
+# HGTstart Reference Monograph & Comprehensive User Manual (v1.0.2)
 
 **Horizontal Gene Transfer Detection, Outgroup-Assisted Polarity Inference, Multi-Layer Cobiont Decontamination, Bounded Molecular-Clock Dating, and Multi-Omics Domestication Across the Tree of Life**  
-**Codebase Version:** `v7.0.0`
+**Codebase Version:** `v1.0.2`
 **Author:** Xiao Fan (`fanxiao@ysfri.ac.cn`)  
 **Official Portal & Interactive Sandbox:** [https://hgtstart.cn](https://hgtstart.cn)
 
-## HGTstart 7
+## Resource management in v1.0.2
 
 Plan resources before launching an array, inspect progress locally, and optionally reuse idle worker slots. Existing command lines retain their explicit thread and job settings. Use a new work directory for a new version. Keep the same executable and manifest throughout an active run, including resumes. The checkpoint directory remains named `.hgtstart6` for compatibility. The scheduling options do not change the scientific thresholds. Performance depends on the input and filesystem.
 
@@ -2424,14 +2424,14 @@ On multi-tenant Lustre and GPFS clusters, metadata servers (`MDS`) throttle jobs
 
 ### 11.2 Multi-Platform Installation: Conda/Mamba, Native C/Java Compilation, Rootless HPC Containers, and Code Ocean Capsule
 
-`HGTstart v7.0.0` supports Linux (`x86_64`, kernel `>= 3.10`, glibc `>= 2.17`) and macOS (`osx-64`: Intel `x86_64`, and Apple Silicon `arm64` via **Rosetta 2** `/usr/bin/arch -x86_64` + Apple Command Line Tools `cc`/`make`, macOS `>= 12.0`). *Note: Upstream Bioconda packages `muscle=3.8.1551`, `codonw=1.4.4`, and `kakscalculator2=2.0.1` target `osx-64`; pure native `osx-arm64` environments without Rosetta 2 are not supported.* Windows users should install inside **WSL2** (Ubuntu 22.04/24.04 LTS) with native Linux filesystem paths (`/home/<user>/...` rather than `/mnt/c/...` to avoid 9P DrvFs I/O penalties).
+`HGTstart v1.0.2` supports Linux (`x86_64`, kernel `>= 3.10`, glibc `>= 2.17`) and macOS (`osx-64`: Intel `x86_64`, and Apple Silicon `arm64` via **Rosetta 2** `/usr/bin/arch -x86_64` + Apple Command Line Tools `cc`/`make`, macOS `>= 12.0`). *Note: Upstream Bioconda packages `muscle=3.8.1551`, `codonw=1.4.4`, and `kakscalculator2=2.0.1` target `osx-64`; pure native `osx-arm64` environments without Rosetta 2 are not supported.* Windows users should install inside **WSL2** (Ubuntu 22.04/24.04 LTS) with native Linux filesystem paths (`/home/<user>/...` rather than `/mnt/c/...` to avoid 9P DrvFs I/O penalties).
 
 #### 11.2.1 Standard Conda / Micromamba Installation (`environment.yml` & `environments/osx-64.explicit.txt`)
 
-To prevent `osx-64` solver failures on Linux-only packages (`treepl`, `revolutionhtl`), `HGTstart v7.0.0` cleanly separates the required cross-platform core environment (`environment.yml` / `environment.mac-core.yml`, plus a deterministic 217-package macOS lockfile `environments/osx-64.explicit.txt`) from optional Linux extensions (`environment.optional-linux.yml`):
+To prevent `osx-64` solver failures on Linux-only packages (`treepl`, `revolutionhtl`), `HGTstart v1.0.2` cleanly separates the required cross-platform core environment (`environment.yml` / `environment.mac-core.yml`, plus a deterministic 217-package macOS lockfile `environments/osx-64.explicit.txt`) from optional Linux extensions (`environment.optional-linux.yml`):
 
 ```yaml
-# Verbatim core environment.yml from HGTstart v7.0.0
+# Verbatim core environment.yml from HGTstart v1.0.2
 name: hgtstart
 channels:
   - conda-forge
@@ -2464,7 +2464,7 @@ Run step 1 and then choose either step 2A or step 2B. On macOS, skip the Linux b
 
 ```bash
 # Step 1: Clone the official HGTstart repository
-git clone --branch v7.0.0 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
+git clone --branch v1.0.2 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
 cd HGTstart
 
 # Step 2A (Linux x86_64): Build and activate the isolated core environment
@@ -2482,7 +2482,7 @@ conda activate hgtstart
 #         and run functional CLI smoke checks (exits 1 if status is partial)
 bash scripts/install_deps.sh
 
-# Step 4: Verify version string (v7.0.0) and JSON runtime readiness
+# Step 4: Verify version string (v1.0.2) and JSON runtime readiness
 ./hgtstart --version
 ./hgtstart --check-runtime
 ```
@@ -2745,7 +2745,7 @@ bash demo/run_demo.sh
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-1. Check for `HGTstart v7.0.0` and an exit status of zero. For source installations, the JSON output should contain `"status": "ready"` and `"missing_required": []`. The check locates the required executables and exercises the command-line interfaces of MUSCLE, trimAl, KaKs_Calculator and CodonW. Review `missing_optional` before using optional features. A partial runtime exits with code 1. Errors that prevent the check from completing can return code 2.
+1. Check for `HGTstart v1.0.2` and an exit status of zero. For source installations, the JSON output should contain `"status": "ready"` and `"missing_required": []`. The check locates the required executables and exercises the command-line interfaces of MUSCLE, trimAl, KaKs_Calculator and CodonW. Review `missing_optional` before using optional features. A partial runtime exits with code 1. Errors that prevent the check from completing can return code 2.
 2. Run the four example modes. The script compares the calls in `HGT_final_info.txt` and `HGTids.txt` with the expected IDs and checks the receptor role, donor group, HTML reports and SVG plots. The miniature database is intended for software testing. The included controls do not measure performance on new genomes.
 3. Inspect the regression test summary for failures, errors and skipped tests. Some tests require external data or a second filesystem.
 
@@ -4308,7 +4308,7 @@ Before launching multi-core genome scans on a production `thin`, `middle`, or `f
 Create a clean working folder outside the repository tree, inspect the bundled `demo/` assets, and run the built-in `--version` and `--check-runtime` diagnostics through the top-level `hgtstart` dispatcher:
 
 ```bash
-# 1. Define environment variables pointing to your HGTstart v7.0.0 installation
+# 1. Define environment variables pointing to your HGTstart v1.0.2 installation
 export HGTSTART_HOME="/opt/HGTstart"
 export TUT1_WORK="${HOME}/hgtstart_tutorials/tut01_arabidopsis"
 mkdir -p "${TUT1_WORK}" && cd "${TUT1_WORK}"

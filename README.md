@@ -2,7 +2,7 @@
 
 **Phylogeny-Coupled, Contamination-Aware Horizontal Gene Transfer Detection Across the Tree of Life**
 
-[![Version](https://img.shields.io/badge/version-v7.0.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v1.0.2-blue.svg)](#)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Software DOI (all versions)](https://zenodo.org/badge/DOI/10.5281/zenodo.25031156.svg)](https://doi.org/10.5281/zenodo.25031156)
 [![Web Portal](https://img.shields.io/badge/Web%20%26%20Reviewer%20Sandbox-hgtstart.cn-teal.svg)](https://hgtstart.cn)
@@ -13,7 +13,7 @@ Try the [web example](https://www.hgtstart.cn/predict/) or run the four local ex
 
 ---
 
-## HGTstart 7
+## Resource management in v1.0.2
 
 Plan resources before launching an array, inspect progress locally, and optionally reuse idle worker slots. Existing command lines retain their explicit thread and job settings. Use a new work directory for a new version. Keep the same executable and manifest throughout an active run, including resumes. The checkpoint directory remains named `.hgtstart6` for compatibility. The scheduling options do not change the scientific thresholds. Performance depends on the input and filesystem.
 
@@ -101,7 +101,7 @@ HGTstart operates as a unified 3-stage pipeline (`-step 0` → `-step 1` → `-s
 Clone this release once, then choose the instructions for your platform. If you have already extracted the release archive, open its root directory instead.
 
 ```bash
-git clone --branch v7.0.0 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
+git clone --branch v1.0.2 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
 cd HGTstart
 ```
 
@@ -144,7 +144,7 @@ bash scripts/install_deps.sh
 ./hgtstart --check-runtime
 ```
 
-Expected output reports `HGTstart v7.0.0` and `"status": "ready"` (`"missing_required": []`) in `--check-runtime`. If any required tool is missing or fails its functional CLI check (e.g., `MUSCLE 5.x` lacking `-in`), `--check-runtime` returns `"status": "partial"` and `scripts/install_deps.sh` terminates with non-zero exit status (`1`).
+Expected output reports `HGTstart v1.0.2` and `"status": "ready"` (`"missing_required": []`) in `--check-runtime`. If any required tool is missing or fails its functional CLI check (e.g., `MUSCLE 5.x` lacking `-in`), `--check-runtime` returns `"status": "partial"` and `scripts/install_deps.sh` terminates with non-zero exit status (`1`).
 
 The first launch on macOS may take several minutes. The bundled examples require no additional database downloads.
 
@@ -303,7 +303,7 @@ python3 -m unittest discover -s tests -p "test_*.py"
 
 ## Citation & Data Availability
 
-Cite the software version you ran. The [v7.0.0 release](https://github.com/Fanxiao-hh/HGTstart/releases/tag/v7.0.0) identifies the tagged source. The [Zenodo software record](https://doi.org/10.5281/zenodo.25031156) links all archived versions. Use the DOI of the exact archived version you ran. The [v1.0.1 maintenance release](https://doi.org/10.5281/zenodo.25170501) remains available for earlier installations. The [initial v1.0.0 archive](https://doi.org/10.5281/zenodo.25031157) contains an earlier source snapshot.
+Cite the software version you ran. The [v1.0.2 release](https://github.com/Fanxiao-hh/HGTstart/releases/tag/v1.0.2) identifies the tagged source. The [Zenodo software record](https://doi.org/10.5281/zenodo.25031156) links all archived versions. Use the DOI of the exact archived version you ran. The [v1.0.1 maintenance release](https://doi.org/10.5281/zenodo.25170501) remains available for earlier installations. The [initial v1.0.0 archive](https://doi.org/10.5281/zenodo.25031157) contains an earlier source snapshot.
 
 The [reference database](https://www.hgtstart.cn/ftp/02_Reference_Database_thin/) is distributed separately. Include the database version or download date when reporting results.
 

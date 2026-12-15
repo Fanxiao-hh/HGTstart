@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare thread/job layouts before starting HGTstart7."""
+"""Compare thread/job layouts before starting HGTstart."""
 import argparse
 from worker_policy import budget, plans
 

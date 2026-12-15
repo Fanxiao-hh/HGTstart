@@ -2,7 +2,7 @@
 
 **Phylogeny-Coupled, Contamination-Aware Horizontal Gene Transfer Detection Across the Tree of Life**
 
-[![Version](https://img.shields.io/badge/version-v1.0.1-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-v7.0.0-blue.svg)](#)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Software DOI (all versions)](https://zenodo.org/badge/DOI/10.5281/zenodo.25031156.svg)](https://doi.org/10.5281/zenodo.25031156)
 [![Web Portal](https://img.shields.io/badge/Web%20%26%20Reviewer%20Sandbox-hgtstart.cn-teal.svg)](https://hgtstart.cn)
@@ -12,6 +12,34 @@ HGTstart is an end-to-end, reproducible command-line pipeline and web resource f
 Try the [web example](https://www.hgtstart.cn/predict/) or run the four local examples below.
 
 ---
+
+## HGTstart 7
+
+Plan resources before launching an array, inspect progress locally, and optionally reuse idle worker slots. Existing command lines retain their explicit thread and job settings. Use a new work directory for a new version. Keep the same executable and manifest throughout an active run, including resumes. The checkpoint directory remains named `.hgtstart6` for compatibility. The scheduling options do not change the scientific thresholds. Performance depends on the input and filesystem.
+
+## Worker planning and progress
+
+Run `./hgtstart --plan-resources --cpus 16 --jobs 16 --tree iqtree` to compare layouts before starting a run. Optional `--memory-gib 32 --job-gib 5` bounds concurrency using available RAM and a measured peak per job. Allow additional memory for shared data. Use CPUs per array task. The advisor respects visible CPU limits. It proposes layouts without changing explicit parameters, reserving memory or submitting tasks. The default layout uses up to four threads per parallel job for IQ-TREE and two otherwise, adjusted to the worker budget. These are starting points, not fitted optima.
+
+Step 0 writes `case_commands/step1.resources.tsv` alongside `step1.predictions.tsv`. Suggestions use median per-case sequence counts as a proxy for available parallelism. Set `--case-cpus` to the planned worker size. The history model uses `--case-history` with matched profiles. Without matching samples, relative costs remain available. Static cooperation uses `--balance-workers`. Launch the generated worker commands, including helper slots. Count completion by primary case receipts.
+
+Use `./hgtstart --status --workdir PATH` or append `--json`. Progress is event driven. The unit count is an upper bound until the primary sees other workers' results. Progress on individual units is rate limited to one update per 30 seconds except for stage boundaries. A gap longer than five minutes is flagged for inspection. A case over 1.5 times its projection is marked separately. Neither flag proves failure.
+
+## Optional controls for new runs
+
+- `--tail-helpers 2` in Step 0 allows up to two extra helpers per eligible case. Default 0, maximum 8. An explicit Step 1 primary worker may lend its existing slot once after completing its case. The target must be an active, single-family MMseqs case with orthology units, matching thread/job layout, a fresh offer and an active primary lock. Each additional worker requires approximately 12 remaining units beyond the original team budget. At least 24 pending units are required. Assistance is disabled when the storage cap is below the worker count or a known Slurm end time is less than 600 seconds away. This is an admission check, not a walltime guarantee. Helpers may repeat preparation and scan work. Use on a shared filesystem with working flock support. No SSH, submission, resizing or termination of existing jobs is performed.
+- `--lean-scratch` builds a byte-range index for MMseqs unit scan tables and materializes a table on claim. Temporary pool caches are discarded at shorter boundaries. Rebuilding caches may cost CPU. Committed units, prepared inputs, partial trees, restart receipts and evidence archives remain in place. The standard cache policy remains available by omitting the flag on a new run.
+- Use `tools/case_history.py` for history export. Assisted cases are excluded. Scheduler wall time for workers lending their slots is excluded as well. Resume within the same build using the original manifest.
+
+## Optional local resource advisor
+
+The optional CPU advisor only runs on an explicit --plan-resources request. Example:
+
+    ./hgtstart --plan-resources --cpus 16 --tree iqtree --advisor /path/to/thin_database --goal "Avoid high memory use"
+
+The model file belongs at models/Qwen3-0.6B/Qwen3-0.6B-Q8_0.gguf under the thin root. An absolute path to the verified GGUF also works. Install llama-cli under vendor/{mac,linux}/llama. Tested with llama.cpp b6500 and the official Qwen3 Q8_0 model, SHA-256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031. No network calls or GPU layers are requested. Omit --advisor to avoid model access entirely. Missing weights, a checksum mismatch, an unsupported response or a runtime error leave the regular planner available. The intent classifier selects from prevalidated layouts and may suggest lean scratch. It has no authority to submit jobs, modify data or change scientific parameters. Avoid entering private data in --goal because command lines may be logged.
+
+The [Qwen3-0.6B Q8_0 weights](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf) and [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) are separate downloads. Use an appropriate binary for your operating system and keep its shared libraries alongside it. No GPU is required for the planner. Check its suggestions against the resource limits of your own job.
 
 ## Architecture & Four Execution Modes
 
@@ -73,7 +101,7 @@ HGTstart operates as a unified 3-stage pipeline (`-step 0` → `-step 1` → `-s
 Clone this release once, then choose the instructions for your platform. If you have already extracted the release archive, open its root directory instead.
 
 ```bash
-git clone --branch v1.0.1 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
+git clone --branch v7.0.0 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
 cd HGTstart
 ```
 
@@ -116,7 +144,7 @@ bash scripts/install_deps.sh
 ./hgtstart --check-runtime
 ```
 
-Expected output reports `HGTstart v1.0.1` and `"status": "ready"` (`"missing_required": []`) in `--check-runtime`. If any required tool is missing or fails its functional CLI check (e.g., `MUSCLE 5.x` lacking `-in`), `--check-runtime` returns `"status": "partial"` and `scripts/install_deps.sh` terminates with non-zero exit status (`1`).
+Expected output reports `HGTstart v7.0.0` and `"status": "ready"` (`"missing_required": []`) in `--check-runtime`. If any required tool is missing or fails its functional CLI check (e.g., `MUSCLE 5.x` lacking `-in`), `--check-runtime` returns `"status": "partial"` and `scripts/install_deps.sh` terminates with non-zero exit status (`1`).
 
 The first launch on macOS may take several minutes. The bundled examples require no additional database downloads.
 
@@ -275,7 +303,7 @@ python3 -m unittest discover -s tests -p "test_*.py"
 
 ## Citation & Data Availability
 
-Cite the software version you ran. The [v1.0.1 release](https://github.com/Fanxiao-hh/HGTstart/releases/tag/v1.0.1) identifies the tagged source. The [Zenodo software record](https://doi.org/10.5281/zenodo.25031156) links all archived versions. Select v1.0.1 on Zenodo for its version-specific DOI. The [initial v1.0.0 archive](https://doi.org/10.5281/zenodo.25031157) contains an earlier source snapshot.
+Cite the software version you ran. The [v7.0.0 release](https://github.com/Fanxiao-hh/HGTstart/releases/tag/v7.0.0) identifies the tagged source. The [Zenodo software record](https://doi.org/10.5281/zenodo.25031156) links all archived versions. Use the DOI of the exact archived version you ran. The [v1.0.1 maintenance release](https://doi.org/10.5281/zenodo.25170501) remains available for earlier installations. The [initial v1.0.0 archive](https://doi.org/10.5281/zenodo.25031157) contains an earlier source snapshot.
 
 The [reference database](https://www.hgtstart.cn/ftp/02_Reference_Database_thin/) is distributed separately. Include the database version or download date when reporting results.
 

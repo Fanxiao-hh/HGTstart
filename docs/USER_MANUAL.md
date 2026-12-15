@@ -1,9 +1,37 @@
-# HGTstart Reference Monograph & Comprehensive User Manual (v1.0.1)
+# HGTstart Reference Monograph & Comprehensive User Manual (v7.0.0)
 
 **Horizontal Gene Transfer Detection, Outgroup-Assisted Polarity Inference, Multi-Layer Cobiont Decontamination, Bounded Molecular-Clock Dating, and Multi-Omics Domestication Across the Tree of Life**  
-**Codebase Version:** `v1.0.1` *(maintenance & cross-platform reproducibility update on the `v1.0` series)*
+**Codebase Version:** `v7.0.0`
 **Author:** Xiao Fan (`fanxiao@ysfri.ac.cn`)  
 **Official Portal & Interactive Sandbox:** [https://hgtstart.cn](https://hgtstart.cn)
+
+## HGTstart 7
+
+Plan resources before launching an array, inspect progress locally, and optionally reuse idle worker slots. Existing command lines retain their explicit thread and job settings. Use a new work directory for a new version. Keep the same executable and manifest throughout an active run, including resumes. The checkpoint directory remains named `.hgtstart6` for compatibility. The scheduling options do not change the scientific thresholds. Performance depends on the input and filesystem.
+
+## Worker planning and progress
+
+Run `./hgtstart --plan-resources --cpus 16 --jobs 16 --tree iqtree` to compare layouts before starting a run. Optional `--memory-gib 32 --job-gib 5` bounds concurrency using available RAM and a measured peak per job. Allow additional memory for shared data. Use CPUs per array task. The advisor respects visible CPU limits. It proposes layouts without changing explicit parameters, reserving memory or submitting tasks. The default layout uses up to four threads per parallel job for IQ-TREE and two otherwise, adjusted to the worker budget. These are starting points, not fitted optima.
+
+Step 0 writes `case_commands/step1.resources.tsv` alongside `step1.predictions.tsv`. Suggestions use median per-case sequence counts as a proxy for available parallelism. Set `--case-cpus` to the planned worker size. The history model uses `--case-history` with matched profiles. Without matching samples, relative costs remain available. Static cooperation uses `--balance-workers`. Launch the generated worker commands, including helper slots. Count completion by primary case receipts.
+
+Use `./hgtstart --status --workdir PATH` or append `--json`. Progress is event driven. The unit count is an upper bound until the primary sees other workers' results. Progress on individual units is rate limited to one update per 30 seconds except for stage boundaries. A gap longer than five minutes is flagged for inspection. A case over 1.5 times its projection is marked separately. Neither flag proves failure.
+
+## Optional controls for new runs
+
+- `--tail-helpers 2` in Step 0 allows up to two extra helpers per eligible case. Default 0, maximum 8. An explicit Step 1 primary worker may lend its existing slot once after completing its case. The target must be an active, single-family MMseqs case with orthology units, matching thread/job layout, a fresh offer and an active primary lock. Each additional worker requires approximately 12 remaining units beyond the original team budget. At least 24 pending units are required. Assistance is disabled when the storage cap is below the worker count or a known Slurm end time is less than 600 seconds away. This is an admission check, not a walltime guarantee. Helpers may repeat preparation and scan work. Use on a shared filesystem with working flock support. No SSH, submission, resizing or termination of existing jobs is performed.
+- `--lean-scratch` builds a byte-range index for MMseqs unit scan tables and materializes a table on claim. Temporary pool caches are discarded at shorter boundaries. Rebuilding caches may cost CPU. Committed units, prepared inputs, partial trees, restart receipts and evidence archives remain in place. The standard cache policy remains available by omitting the flag on a new run.
+- Use `tools/case_history.py` for history export. Assisted cases are excluded. Scheduler wall time for workers lending their slots is excluded as well. Resume within the same build using the original manifest.
+
+## Optional local resource advisor
+
+The optional CPU advisor only runs on an explicit --plan-resources request. Example:
+
+    ./hgtstart --plan-resources --cpus 16 --tree iqtree --advisor /path/to/thin_database --goal "Avoid high memory use"
+
+The model file belongs at models/Qwen3-0.6B/Qwen3-0.6B-Q8_0.gguf under the thin root. An absolute path to the verified GGUF also works. Install llama-cli under vendor/{mac,linux}/llama. Tested with llama.cpp b6500 and the official Qwen3 Q8_0 model, SHA-256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031. No network calls or GPU layers are requested. Omit --advisor to avoid model access entirely. Missing weights, a checksum mismatch, an unsupported response or a runtime error leave the regular planner available. The intent classifier selects from prevalidated layouts and may suggest lean scratch. It has no authority to submit jobs, modify data or change scientific parameters. Avoid entering private data in --goal because command lines may be logged.
+
+The [Qwen3-0.6B Q8_0 weights](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf) and [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) are separate downloads. Use an appropriate binary for your operating system and keep its shared libraries alongside it. No GPU is required for the planner. Check its suggestions against the resource limits of your own job.
 
 ---
 
@@ -2396,14 +2424,14 @@ On multi-tenant Lustre and GPFS clusters, metadata servers (`MDS`) throttle jobs
 
 ### 11.2 Multi-Platform Installation: Conda/Mamba, Native C/Java Compilation, Rootless HPC Containers, and Code Ocean Capsule
 
-`HGTstart v1.0.1` supports Linux (`x86_64`, kernel `>= 3.10`, glibc `>= 2.17`) and macOS (`osx-64`: Intel `x86_64`, and Apple Silicon `arm64` via **Rosetta 2** `/usr/bin/arch -x86_64` + Apple Command Line Tools `cc`/`make`, macOS `>= 12.0`). *Note: Upstream Bioconda packages `muscle=3.8.1551`, `codonw=1.4.4`, and `kakscalculator2=2.0.1` target `osx-64`; pure native `osx-arm64` environments without Rosetta 2 are not supported.* Windows users should install inside **WSL2** (Ubuntu 22.04/24.04 LTS) with native Linux filesystem paths (`/home/<user>/...` rather than `/mnt/c/...` to avoid 9P DrvFs I/O penalties).
+`HGTstart v7.0.0` supports Linux (`x86_64`, kernel `>= 3.10`, glibc `>= 2.17`) and macOS (`osx-64`: Intel `x86_64`, and Apple Silicon `arm64` via **Rosetta 2** `/usr/bin/arch -x86_64` + Apple Command Line Tools `cc`/`make`, macOS `>= 12.0`). *Note: Upstream Bioconda packages `muscle=3.8.1551`, `codonw=1.4.4`, and `kakscalculator2=2.0.1` target `osx-64`; pure native `osx-arm64` environments without Rosetta 2 are not supported.* Windows users should install inside **WSL2** (Ubuntu 22.04/24.04 LTS) with native Linux filesystem paths (`/home/<user>/...` rather than `/mnt/c/...` to avoid 9P DrvFs I/O penalties).
 
 #### 11.2.1 Standard Conda / Micromamba Installation (`environment.yml` & `environments/osx-64.explicit.txt`)
 
-To prevent `osx-64` solver failures on Linux-only packages (`treepl`, `revolutionhtl`), `HGTstart v1.0.1` cleanly separates the required cross-platform core environment (`environment.yml` / `environment.mac-core.yml`, plus a deterministic 217-package macOS lockfile `environments/osx-64.explicit.txt`) from optional Linux extensions (`environment.optional-linux.yml`):
+To prevent `osx-64` solver failures on Linux-only packages (`treepl`, `revolutionhtl`), `HGTstart v7.0.0` cleanly separates the required cross-platform core environment (`environment.yml` / `environment.mac-core.yml`, plus a deterministic 217-package macOS lockfile `environments/osx-64.explicit.txt`) from optional Linux extensions (`environment.optional-linux.yml`):
 
 ```yaml
-# Verbatim core environment.yml from HGTstart v1.0.1
+# Verbatim core environment.yml from HGTstart v7.0.0
 name: hgtstart
 channels:
   - conda-forge
@@ -2436,7 +2464,7 @@ Run step 1 and then choose either step 2A or step 2B. On macOS, skip the Linux b
 
 ```bash
 # Step 1: Clone the official HGTstart repository
-git clone --branch v1.0.1 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
+git clone --branch v7.0.0 --depth 1 https://github.com/Fanxiao-hh/HGTstart.git
 cd HGTstart
 
 # Step 2A (Linux x86_64): Build and activate the isolated core environment
@@ -2454,7 +2482,7 @@ conda activate hgtstart
 #         and run functional CLI smoke checks (exits 1 if status is partial)
 bash scripts/install_deps.sh
 
-# Step 4: Verify version string (v1.0.1) and JSON runtime readiness
+# Step 4: Verify version string (v7.0.0) and JSON runtime readiness
 ./hgtstart --version
 ./hgtstart --check-runtime
 ```
@@ -2717,7 +2745,7 @@ bash demo/run_demo.sh
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-1. Check for `HGTstart v1.0.1` and an exit status of zero. For source installations, the JSON output should contain `"status": "ready"` and `"missing_required": []`. The check locates the required executables and exercises the command-line interfaces of MUSCLE, trimAl, KaKs_Calculator and CodonW. Review `missing_optional` before using optional features. A partial runtime exits with code 1. Errors that prevent the check from completing can return code 2.
+1. Check for `HGTstart v7.0.0` and an exit status of zero. For source installations, the JSON output should contain `"status": "ready"` and `"missing_required": []`. The check locates the required executables and exercises the command-line interfaces of MUSCLE, trimAl, KaKs_Calculator and CodonW. Review `missing_optional` before using optional features. A partial runtime exits with code 1. Errors that prevent the check from completing can return code 2.
 2. Run the four example modes. The script compares the calls in `HGT_final_info.txt` and `HGTids.txt` with the expected IDs and checks the receptor role, donor group, HTML reports and SVG plots. The miniature database is intended for software testing. The included controls do not measure performance on new genomes.
 3. Inspect the regression test summary for failures, errors and skipped tests. Some tests require external data or a second filesystem.
 
@@ -4280,7 +4308,7 @@ Before launching multi-core genome scans on a production `thin`, `middle`, or `f
 Create a clean working folder outside the repository tree, inspect the bundled `demo/` assets, and run the built-in `--version` and `--check-runtime` diagnostics through the top-level `hgtstart` dispatcher:
 
 ```bash
-# 1. Define environment variables pointing to your HGTstart v1.0.1 installation
+# 1. Define environment variables pointing to your HGTstart v7.0.0 installation
 export HGTSTART_HOME="/opt/HGTstart"
 export TUT1_WORK="${HOME}/hgtstart_tutorials/tut01_arabidopsis"
 mkdir -p "${TUT1_WORK}" && cd "${TUT1_WORK}"

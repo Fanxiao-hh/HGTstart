@@ -325,7 +325,11 @@ def iter_scope_id_entries_fast(
     fam_root = scope.parent.parent.resolve()
     fam_key = str(fam_root)
     payload = load_unit_delta_payload(scope)
+    return delta_entries(scope, filename, emitted_fam_bases, skip_nids, fam_root, fam_key, payload)
 
+
+def delta_entries(scope, filename, emitted_fam_bases, skip_nids, fam_root, fam_key, payload):
+    """Use one decoded payload for both passes over this scope."""
     if filename == 'primary.tsv':
         if fam_key not in emitted_fam_bases:
             base_lines, _ = _load_base_cached(fam_key, payload['base_sha256'])

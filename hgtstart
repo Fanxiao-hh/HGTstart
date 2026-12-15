@@ -195,6 +195,11 @@ FILES, DIAGNOSTICS & CONTROL
   -sss                Reclaim processed intermediate files to save storage space.
   --finalize          Deep cleanup after Step 2 collation (removes _run/ and EX caches).
   --check-step 0|1|2 --workdir PATH   Show completion status and missing cases.
+  --plan-resources --cpus N [--jobs N] [--tree iqtree] [--memory-gib N --job-gib N]
+  --advisor THIN_OR_GGUF --goal TEXT   Optional CPU assistant for --plan-resources only.
+  --case-history PATH --case-cpus N --balance-workers   Calibrate and balance new Step 1 cases.
+  --tail-helpers 0..8            Lend finished worker slots to large MMseqs cases (Step 0).
+  --lean-scratch                 Limit transient scan and pool files. May cost extra CPU.
   --status --workdir PATH             Show run status and parameter lock diagnostics.
   --prefilter-flanks  Screen one assembly before Step 0, split physical flanks at >=10 Ns.
   --check-runtime     Verify runtime executables and Python dependencies.
@@ -270,6 +275,9 @@ def extract_db(argv):
 
 def main():
     argv = sys.argv[1:]
+    if argv[:1] == ['--plan-resources']:
+        from resource_advice import main as resource_plan
+        return resource_plan(argv[1:])
     if '--status' in argv:
         import run_status
         return run_status.main(argv)

@@ -1872,7 +1872,8 @@ def run_hgt_filter(workpath: str, hgtpath: str,
                     _reread_blast_for_genes(pids, [sp_dir], tid_val, proteome=prot_val or None, strict=False)
             elif os.path.isfile(os.path.join(sp_dir, 'source.json')):
                 try:
-                    src_meta = _json.load(open(os.path.join(sp_dir, 'source.json')))
+                    with open(os.path.join(sp_dir, 'source.json')) as metadata:
+                        src_meta = _json.load(metadata)
                     prot_val = src_meta.get('proteome') or None
                     tid_val = str(src_meta.get('taxid', taxonid))
                     cand_pids = [

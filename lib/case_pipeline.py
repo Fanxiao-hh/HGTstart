@@ -169,6 +169,14 @@ def worker(job):
               'host': os.uname().nodename, 'pid': os.getpid(), 'status': 'FAILED'}
     markers = [Path(p) for p in job['markers']]
     before = [marker_stamp(p) for p in markers]
+    # Some shared filesystems expose whole-second mtimes. A same-second
+    # retry can rewrite DONE in place without changing the stamp. Start
+    # the writer in a later tick and still require a new stamp below.
+    second = 1_000_000_000
+    now_ns = time.time_ns()
+    if any(old and old[1] % second == 0 and abs(now_ns - old[1]) < 2 * second
+           for old in before):
+        time.sleep(1.05)
     try:
         if job.get('cpu_affinity') is not None and hasattr(os, 'sched_setaffinity'):
             os.sched_setaffinity(0, job['cpu_affinity'])

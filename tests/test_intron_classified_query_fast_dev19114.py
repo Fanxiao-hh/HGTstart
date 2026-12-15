@@ -159,10 +159,8 @@ class IntronClassifiedQueryFastDev19114Tests(unittest.TestCase):
             self.assertEqual(list(out_dir.glob('*.classified_intron.fas')), [])
 
             # 3) Verify bit-exact hits for prot_euk and prot_core + honest NA on background genes
-            feat_rows = {
-                r['protein_id']: r
-                for r in csv.DictReader(open(res['feature_file']), delimiter='\t')
-            }
+            with open(res['feature_file']) as handle:
+                feat_rows = {r['protein_id']: r for r in csv.DictReader(handle, delimiter='\t')}
             self.assertEqual(feat_rows['prot_euk']['type'], 'eukhgt')
             self.assertEqual(feat_rows['prot_euk']['intergenic'], '1')
             self.assertEqual(feat_rows['prot_euk']['self_hits'], '1')  # Hit against NA intron preserved!
@@ -172,10 +170,8 @@ class IntronClassifiedQueryFastDev19114Tests(unittest.TestCase):
             self.assertEqual(feat_rows['prot_na1']['self_hits'], 'NA')
             self.assertEqual(feat_rows['prot_na1']['exon'], 'NA')
 
-            sum_rows = {
-                r['type']: r
-                for r in csv.DictReader(open(res['summary_file']), delimiter='\t')
-            }
+            with open(res['summary_file']) as handle:
+                sum_rows = {r['type']: r for r in csv.DictReader(handle, delimiter='\t')}
             self.assertEqual(sum_rows['eukhgt']['introns_with_hits'], '1')
             self.assertEqual(sum_rows['eukhgt']['self_hit_introns'], '1')
             self.assertEqual(sum_rows['core']['exon_hits'], '1')

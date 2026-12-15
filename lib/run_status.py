@@ -53,7 +53,8 @@ def report(root):
     final=root/'.progress/step2/all'
     final_done=final.is_file() and final.read_text().splitlines()[:1]==['DONE']
     status='blocked' if errors or failed or bad else ('completed' if final_done else 'incomplete')
-    return dict(status=status,workdir=str(root),native_receipts=native,failed_receipts=failed,errors=errors,
+    import worker_policy
+    return dict(step1_live=worker_policy.snapshot(root),status=status,workdir=str(root),native_receipts=native,failed_receipts=failed,errors=errors,
         unreadable_status=bad,started_attempts_activity_unverified=unverified,
         note='A started receipt does not prove a live job. No scheduler state inferred. Completion requires native final DONE.')
 
@@ -64,6 +65,12 @@ def main(argv=None):
     else:
         print('HGTstart status: '+result['status'].upper())
         print('Workdir: '+result['workdir']);print('Native receipts: '+json.dumps(result['native_receipts']))
+        for r in result['step1_live']:
+            print('case {case}: {phase}, {elapsed_seconds}s elapsed, {last_event_seconds}s since event, '
+                  '{finished_families}/{families} families'.format(**r)
+                  + (', <=%s/%s units left' % (r['available'], r['units']) if r.get('units') else '')
+                  + (' [over projection]' if r['over_projection'] else '')
+                  + (' [activity unverified]' if r['activity_unverified'] else ''))
         for r in result['errors']:print('FAILED step=%s case=%s assembly=%s: %s; traceback=%s' %(r['step'],r['case'],r['assembly'],r['error'],r['traceback']))
         for path in result['failed_receipts']:print('FAILED receipt: '+path)
         if result['started_attempts_activity_unverified']:print('Started attempts need scheduler/liveness verification; not assumed running.')

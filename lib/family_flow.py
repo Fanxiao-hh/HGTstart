@@ -17,6 +17,8 @@ import tempfile
 from contextlib import contextmanager, ExitStack
 
 import caller_steps as cs
+import case_balance
+import worker_policy as wp
 
 
 def atomic(path, text):
@@ -55,6 +57,16 @@ def locked(path):
 
 
 def storage_options(parser):
+    parser.add_argument('--tail-helpers', type=int, default=argparse.SUPPRESS,
+                        help='Step 0: maximum extra finished workers per active MMseqs singleton (0-8)')
+    parser.add_argument('--lean-scratch', action='store_true', default=argparse.SUPPRESS,
+                        help='Materialize MMseqs unit scans on claim and discard temporary caches sooner')
+    parser.add_argument('--case-history', default=argparse.SUPPRESS,
+                        help='Step 0: JSONL of successful Step 1 cases for time calibration')
+    parser.add_argument('--case-cpus', type=int, default=argparse.SUPPRESS,
+                        help='CPUs per Step 1 worker for time projection (default: th times pj)')
+    parser.add_argument('--balance-workers', action='store_true', default=argparse.SUPPRESS,
+                        help='Use part of the case budget for cooperative workers on large typed families')
     parser.add_argument('--max-active-cases', type=int, default=None,
                         help='optional cap on concurrent Step 1 cases in this workdir (default: all cases)')
     parser.add_argument('--step2-part', metavar='prepare|NUMBER|flank:K|annotate|species:K|finalize|merge', default=argparse.SUPPRESS,
@@ -140,9 +152,9 @@ def selectors(argv):
     for token in it:
         name, equals, _ = token.partition('=')
         clean_name = name.lstrip('-')
-        if clean_name == 'unit-worker' and name.startswith('-'):
+        if clean_name in ('unit-worker', 'balance-workers') and name.startswith('-'):
             continue
-        if clean_name in ('step', 'case', 'case-id', 'workdir', 'step0-part', 'step2-part') and name.startswith('-'):
+        if clean_name in ('step', 'case', 'case-id', 'workdir', 'step0-part', 'step2-part', 'case-history', 'case-cpus', 'tail-helpers') and name.startswith('-'):
             if not equals:
                 next(it)
         else:
@@ -151,10 +163,11 @@ def selectors(argv):
 
 
 IGNORED_RUNTIME_PARAMETERS = frozenset({
+    'case_history', 'case_cpus', 'balance_workers', 'tail_helpers', 'lean_scratch',
     'step0_part', 'step2_part', 'step', 'case', 'case_id', 'th', 'pj', 'resume', 'force', 'quiet',
     'target_resolved', 'hid_species', 'max_active_cases', 'node_scratch', 'savestoragespace', 'finalize',
     'representative_round1', 'case_ex_lookup', 'case_vog_lookup', 'case_main_lookup',
-    'case_merged_main_lookup', 'pool_cache_dir', 'unit_worker', 'skip_vogscan', 'partial_trees_dir',
+    'case_merged_main_lookup', 'pool_cache_dir', 'unit_worker', '_progress7', 'skip_vogscan', 'partial_trees_dir',
     'au_test', 'au_replicates', 'au_threads',
     'core_nids', 'core_bypass_reps', 'core_bypass_members',
     '_cached_cohort_lca', 'dual_scope_core_nids', 'cohort_lca_taxid', 'cohort_distinct_taxids',
@@ -216,16 +229,23 @@ def finish_prepare(args, mode, state, manifest, prep, a):
     if getattr(args, 'clust', None) == 'hog+revolutionhtl':
         import query_orthology
         orthology = query_orthology.database_info(a, rows)
-    cases = allocate(groups, args.case)
-    if args.case > len(cases):
+    cases, schedule = case_balance.prepare(groups, args, mode, prep, orthology is not None)
+    slots = len(schedule['workers'])
+    if slots > len(cases):
+        print('Step 1: %d primary cases and %d cooperative workers' % (len(cases), slots - len(cases)))
+    if args.case > slots:
         print('Using %d non-empty cases for %d families' % (len(cases), len(groups)))
     for name in ('.gmmtmp', 'global_mmseqs_all_seqs.fasta', 'global_mmseqs_rep_seq.fasta',
                  'global_mmseqs_cluster.tsv'):
         remove(prep / 'groups' / name)
     data = dict(schema=6, representative_scans=True, representative_round1=True, config=config(args, mode), families=groups, cases=cases,
                 requested=args.case or 1, case_n=len(cases),
-                max_active_cases=min(args.max_active_cases or len(cases), len(cases)),
+                case_schedule=schedule, max_active_cases=min(args.max_active_cases or slots, slots),
                 node_scratch=args.node_scratch)
+    if getattr(args, 'tail_helpers', 0):
+        data['tail_helpers'] = args.tail_helpers
+    if getattr(args, 'lean_scratch', False):
+        data['lean_scratch'] = True
     if getattr(args,'prefilter_only',False):
         data['candidate_checkpoint'] = True
     if screen_digest:
@@ -244,7 +264,17 @@ def write_commands(args, data, manifest, mode):
         params.extend(['-mode', mode])
     params += selectors(sys.argv[1:])
     cmd = prefix + ' '.join(map(shlex.quote, params + ['--workdir', args.workdir]))
-    for step, lines in [(1, [cmd + ' --step 1 --case-id %d' % i for i in range(1, len(cases)+1)]),
+    schedule = data.get('case_schedule')
+    slots = len(schedule['workers']) if schedule else len(cases)
+    if schedule:
+        atomic(manifest.parent / 'step1.predictions.tsv', case_balance.table(schedule))
+        advice = wp.advise(args, data)
+        atomic(manifest.parent / 'step1.resources.tsv', advice)
+        print('[Step 1] Suggested per-worker layouts (check RAM, no automatic changes):')
+        for line in advice.splitlines()[1:]:
+            label, th, pj, _ = line.split('\t')
+            print('  %s: -th %s -pj %s' % (label, th, pj))
+    for step, lines in [(1, [cmd + ' --step 1 --case-id %d' % i for i in range(1, slots+1)]),
                         (2, [cmd + ' --step 2'])]:
         if step == 2 and getattr(args, 'prefilter_only', False):
             continue
@@ -978,7 +1008,11 @@ def typed_family(args, state, gid, group, rows, scan, scratch, staging, record, 
             raise ValueError('Representative group spans orthology units')
         unit_plans[index].append((rep, members))
     # hmmscan emits all hits for a query consecutively; split only for pending units.
-    if scan.is_file():
+    lean = getattr(args, 'lean_scratch', False) and getattr(args, 'sst', None) == 'mmseqs'
+    progress = getattr(args, '_progress7', None)
+    if lean:
+        spans = wp.scan_index(scan, group_index, pending_set)
+    elif scan.is_file():
         with scan.open() as src, ExitStack() as files:
             current = None
             stream = None
@@ -1104,33 +1138,32 @@ def typed_family(args, state, gid, group, rows, scan, scratch, staging, record, 
         rot = (os.getpid() * 131) % len(ordered_pending)
         ordered_pending = ordered_pending[rot:] + ordered_pending[:rot]
 
+    remaining = len(pending_indices)
+    if progress:
+        progress.update(force=True, phase='units', family=gid, units=len(units), available=remaining)
     try:
-        for i in ordered_pending:
-            u_dest = units_dir / str(i)
-            if (u_dest / 'outputs.json').is_file():
-                continue
-            claim_p = units_dir / ('.claim_%d.lock' % i)
-            with claim_p.open('a') as clf:
-                if is_uw:
-                    try:
-                        fcntl.flock(clf.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    except BlockingIOError:
-                        continue
-                else:
-                    fcntl.flock(clf.fileno(), fcntl.LOCK_EX)
-                if (u_dest / 'outputs.json').is_file():
-                    continue
+        for i, claimed in wp.claims(units_dir, ordered_pending, is_uw):
+            table = scratch / ('ortho-%d.tbl' % i)
+            if claimed:
                 members = units[i]
-                table = scratch / ('ortho-%d.tbl' % i)
-                table.touch()
+                if lean:
+                    wp.materialize(scan, table, spans.get(i))
+                else:
+                    table.touch()
                 family(u_args, state, gid, (group[0], members), rows, table, scratch, staging,
-                       record, unit_plans[i], u_dest, record['domain_queries'][members[0]],
+                       record, unit_plans[i], units_dir / str(i), record['domain_queries'][members[0]],
                        case_ex=case_ex, case_vog=case_vog)
-                table.unlink(missing_ok=True)
-            claim_p.unlink(missing_ok=True)
+                if lean:
+                    remove(pool_cache_dir)
+            table.unlink(missing_ok=True)
+            remaining -= 1
+            if progress:
+                progress.update(available=remaining, force=remaining == 0)
     finally:
         remove(pool_cache_dir)
         remove(scratch / 'typed_main_batch')
+        if scan.parent == scratch / 'scan':
+            scan.unlink(missing_ok=True)
 
     if all((units_dir / str(k) / 'outputs.json').is_file() for k in range(len(units))):
         with locked(parent / 'finalize_units.lock'):
@@ -1173,25 +1206,6 @@ def _family_scope_pairs(state, families, threads=1):
     return pairs
 
 
-def _read_scope_id_block(scope_block, filename, skip_nids=None, emitted_fam_bases=None, pre_kept=None):
-    import family_id_store
-    seen = set()
-    kept = []
-    bases = emitted_fam_bases if emitted_fam_bases is not None else {}
-    for scope in scope_block:
-        if pre_kept is not None and scope in pre_kept:
-            entries = pre_kept[scope]
-        else:
-            entries = family_id_store.iter_scope_id_entries_fast(scope, filename, bases, skip_nids=skip_nids)
-        for nid, line in entries:
-            if skip_nids is not None and nid in skip_nids:
-                continue
-            if nid not in seen:
-                seen.add(nid)
-                kept.append((nid, line))
-    return kept
-
-
 def merge_database_ids(
     scopes,
     destination,
@@ -1204,77 +1218,19 @@ def merge_database_ids(
     receipt_dir=None,
 ):
     """Preserve v5 source-family precedence, sorted supplemental IDs, and bare-ID backfill across trees + BLAST evidence."""
-    import family_id_store
+    from ordered_id_merge import reduce_ids
     scopes = [str(s) for s in scopes]
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     workers = min(max(1, int(threads or 1)), 16)
-    primary = set()
-    extra = {}
-    emitted_fam_bases = {}
-    first_kept_map = {}
-    seen_delta_fams = set()
-    for s_str in scopes:
-        sp = Path(s_str)
-        if not (sp / 'primary.tsv').is_file() and family_id_store.has_unit_delta(sp):
-            fk = str(sp.parent.parent.resolve())
-            if fk not in seen_delta_fams:
-                seen_delta_fams.add(fk)
-                first_kept_map[s_str] = family_id_store.iter_scope_id_entries_fast(
-                    sp, 'primary.tsv', emitted_fam_bases
-                )
     fd, tmp_name = tempfile.mkstemp(prefix='.' + destination.name + '.', dir=str(destination.parent))
     try:
-        with os.fdopen(fd, 'w') as out:
-            if len(scopes) >= 64 and workers > 1:
-                from concurrent.futures import ThreadPoolExecutor
-                blocks = [scopes[i:i + 64] for i in range(0, len(scopes), 64)]
-                window = workers * 4
-                with ThreadPoolExecutor(max_workers=workers) as pool:
-                    for start in range(0, len(blocks), window):
-                        batch = blocks[start:start + window]
-                        for kept in pool.map(
-                            lambda b: _read_scope_id_block(b, 'primary.tsv', emitted_fam_bases=emitted_fam_bases, pre_kept=first_kept_map),
-                            batch,
-                        ):
-                            for nid, line in kept:
-                                if nid not in primary:
-                                    out.write(line + '\n')
-                                    primary.add(nid)
-                    first_kept_map.clear()
-                    for start in range(0, len(blocks), window):
-                        batch = blocks[start:start + window]
-                        for kept in pool.map(
-                            lambda b: _read_scope_id_block(b, 'Database_sequences_id.txt', skip_nids=primary, emitted_fam_bases=emitted_fam_bases),
-                            batch,
-                        ):
-                            for nid, line in kept:
-                                if nid not in primary:
-                                    extra.setdefault(nid, line)
-            else:
-                for scope in scopes:
-                    entries = (first_kept_map[scope] if scope in first_kept_map
-                               else family_id_store.iter_scope_id_entries_fast(scope, 'primary.tsv', emitted_fam_bases))
-                    for nid, line in entries:
-                        if nid not in primary:
-                            out.write(line + '\n')
-                            primary.add(nid)
-                first_kept_map.clear()
-                for scope in scopes:
-                    entries = family_id_store.iter_scope_id_entries_fast(
-                        scope, 'Database_sequences_id.txt', emitted_fam_bases, skip_nids=primary
-                    )
-                    for nid, line in entries:
-                        if nid not in primary:
-                            extra.setdefault(nid, line)
-            for nid in sorted(extra):
-                out.write(extra[nid] + '\n')
+        with os.fdopen(fd, 'w', buffering=1024 * 1024, encoding='utf-8') as out:
+            reduce_ids(scopes, out, workers)
         os.replace(tmp_name, destination)
     finally:
         if os.path.exists(tmp_name):
             os.unlink(tmp_name)
-    primary.clear()
-    extra.clear()
     if (treedir is not None or filesdir is not None) and dbpath:
         from tree_labels import backfill_bare_tree_leaves, write_bare_backfill_receipt
         stats = backfill_bare_tree_leaves(
@@ -2041,12 +1997,29 @@ def done(path):
 from run_status import tracked
 
 
+def worker_count(data):
+    return len(data['case_schedule']['workers']) if 'case_schedule' in data else data['case_n']
+
+
+def resolve_worker(data, slot):
+    if not 1 <= slot <= worker_count(data):
+        raise ValueError('case-id exceeds effective case count')
+    if slot <= data['case_n']:
+        return slot, False
+    cid = data['case_schedule']['workers'][slot - 1]
+    if not 1 <= cid <= data['case_n'] or 'query_orthology' not in data:
+        raise ValueError('Invalid cooperative worker assignment')
+    return cid, True
+
+
 @tracked
 def run(args, mode, split):
     if args.step not in ('0', '1', '2', 'all') or min(args.case, args.case_id) < 0:
         raise ValueError('Use --step 0, 1, 2 or all and non-negative case selectors')
     if min(args.th, args.pj) < 1:
         raise ValueError('Threads and worker parallelism must be positive')
+    if not 0 <= getattr(args, 'tail_helpers', 0) <= 8:
+        raise ValueError('--tail-helpers must be between 0 and 8')
     if args.max_active_cases is not None and args.max_active_cases < 1:
         raise ValueError('--max-active-cases must be positive')
     if getattr(args, 'prefilter_only', False) and args.step == '2':
@@ -2092,25 +2065,38 @@ def run(args, mode, split):
     data = reconcile_prefilter_retune(args, mode, root, state, manifest, load(manifest))
     check_config(args, mode, data)
     args.representative_round1 = data.get('representative_round1', False)
-    if args.step != '2' and args.case_id > data['case_n']:
-        raise ValueError('case-id exceeds effective case count')
+    if args.step == '1' and args.case_id:
+        cid, helper = resolve_worker(data, args.case_id)
+        if helper:
+            args = copy.copy(args)
+            args.case_id = cid
+            args.unit_worker = True
     if args.step in ('1', 'all'):
         is_uw = bool(getattr(args, 'unit_worker', False)
                      or os.environ.get('HGTSTART_UNIT_WORKER', '').lower() in ('1', 'true', 'yes'))
-        for cid in ([args.case_id] if args.case_id else range(1, data['case_n'] + 1)):
+        args.lean_scratch = data.get('lean_scratch', False) or getattr(args, 'lean_scratch', False)
+        if args.th * args.pj > wp.budget():
+            print('[Step 1] WARNING: -th times -pj exceeds detected worker CPUs', file=sys.stderr)
+        for args, cid, is_uw in wp.assignments(root, data, args, is_uw):
             status = receipt(root, 1, cid)
             with ExitStack() as case_stack:
                 if not is_uw:
                     case_stack.enter_context(locked(state / ('case%d.lock' % cid)))
                 if done(status):
                     continue
+                fresh = not status.exists()
                 if not is_uw:
                     atomic(status, 'WAITING_FOR_STORAGE\n')
                 slot_cid = (cid + os.getpid()) if is_uw else cid
                 try:
                     with storage_slot(state, slot_cid, data['max_active_cases'], data['node_scratch']) as (scratch, staging):
+                        started = time.monotonic()
                         if not is_uw:
                             atomic(status, 'RUNNING\n')
+                            progress = wp.Progress(root, cid, data, args)
+                            case_stack.callback(progress.close)
+                        else:
+                            progress = None
                         rows = {r[0]: r for r in cs.read_qid(state / 'prepared/Query_sequences_id.txt')}
                         gids = data['cases'][cid-1]
                         scan = scratch / 'scan'
@@ -2127,6 +2113,7 @@ def run(args, mode, split):
                         core_nids = all_step0_cores if cs.prefilter_core_bypass_enabled(args) else frozenset()
                         c_args = copy.copy(args)
                         c_args.core_nids = core_nids
+                        c_args._progress7 = progress
                         c_args.dual_scope_core_nids = all_step0_cores
                         c_args.cohort_lca_taxid = cohort_lca.taxid if cohort_lca is not None else None
                         c_args.cohort_distinct_taxids = set(cohort_lca.distinct_taxids) if cohort_lca is not None else set()
@@ -2180,23 +2167,44 @@ def run(args, mode, split):
                                     and not _is_pure_core_members(grp, core_nids)
                                     for n in domain_queries[grp[0]]
                                 ]
+                            if progress:
+                                progress.update(force=True, phase='scan')
                             scan_case(c_args, state, gids, data['families'], scan, plans, scan_ids,
                                       core_nids=core_nids)
                             case_ex = ex_case(c_args, state, cid, gids, data['families'], rows, plans, decisions, scratch)
                             case_vog = vog_case(c_args, state, cid, gids, data['families'], rows, plans, decisions, scratch)
                             c_args.pool_cache_dir = str(scratch / 'case_pool_cache')
-                            for gid in gids:
+                            for number, gid in enumerate(gids):
+                                if progress:
+                                    progress.update(phase='family', family=gid, finished_families=number,
+                                                    available=0, units=None)
                                 worker = typed_family if gid in scan_ids else family
                                 worker(c_args, state, gid, data['families'][gid], rows, scan / str(gid),
                                        scratch, staging, decisions.get(gid),
                                        plans.get(gid) if plans is not None else None,
                                        case_ex=case_ex, case_vog=case_vog)
+                                if args.lean_scratch:
+                                    remove(scratch / 'case_pool_cache')
+                                if progress:
+                                    progress.update(finished_families=number+1, available=0)
                 except BaseException:
                     if not is_uw:
                         atomic(status, 'FAILED\n')
                     raise
-                if all((state / 'families' / str(g) / 'outputs.json').is_file() for g in data['cases'][cid-1]):
-                    atomic(status, 'DONE\n')
+                if is_uw:
+                    continue
+                if not all((state / 'families' / str(g) / 'outputs.json').is_file() for g in data['cases'][cid-1]):
+                    atomic(status, 'FAILED\n')
+                    raise RuntimeError('Primary case %d has missing family checkpoints' % cid)
+                atomic(status, 'DONE\n')
+                if (fresh and 'case_schedule' in data and
+                        not (root / 'case_commands/assisted' / ('%d.json' % cid)).exists()):
+                    record = case_balance.sample(data, cid, time.monotonic() - started, args.th * args.pj)
+                    if record is not None:
+                        try:
+                            atomic(root / 'case_commands/timings' / ('case%d.json' % cid), json.dumps(record) + '\n')
+                        except OSError as exc:
+                            print('[timing] receipt could not be written: %s' % exc, file=sys.stderr)
         if all(done(receipt(root, 1, i)) for i in range(1, data['case_n'] + 1)):
             if str(getattr(args, 'prefilter', 'off')).lower() in ('on', '1', 'true', 'yes'):
                 _write_step1_prefilter_summary(root, state, data, workers=max(1, args.th * args.pj))
@@ -2661,7 +2669,7 @@ def check_config(args, mode, data):
     step_val = getattr(args, 'step', None)
     if str(step_val) == '2' and getattr(args, 'force', False):
         return
-    if args.max_active_cases and step_val != '2' and min(args.max_active_cases, data['case_n']) != data['max_active_cases']:
+    if args.max_active_cases and step_val != '2' and min(args.max_active_cases, worker_count(data)) != data['max_active_cases']:
         raise ValueError('Storage concurrency differs from the prepared manifest')
     if args.node_scratch and not data['node_scratch']:
         raise ValueError('Storage location differs from the prepared manifest')

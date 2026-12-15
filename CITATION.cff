@@ -2,8 +2,8 @@ cff-version: 1.2.0
 title: "HGTstart: Phylogeny-Coupled, Contamination-Aware Horizontal Gene Transfer Detection Across the Tree of Life"
 message: "Please cite the version of HGTstart used in your analysis."
 type: software
-version: "1.0.1"
-date-released: "2026-12-14"
+version: "7.0.0"
+date-released: "2026-12-15"
 license: GPL-3.0-only
 repository-code: "https://github.com/Fanxiao-hh/HGTstart"
 url: "https://www.hgtstart.cn"

@@ -8,7 +8,9 @@ class Points(unittest.TestCase):
    p=Path(td)/'Compare';p.mkdir();f=p/'gene_features.tsv';f.write_text('gene_id\ttype\tx\np1\tcore\tnan\np2\tcore\t3\np3\tcore\t5\n')
    d=v._load_compare(str(f));self.assertEqual(d.units['x']['core'],['p2','p3']);self.assertEqual([x['sample_id'] for x in d.points['x']['core']],['p2','p3'])
    svg,h,r=v._multi_violin(d,['x'],'Fixture',td,'fixture',ncols=1)
-   rows=list(csv.DictReader((Path(td)/'fixture.points.tsv').open(),delimiter='\t'));self.assertEqual([r['sample_id'] for r in rows],['p2','p3']);self.assertEqual([float(r['value']) for r in rows],[3,5])
+   with (Path(td)/'fixture.points.tsv').open() as handle:
+    rows=list(csv.DictReader(handle,delimiter='\t'))
+   self.assertEqual([r['sample_id'] for r in rows],['p2','p3']);self.assertEqual([float(r['value']) for r in rows],[3,5])
    block=v._figure_block('fixture',svg,'fixture.pdf',h,r,'fixture.source.xls');self.assertIn('Download plot data (TSV)',block);self.assertIn('<details class="figure-notes">',block);self.assertNotIn(' open',block)
  def test_mmsh_preserves_all_query_associations(self):
   with tempfile.TemporaryDirectory() as td:

@@ -425,16 +425,21 @@ def _step_total(workdir, step):
     return step_case_count(workdir, step)
 
 
+def _has_done_marker(path):
+    if not os.path.isfile(path):
+        return False
+    try:
+        with open(path) as marker:
+            return marker.readline().splitlines() == ['DONE']
+    except OSError:
+        return False
+
+
 def step_complete_summary(workdir, step):
     """Return (done, total, missing) using DONE receipts for all shards or the single all marker."""
     folder = os.path.join(workdir, '.progress', 'step%d' % step)
     all_marker = os.path.join(folder, 'all')
-    try:
-        all_ok = os.path.isfile(all_marker) \
-            and open(all_marker).read().splitlines()[:1] == ['DONE']
-    except OSError:
-        all_ok = False
-    if all_ok:
+    if _has_done_marker(all_marker):
         return 1, 1, []
     if step in (4, 5):
         # Unsharded steps use a single marker named all.
@@ -444,11 +449,7 @@ def step_complete_summary(workdir, step):
     missing = []
     for cid in range(1, total + 1):
         f = os.path.join(folder, 'case%d' % cid)
-        try:
-            ok = os.path.isfile(f) and open(f).read().splitlines()[:1] == ['DONE']
-        except OSError:
-            ok = False
-        if ok:
+        if _has_done_marker(f):
             done += 1
         else:
             missing.append(cid)
